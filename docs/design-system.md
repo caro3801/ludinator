@@ -1,0 +1,145 @@
+# Design system Ludinator
+
+Code : `src/design-system/` · Catalogue vivant (dev uniquement) : `/design-system.html` (`make dev` ou `npm run dev`).
+
+## Principes
+
+- **Sobre** : fond clair, un seul accent (indigo), typo système, densité moyenne. Pas de décor gratuit.
+- **Accessibilité WCAG 2.2 AA** : contraste ≥ 4.5:1 pour le texte, ≥ 3:1 pour les éléments d'interface et le focus, dans les deux thèmes ; cibles ≥ 44 px (52 px pour le compteur d'entrées) ; tout au clavier ; focus toujours visible ; vrais `<label>` ; icônes nommées ; `prefers-reduced-motion` respecté.
+- **Jamais l'info par la couleur seule** : un état porte toujours un texte et/ou une icône (badge d'état, erreur de champ avec icône `warning`, bouton désactivé en bordure pointillée, option choisie en gras + soulignement en fort contraste).
+- **Jamais hors design system** : un écran n'utilise que les briques et les tokens d'ici. Pas de couleur, d'espacement, de rayon ou de `z-index` en dur, pas d'attribut `style`, pas de classe Bootstrap dans un écran migré. S'il manque quelque chose, on l'ajoute au design system (procédure plus bas), puis on l'utilise.
+
+## Mise en place
+
+```ts
+import { initTheme } from './design-system' // importe index.css + enregistre les Web Components
+initTheme() // applique le thème mémorisé (localStorage `ludinator:theme`)
+```
+
+## Tokens
+
+Source unique : `src/design-system/tokens/tokens.ts`. Le CSS `tokens/tokens.generated.css` est **généré** (`npm run tokens`) ; ne jamais le modifier à la main (un test vérifie qu'il est à jour). Tous les tokens s'utilisent en `var(--nom)`.
+
+### Couleurs sémantiques (par thème)
+
+| Token | Usage |
+|---|---|
+| `--color-bg` | Fond de page |
+| `--color-surface` | Fond des cartes, listes, panneaux, champs |
+| `--color-text` | Texte courant |
+| `--color-text-muted` | Texte secondaire (aide, méta) — reste ≥ 4.5:1 |
+| `--color-border` | Séparateurs discrets (non porteurs d'info) |
+| `--color-border-strong` | Bordures porteuses d'info (champs, boutons secondaires) — ≥ 3:1 |
+| `--color-accent` / `--color-accent-hover` | Fond d'action principale, liens |
+| `--color-on-accent` | Texte / icône posé sur l'accent |
+| `--color-accent-subtle` / `--color-accent-subtle-text` | Survol léger, texte d'action secondaire / ghost |
+| `--color-warning-bg` / `--color-warning-text` | État « à compléter » |
+| `--color-success-bg` / `--color-success-text` | État « complet / ok » |
+| `--color-danger` / `--color-on-danger` / `--color-danger-hover` | Bouton danger (fond, texte, survol) |
+| `--color-danger-subtle-text` | Texte d'erreur sur surface |
+| `--color-focus` / `--color-focus-halo` | Anneau de focus et son halo |
+
+### Échelle (commune aux deux thèmes)
+
+- Espacements `--space-1` … `--space-8` (4, 8, 12, 16, 24, 32, 48, 64 px).
+- Rayons `--radius-sm|md|lg` ; bordure `--border-width` (1 px normal, 2 px fort contraste).
+- Typo `--font-family`, `--font-size-xs` … `--font-size-2xl`, `--font-weight-regular|semibold|bold`, `--line-height`.
+- Cibles `--target-min` (44 px), `--target-large` (52 px).
+- Durée `--duration` (mise à 0 sous `prefers-reduced-motion`).
+- **Empilement** : `--z-raised` (1 — un élément qui doit passer au-dessus de ses voisins, ex. option focalisée d'un segmented), `--z-overlay` (100 — barres collantes, menus, superpositions non modales), `--z-toast` (1000 — les toasts, au-dessus de tout). Le panneau latéral est un `<dialog>` modal : il est dans la *top layer* et n'a pas besoin de `z-index`.
+
+## Thèmes
+
+- **Normal** et **fort contraste clair** (noir sur blanc, bordures 2 px, liens et boutons ghost soulignés, focus noir + halo jaune).
+- Activation automatique par `prefers-contrast: more`, sauf si l'utilisateur a choisi « Normal ».
+- Bascule manuelle : `applyTheme(document.documentElement, 'auto' | 'normal' | 'contrast')` pose ou retire `data-theme` sur `<html>` ; la préférence est mémorisée via le port `ThemeStore` (adaptateur `LocalStorageThemeStore`).
+- Un style propre au fort contraste s'écrit deux fois : `:root[data-theme="contrast"] …` et dans `@media (prefers-contrast: more) { :root:not([data-theme="normal"]) … }`.
+
+## Règle du focus
+
+Le focus est dessiné globalement par `base.css` (`:focus-visible` : contour `--color-focus` + halo `--color-focus-halo`). **En thème normal, la couleur de focus est égale à l'accent** : un anneau dessiné sur un fond accent est invisible. Une brique ne doit donc **jamais dessiner l'anneau de focus sur un aplat accent** : soit elle élève l'élément focalisé (`position: relative; z-index: var(--z-raised)`) pour que l'anneau déborde sur la surface/le fond voisins, soit elle dessine l'anneau à l'extérieur de l'aplat. Ne jamais supprimer `outline` sans le remplacer.
+
+## Briques
+
+Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
+
+### Icône — `<ds-icon>`
+- Quand : toute icône. Jamais de caractère (✕, +, 🗑) ni d'emoji comme icône.
+- Markup : `<ds-icon name="trash"></ds-icon>` (décorative, `aria-hidden`) ou `<ds-icon name="trash" label="Supprimer"></ds-icon>` (porteuse de sens, `role="img"` + `aria-label`).
+- a11y : une icône seule dans un bouton **doit** avoir `label` (ou le bouton un `aria-label`).
+- Source : **Phosphor** (`@phosphor-icons/core`), graisse **regular** uniquement. Noms disponibles : `plus`, `minus`, `close`, `edit`, `trash`, `copy`, `check`, `warning`, `user`, `chevron-down`, `undo`.
+- **Ajouter une icône** : dans `components/icons.ts`, importer le SVG en `?raw` depuis `@phosphor-icons/core/assets/regular/<nom-phosphor>.svg?raw`, l'ajouter au type `IconName` et à la table `ICONS` sous un nom métier ; écrire d'abord le test (`DsIcon.test.ts`) ; elle apparaît ensuite automatiquement dans le catalogue.
+
+### Bouton — classes `.ds-button`
+- Variantes : `--primary` (l'action principale, une par zone), `--secondary`, `--danger` (destructif), `--ghost` (action discrète), `--icon` (carré, icône seule), `--block` (pleine largeur).
+- Markup : `<button type="button" class="ds-button ds-button--primary">Enregistrer</button>`.
+- a11y : toujours un `<button>` (ou `<a>` pour une navigation) ; bouton icône nommé ; désactivé via `disabled` ou `aria-disabled="true"` (rendu en bordure pointillée, pas seulement grisé).
+
+### Champ — classes `.ds-field`
+- Markup :
+  ```html
+  <div class="ds-field">
+    <label class="ds-field__label" for="tel">Téléphone</label>
+    <input class="ds-field__input" id="tel" aria-invalid="true" aria-describedby="tel-err">
+    <p class="ds-field__hint">…</p>
+    <p class="ds-field__error" id="tel-err"><ds-icon name="warning"></ds-icon>Le numéro doit contenir 10 chiffres.</p>
+  </div>
+  ```
+- a11y : vrai `<label for>` ; aide et erreur reliées par `aria-describedby` ; erreur = `aria-invalid="true"` + texte + icône `warning`.
+
+### Badge d'état — `<ds-status>`
+- Quand : afficher un état (remplissage d'un créneau, etc.).
+- Markup : `<ds-status tone="warning">1 / 3</ds-status>` ; `tone` = `warning` | `success` | `danger` | absent (neutre). L'icône est ajoutée automatiquement.
+- a11y : le texte porte l'information ; la couleur n'est qu'un renfort.
+
+### Stepper −/+ — `<ds-stepper>`
+- Quand : saisir un petit nombre au pouce (compteur d'entrées).
+- Markup : `<ds-stepper label="Adultes" value="1" min="0" max="99"></ds-stepper>` ; émet `change` (`detail.value`).
+- a11y : groupe nommé par le label, boutons « Diminuer / Augmenter <label> », valeur annoncée (`aria-live`), cibles 52 px.
+
+### Vues — `<ds-segmented>`
+- Quand : basculer entre 2 à 4 vues d'un même contenu.
+- Markup : `<ds-segmented label="Vue" value="todo"><button value="todo">À compléter</button><button value="grid">Grille</button></ds-segmented>` ; émet `change` (`detail.value`).
+- a11y : `radiogroup` nommé, options `radio` avec `aria-checked`, flèches clavier ; l'option choisie est en gras (soulignée en fort contraste), pas seulement colorée.
+
+### Liste — classes `.ds-list`
+- Markup : `<ul class="ds-list">` ; chaque `<li>` contient un `.ds-list__item` (bouton ou lien, avec `.ds-list__title` et `.ds-list__meta`) et éventuellement `.ds-list__actions` (boutons icône nommés : « Modifier Bar ») ; dernier `<li>` : `<button class="ds-list__add">` (« + Nouveau… »).
+- a11y : l'élément principal est un vrai bouton/lien ; chaque action icône nomme l'élément concerné.
+
+### Panneau latéral — `<ds-drawer>`
+- Quand : éditer un élément sélectionné (plein écran sur téléphone).
+- Markup : `<ds-drawer heading="Bar">…contenu…</ds-drawer>` ; `drawer.open(opener)`, `drawer.close()` ; émet `close`.
+- a11y : `<dialog>` modal titré (`aria-labelledby`), bouton « Fermer », Échap ferme, le focus revient à l'élément déclencheur.
+
+### Toast — `<ds-toaster>`
+- Quand : confirmer une action et proposer « Annuler » (au lieu de `confirm()`).
+- Markup : un seul `<ds-toaster>` par page ; `toaster.show({ message, actionLabel?, onAction?, durationMs? })`.
+- a11y : région `role="status"` / `aria-live="polite"` permanente ; minuterie en pause au survol et au focus ; bouton « Fermer » ; le focus revient après l'action. La minuterie est annulée si le toaster est retiré du DOM.
+
+## Garde-fous (tests)
+
+| Test | Ce qu'il protège |
+|---|---|
+| `tokens/tokens.test.ts` | Chaque thème définit tous les tokens ; chaque paire de contraste déclarée passe (4.5:1 texte, 3:1 interface) dans les deux thèmes. |
+| `tokens/generateCss.test.ts` | `tokens.generated.css` est à jour avec `tokens.ts` (sinon : `npm run tokens`). |
+| `tokensOnly.test.ts` — couleurs | Aucune couleur littérale (`#…`, `rgb()`, `hsl()`) dans `base.css`, `components/**/*.css`, `catalogue/catalogue.css`. |
+| `tokensOnly.test.ts` — `var()` | Chaque `var(--nom)` utilisé dans ces fichiers existe dans `tokens.generated.css` (attrape les fautes de frappe, qui échoueraient silencieusement dans le navigateur). |
+| `tokensOnly.test.ts` — `z-index` | Aucun `z-index` numérique en dur : uniquement `--z-raised`, `--z-overlay`, `--z-toast`. |
+| `catalogue/catalogue.test.ts` | Catalogue sans violation axe, sans attribut `style`, une pastille (et une règle CSS) par token de couleur, chaque icône et chaque variante présentes. |
+| Tests des briques (`components/*.test.ts`) | Rôles, noms accessibles, clavier, retour du focus, minuteries. |
+
+## Ajouter un token
+
+1. Test d'abord (`tokens.test.ts`) : la valeur attendue et, pour une couleur, la paire de contraste qui la concerne.
+2. Ajouter le token dans `tokens.ts` — pour une couleur : dans `ColorToken` **et** dans les deux thèmes, plus la paire dans `contrastPairs` (`kind: 'text'` → 4.5, `kind: 'ui'` → 3).
+3. `npm run tokens` pour régénérer le CSS.
+4. Couleur : ajouter la règle de pastille `[data-token="…"] .ds-cat-chip` dans `catalogue/catalogue.css` (un test l'exige).
+5. Documenter le token ici.
+
+## Ajouter une brique
+
+1. Vérifier qu'aucune brique existante ne couvre le besoin.
+2. Tests d'abord (`components/DsX.test.ts`) : rôles, nom accessible, clavier, focus, états.
+3. Implémenter : Web Component light DOM (`DsX.ts`) ou classes CSS documentées, avec un `components/x.css` n'utilisant que des tokens ; l'importer dans `index.css` (et `index.ts` pour un composant).
+4. Ajouter une section au catalogue (`catalogue/catalogue.ts`) montrant chaque état ; vérifier les deux thèmes dans `/design-system.html`.
+5. Documenter la brique ici (quand l'utiliser, markup minimal, attributs a11y obligatoires).

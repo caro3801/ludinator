@@ -9,14 +9,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Crew** — volunteer & schedule management
 - **Fest** — activities & ticket entry counting
 
-Each festival edition is managed independently. Storage uses localStorage or IndexedDB (no backend).
+Each festival edition is managed independently. Data is persisted by a Bun WebSocket server (SQLite event store); the client keeps an offline queue.
 
 ## Tech stack
 
 - Native Web Components (no JS framework)
-- Bootstrap for responsive/mobile-first layout
-- Vanilla JS / ES modules
-- localStorage or IndexedDB for persistence
+- In-house design system (`src/design-system/`); Bootstrap is being phased out screen by screen
+- TypeScript / ES modules, built with Vite
+- Bun WebSocket server + SQLite event store (`src/server/`)
 
 ## Architecture
 
@@ -58,10 +58,20 @@ Work **strictly TDD and iteratively**:
 
 ## Commands
 
-> The project has no build toolchain yet. Update this section when one is added (e.g., Vite, npm scripts, Vitest).
-
-Expected test command once configured:
 ```bash
-npm test                        # run all tests
-npm test -- --grep "Volunteer"  # run a single test by name
+npm test                         # all client tests (Vitest + jsdom)
+npm test -- src/design-system    # tests under a path (or a single file)
+npm run test:server              # server tests (= bun test src/server/)
+npm run type-check               # tsc --noEmit
+npm run build                    # type-check + Vite build
+npm run tokens                   # regenerate src/design-system/tokens/tokens.generated.css
+make dev                         # Vite + Bun server
 ```
+
+Always use `npm test`, not bare `npx vitest`: on recent Node the built-in `localStorage` breaks jsdom, and the npm script sets `NODE_OPTIONS=--no-experimental-webstorage`.
+
+Design-system catalogue (dev only): `/design-system.html` on the dev server.
+
+## Design system
+
+**Never step outside the design system.** Screens use only its components and tokens (no hard-coded colours, spacing, z-index or `style` attributes). If something is missing, add it to the design system first (test first, contrast pair, catalogue section). Rules, tokens, components and guard tests: [`docs/design-system.md`](docs/design-system.md).
