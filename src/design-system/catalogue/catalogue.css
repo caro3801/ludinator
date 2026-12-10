@@ -1,0 +1,44 @@
+/* Catalogue styles: tokens only. */
+.ds-cat-section { margin-block-end: var(--space-6); }
+.ds-cat-theme { margin-block-end: var(--space-5); }
+.ds-cat-theme select { min-height: var(--target-min); }
+.ds-cat-swatches {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-8) * 4), 1fr));
+}
+.ds-cat-chip {
+  display: block;
+  height: var(--space-6);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+}
+[data-token="color-bg"] .ds-cat-chip { background: var(--color-bg); }
+[data-token="color-surface"] .ds-cat-chip { background: var(--color-surface); }
+[data-token="color-text"] .ds-cat-chip { background: var(--color-text); }
+[data-token="color-text-muted"] .ds-cat-chip { background: var(--color-text-muted); }
+[data-token="color-border"] .ds-cat-chip { background: var(--color-border); }
+[data-token="color-border-strong"] .ds-cat-chip { background: var(--color-border-strong); }
+[data-token="color-accent"] .ds-cat-chip { background: var(--color-accent); }
+[data-token="color-accent-hover"] .ds-cat-chip { background: var(--color-accent-hover); }
+[data-token="color-on-accent"] .ds-cat-chip { background: var(--color-on-accent); }
+[data-token="color-accent-subtle"] .ds-cat-chip { background: var(--color-accent-subtle); }
+[data-token="color-accent-subtle-text"] .ds-cat-chip { background: var(--color-accent-subtle-text); }
+[data-token="color-warning-bg"] .ds-cat-chip { background: var(--color-warning-bg); }
+[data-token="color-warning-text"] .ds-cat-chip { background: var(--color-warning-text); }
+[data-token="color-success-bg"] .ds-cat-chip { background: var(--color-success-bg); }
+[data-token="color-success-text"] .ds-cat-chip { background: var(--color-success-text); }
+[data-token="color-danger"] .ds-cat-chip { background: var(--color-danger); }
+[data-token="color-on-danger"] .ds-cat-chip { background: var(--color-on-danger); }
+[data-token="color-danger-subtle-text"] .ds-cat-chip { background: var(--color-danger-subtle-text); }
+[data-token="color-focus"] .ds-cat-chip { background: var(--color-focus); }
+[data-token="color-focus-halo"] .ds-cat-chip { background: var(--color-focus-halo); }
+.ds-cat-font-size-xs { font-size: var(--font-size-xs); }
+.ds-cat-font-size-sm { font-size: var(--font-size-sm); }
+.ds-cat-font-size-md { font-size: var(--font-size-md); }
+.ds-cat-font-size-lg { font-size: var(--font-size-lg); }
+.ds-cat-font-size-xl { font-size: var(--font-size-xl); }
+.ds-cat-font-size-2xl { font-size: var(--font-size-2xl); }

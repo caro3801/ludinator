@@ -1,3 +1,4 @@
+import './catalogue.css'
 import { tokens } from '../tokens/tokens'
 import { THEME_PREFERENCES, parseThemePreference } from '../theme/ThemePreference'
 import type { ThemePreference } from '../theme/ThemePreference'
@@ -24,14 +25,13 @@ function el<K extends keyof HTMLElementTagNameMap>(
 function section(id: string, title: string, ...content: Node[]): HTMLElement {
   const s = el('section', {})
   s.setAttribute('aria-labelledby', id)
-  s.style.marginBlockEnd = 'var(--space-6)'
+  s.className = 'ds-cat-section'
   s.append(el('h2', { id, textContent: title }), ...content)
   return s
 }
 
 function themeSelector(store: ThemeStore): HTMLElement {
   const select = el('select', { id: 'ds-theme-select' })
-  select.style.minHeight = 'var(--target-min)'
   for (const pref of THEME_PREFERENCES) {
     select.append(el('option', { value: pref, textContent: PREFERENCE_LABELS[pref] }))
   }
@@ -42,18 +42,17 @@ function themeSelector(store: ThemeStore): HTMLElement {
     store.save(pref)
   })
   const wrapper = el('div', {}, el('label', { htmlFor: 'ds-theme-select', textContent: 'Thème' }), ' ', select)
-  wrapper.style.marginBlockEnd = 'var(--space-5)'
+  wrapper.className = 'ds-cat-theme'
   return wrapper
 }
 
 function colourSection(): HTMLElement {
   const list = el('ul', {})
-  list.style.cssText =
-    'list-style:none;padding:0;margin:0;display:grid;gap:var(--space-3);grid-template-columns:repeat(auto-fill,minmax(14rem,1fr))'
+  list.className = 'ds-cat-swatches'
   const names = Object.keys(tokens.themes.normal).filter(name => name.startsWith('color-'))
   for (const name of names) {
     const chip = el('span', {})
-    chip.style.cssText = `display:block;height:var(--space-6);border:var(--border-width,1px) solid var(--color-border-strong);border-radius:var(--radius-sm);background:var(--${name})`
+    chip.className = 'ds-cat-chip'
     chip.setAttribute('aria-hidden', 'true')
     const hex = tokens.themes.normal[name as keyof typeof tokens.themes.normal]
     const item = el('li', {}, chip, el('code', { textContent: name }), ' ', el('span', { textContent: hex }))
@@ -67,7 +66,7 @@ function typographySection(): HTMLElement {
   const sizes = Object.keys(tokens.scale).filter(k => k.startsWith('font-size-'))
   const samples = sizes.map(name => {
     const p = el('p', { textContent: `${name} — Le festival commence à 18 h` })
-    p.style.fontSize = `var(--${name})`
+    p.className = `ds-cat-${name}`
     return p
   })
   return section('ds-typography', 'Typographie', ...samples)

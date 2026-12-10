@@ -49,6 +49,17 @@ describe('catalogue', () => {
     expect(saved).toEqual(['contrast'])
   })
 
+  it('selector reflects the stored preference', () => {
+    document.body.innerHTML = '<main></main>'
+    renderCatalogue(document.querySelector('main') as HTMLElement, { load: () => 'contrast', save: () => {} })
+    expect((document.querySelector('select') as HTMLSelectElement).value).toBe('contrast')
+  })
+
+  it('renders no inline styles', () => {
+    mount()
+    expect(document.querySelectorAll('[style]')).toHaveLength(0)
+  })
+
   it('initTheme applies the stored preference', () => {
     initTheme({ load: () => 'normal', save: () => {} })
     expect(document.documentElement.dataset.theme).toBe('normal')
