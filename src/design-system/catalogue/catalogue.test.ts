@@ -1,0 +1,56 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import axe from 'axe-core'
+import { renderCatalogue } from './catalogue'
+import { tokens } from '../tokens/tokens'
+import { initTheme } from '../index'
+import type { ThemeStore } from '../theme/ThemeStore'
+
+const colourTokens = Object.keys(tokens.themes.normal).filter(k => k.startsWith('color-'))
+
+function mount(): HTMLElement {
+  document.body.innerHTML = '<main></main>'
+  const main = document.querySelector('main') as HTMLElement
+  renderCatalogue(main)
+  return main
+}
+
+describe('catalogue', () => {
+  beforeEach(() => {
+    document.body.innerHTML = ''
+    delete document.documentElement.dataset.theme
+  })
+
+  it('has no axe violations', async () => {
+    mount()
+    const res = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })
+    expect(res.violations.map(v => v.id)).toEqual([])
+  })
+
+  it('shows every colour token as a labelled swatch', () => {
+    mount()
+    const swatches = document.querySelectorAll('[data-token]')
+    expect(swatches).toHaveLength(colourTokens.length)
+    const first = swatches[0] as HTMLElement
+    expect(first.textContent).toContain(first.dataset.token)
+    expect(first.textContent).toContain(tokens.themes.normal['color-bg'])
+  })
+
+  it('has a labelled theme selector that applies and saves the preference', () => {
+    const saved: string[] = []
+    const store: ThemeStore = { load: () => 'auto', save: p => { saved.push(p) } }
+    document.body.innerHTML = '<main></main>'
+    renderCatalogue(document.querySelector('main') as HTMLElement, store)
+    const select = document.querySelector('select') as HTMLSelectElement
+    expect(select.labels?.[0].textContent).toBe('Thème')
+    expect([...select.options].map(o => o.textContent)).toEqual(['Auto', 'Normal', 'Fort contraste'])
+    select.value = 'contrast'
+    select.dispatchEvent(new Event('change'))
+    expect(document.documentElement.dataset.theme).toBe('contrast')
+    expect(saved).toEqual(['contrast'])
+  })
+
+  it('initTheme applies the stored preference', () => {
+    initTheme({ load: () => 'normal', save: () => {} })
+    expect(document.documentElement.dataset.theme).toBe('normal')
+  })
+})
