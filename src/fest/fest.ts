@@ -5,6 +5,8 @@ import { UpdateActivityName } from './application/usecases/UpdateActivityName'
 import { AddSlotToActivity } from './application/usecases/AddSlotToActivity'
 import { RegisterToActivity } from './application/usecases/RegisterToActivity'
 import { WsClient } from '../client/WsClient'
+import { CURRENT_EDITION } from '../shared/edition'
+import type { AppShell } from '../shell/adapters/ui/AppShell'
 import './adapters/ui/FestActivityForm'
 import './adapters/ui/FestActivityList'
 import './adapters/ui/FestAddSlotForm'
@@ -15,7 +17,7 @@ import './adapters/ui/FestProgrammeView'
 
 type ActivityJSON = { id: string; name: string; location: string | null; slots: { id: string; registrations: unknown[] }[] }
 
-const EDITION_ID = 'edition-2024'
+const EDITION_ID = CURRENT_EDITION.id
 const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
 const ws = new WsClient(`${wsProtocol}//${window.location.host}/ws`)
 
@@ -26,7 +28,6 @@ const entryForm = document.querySelector<HTMLElement & { open: (params: unknown)
 const entryCounter = document.querySelector<HTMLElement & { editionId: string; refresh: (log: unknown) => void; addSubCounterUseCase: unknown; removeSubCounterUseCase: unknown; recordSubCounterEntriesUseCase: unknown; updateSubCounterBatchUseCase: unknown; deleteSubCounterBatchUseCase: unknown }>('fest-entry-counter')
 const attendanceChart = document.querySelector<HTMLElement & { refresh: (log: unknown) => void }>('fest-attendance-chart')
 const programmeView = document.querySelector<HTMLElement & { refresh: (repo: unknown, opts?: unknown) => Promise<void> }>('fest-programme-view')
-const offlineBanner = document.getElementById('offline-banner')
 
 let currentActivities: Activity[] = []
 
@@ -115,12 +116,9 @@ ws.onState('fest', (data: unknown) => {
   }
 })
 
-ws.onConnectionChange(({ connected, queueLength }: { connected: boolean; queueLength: number }) => {
-  if (offlineBanner) {
-    offlineBanner.hidden = connected
-    offlineBanner.textContent = `Hors ligne — ${queueLength} action(s) en attente`
-  }
-})
+// The shared shell (<app-shell>, defined by /src/shell/shell.ts loaded in the page <head>) shows the connection state.
+const shell = document.querySelector<AppShell>('app-shell')
+if (shell) shell.connection = ws
 
 const showError = (msg: string): void => { document.dispatchEvent(new CustomEvent('fest-error', { detail: { message: msg } })) }
 

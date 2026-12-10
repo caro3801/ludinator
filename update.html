@@ -17,30 +17,11 @@
       flex: 0 0 auto;
       width: 100%;
     }
-    .navbar .dropdown-menu { position: absolute; }
   </style>
+  <script type="module" src="/src/shell/shell.ts"></script>
 </head>
 <body>
-  <div id="offline-banner" hidden style="position:fixed;top:0;left:0;right:0;background:#f59e0b;color:#fff;text-align:center;padding:8px;font-weight:bold;z-index:9999"></div>
-  <nav class="navbar navbar-dark bg-dark mb-4">
-    <div class="container">
-      <a class="navbar-brand fw-bold" href="/">Ludinator</a>
-      <div class="navbar-nav me-auto">
-        <div class="nav-item dropdown">
-          <a class="nav-link dropdown-toggle active" href="#" role="button" data-bs-toggle="dropdown">Crew</a>
-          <ul class="dropdown-menu">
-            <li><a class="dropdown-item" href="/">Crew</a></li>
-            <li><a class="dropdown-item" href="/fest.html">Fest</a></li>
-          </ul>
-        </div>
-      </div>
-      <div class="d-flex">
-        <a class="nav-link" href="/admin.html">Admin</a>
-        <span class="text-secondary small ms-3">Édition 2026</span>
-      </div>
-    </div>
-  </nav>
-
+  <app-shell></app-shell>
   <div class="container">
     <div id="crew-alert" class="alert alert-danger" hidden></div>
 

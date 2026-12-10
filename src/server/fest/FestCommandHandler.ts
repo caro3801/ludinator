@@ -11,9 +11,10 @@ import { RecordSubCounterEntries } from '../../fest/application/usecases/RecordS
 import { UpdateSubCounterBatch } from '../../fest/application/usecases/UpdateSubCounterBatch'
 import { DeleteSubCounterBatch } from '../../fest/application/usecases/DeleteSubCounterBatch'
 import { FestProjection } from './FestProjection'
+import { CURRENT_EDITION } from '../../shared/edition'
 import { ActivityId, FestSlotId, EntryId, RegistrationId, EditionId } from '../../shared/types'
 
-const EDITION_ID: EditionId = 'edition-2024'
+const EDITION_ID: EditionId = CURRENT_EDITION.id
 
 interface TimeWindow {
   day: string

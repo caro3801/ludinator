@@ -11,9 +11,10 @@ import { AssignVolunteer } from '../../crew/application/usecases/AssignVolunteer
 import { UnassignVolunteer } from '../../crew/application/usecases/UnassignVolunteer'
 import { CopySlotsToPost } from '../../crew/application/usecases/CopySlotsToPost'
 import { CrewProjection } from './CrewProjection'
+import { CURRENT_EDITION } from '../../shared/edition'
 import { VolunteerId, PostId, CrewSlotId, EditionId, ScheduleId } from '../../shared/types'
 
-const EDITION_ID: EditionId = 'edition-2024'
+const EDITION_ID: EditionId = CURRENT_EDITION.id
 
 interface Volunteer {
   id: VolunteerId

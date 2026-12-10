@@ -16,6 +16,8 @@ import { DeleteVolunteer } from './application/usecases/DeleteVolunteer'
 import { DeletePost } from './application/usecases/DeletePost'
 import { RemoveSlotFromPost } from './application/usecases/RemoveSlotFromPost'
 import { WsClient } from '../client/WsClient'
+import { CURRENT_EDITION } from '../shared/edition'
+import type { AppShell } from '../shell/adapters/ui/AppShell'
 import { ScheduleRepository } from './ports/ScheduleRepository'
 import { VolunteerRepository } from './ports/VolunteerRepository'
 import { PostRepository } from './ports/PostRepository'
@@ -38,7 +40,7 @@ import './adapters/ui/CrewScheduleView'
 import './adapters/ui/CrewVolunteerPlanningView'
 import './adapters/ui/CrewCopySlotsForm'
 
-const EDITION_ID: EditionId = 'edition-2024'
+const EDITION_ID: EditionId = CURRENT_EDITION.id
 const IS_READONLY = window.location.pathname === '/'
 const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
 const ws = new WsClient(`${wsProtocol}//${window.location.host}/ws`)
@@ -72,7 +74,6 @@ const copySlotsForm = document.querySelector<CopySlotsFormElement>('crew-copy-sl
 const planningView = document.querySelector<PlanningViewElement>('crew-planning-view')
 const calendarView = document.querySelector<CalendarViewElement>('crew-calendar-view')
 const statsView = document.querySelector<StatsViewElement>('crew-stats-view')
-const offlineBanner = document.getElementById('offline-banner')
 
 // Helper to hide elements in read-only mode
 const hideInReadOnly = (...elements: (HTMLElement | null)[]): void => {
@@ -280,12 +281,9 @@ ws.onState('crew', (data: unknown) => {
   }
 })
 
-ws.onConnectionChange(({ connected, queueLength }: { connected: boolean; queueLength: number }) => {
-  if (offlineBanner) {
-    offlineBanner.hidden = connected
-    offlineBanner.textContent = `Hors ligne — ${queueLength} action(s) en attente`
-  }
-})
+// The shared shell (<app-shell>, defined by /src/shell/shell.ts loaded in the page <head>) shows the connection state.
+const shell = document.querySelector<AppShell>('app-shell')
+if (shell) shell.connection = ws
 
 // Event listeners for domain events
 interface VolunteerNameUpdatedDetail { volunteerId: string; name: string }
