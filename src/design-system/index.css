@@ -5,6 +5,7 @@
 @import './components/field.css';
 @import './components/status.css';
 @import './components/stepper.css';
+@import './components/segmented.css';
 @import './components/list.css';
 @import './components/drawer.css';
 @import './components/toast.css';

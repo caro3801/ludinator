@@ -1,0 +1,88 @@
+export class DsSegmented extends HTMLElement {
+  static observedAttributes = ['label', 'value']
+
+  private built = false
+
+  get value(): string {
+    return this.getAttribute('value') ?? ''
+  }
+
+  set value(next: string) {
+    this.setAttribute('value', next)
+  }
+
+  connectedCallback(): void {
+    if (!this.built) this.build()
+    this.sync()
+  }
+
+  attributeChangedCallback(): void {
+    if (this.built) this.sync()
+  }
+
+  private get options(): HTMLButtonElement[] {
+    return [...this.querySelectorAll<HTMLButtonElement>(':scope > button')]
+  }
+
+  private build(): void {
+    this.built = true
+    this.setAttribute('role', 'radiogroup')
+    for (const option of this.options) {
+      option.type = 'button'
+      option.setAttribute('role', 'radio')
+      option.addEventListener('click', () => this.choose(option.value))
+    }
+    this.addEventListener('keydown', e => this.onKeydown(e))
+  }
+
+  private onKeydown(e: KeyboardEvent): void {
+    const options = this.options
+    const index = options.findIndex(o => o === document.activeElement || o.contains(e.target as Node))
+    if (index < 0) return
+    const last = options.length - 1
+    const target: number | undefined = {
+      ArrowRight: index >= last ? 0 : index + 1,
+      ArrowDown: index >= last ? 0 : index + 1,
+      ArrowLeft: index <= 0 ? last : index - 1,
+      ArrowUp: index <= 0 ? last : index - 1,
+      Home: 0,
+      End: last,
+    }[e.key]
+    if (target === undefined) return
+    e.preventDefault()
+    const option = options[target]!
+    option.focus()
+    this.choose(option.value)
+  }
+
+  private choose(value: string): void {
+    if (value === this.value) return
+    this.value = value
+    this.dispatchEvent(new CustomEvent<{ value: string }>('change', { detail: { value }, bubbles: true }))
+  }
+
+  private sync(): void {
+    this.setAttribute('aria-label', this.getAttribute('label') ?? '')
+    const options = this.options
+    if (options.length === 0) return
+    const selected = options.find(o => o.value === this.value) ?? options[0]!
+    if (this.getAttribute('value') !== selected.value) {
+      // Normalise unknown/missing values (re-enters once, then stable).
+      this.setAttribute('value', selected.value)
+      return
+    }
+    for (const option of options) {
+      const on = option === selected
+      option.setAttribute('aria-checked', String(on))
+      option.tabIndex = on ? 0 : -1
+    }
+  }
+}
+
+if (!customElements.get('ds-segmented')) customElements.define('ds-segmented', DsSegmented)
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'ds-segmented': DsSegmented
+  }
+}

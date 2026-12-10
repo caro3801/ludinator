@@ -1,0 +1,29 @@
+ds-segmented {
+  display: inline-flex;
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+ds-segmented > button {
+  flex: 1 1 auto;
+  min-block-size: var(--target-min);
+  padding: var(--space-2) var(--space-4);
+  font: inherit;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 0;
+  border-block-end: 4px solid transparent;
+  cursor: pointer;
+  transition: background-color var(--duration), color var(--duration), border-color var(--duration);
+}
+ds-segmented > button + button { border-inline-start: var(--border-width) solid var(--color-border-strong); }
+ds-segmented > button[aria-checked="true"] {
+  font-weight: var(--font-weight-bold);
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  border-block-end-color: var(--color-on-accent);
+}
+:root[data-theme="contrast"] ds-segmented > button[aria-checked="true"] { text-decoration: underline; }
+@media (prefers-contrast: more) {
+  :root:not([data-theme="normal"]) ds-segmented > button[aria-checked="true"] { text-decoration: underline; }
+}

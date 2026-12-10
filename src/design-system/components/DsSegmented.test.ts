@@ -1,0 +1,139 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import './DsSegmented'
+
+function make(value?: string): HTMLElement {
+  const s = document.createElement('ds-segmented')
+  s.setAttribute('label', 'Vue')
+  if (value !== undefined) s.setAttribute('value', value)
+  for (const [v, t] of [['todo', 'À compléter'], ['volunteer', 'Par bénévole'], ['grid', 'Grille']]) {
+    const b = document.createElement('button')
+    b.value = v
+    b.textContent = t
+    s.append(b)
+  }
+  document.body.append(s)
+  return s
+}
+const opts = (s: HTMLElement) => [...s.querySelectorAll<HTMLButtonElement>('button')]
+const checked = (s: HTMLElement) => opts(s).filter(b => b.getAttribute('aria-checked') === 'true').map(b => b.value)
+const val = (s: HTMLElement) => (s as HTMLElement & { value: string }).value
+const key = (el: HTMLElement, k: string) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }))
+
+describe('ds-segmented', () => {
+  beforeEach(() => { document.body.innerHTML = '' })
+
+  it('enhances author buttons in place as a labelled radiogroup', () => {
+    const s = make('volunteer')
+    const before = opts(s)
+    expect(s.getAttribute('role')).toBe('radiogroup')
+    expect(s.getAttribute('aria-label')).toBe('Vue')
+    expect(before).toHaveLength(3)
+    for (const b of before) {
+      expect(b.type).toBe('button')
+      expect(b.getAttribute('role')).toBe('radio')
+    }
+    expect(checked(s)).toEqual(['volunteer'])
+    expect(before.map(b => b.tabIndex)).toEqual([-1, 0, -1])
+    expect(before[0]!.textContent).toBe('À compléter')
+  })
+
+  it('selects the first option for unknown or missing value and reflects it', () => {
+    const a = make('nope')
+    expect(checked(a)).toEqual(['todo'])
+    expect(a.getAttribute('value')).toBe('todo')
+    expect(val(a)).toBe('todo')
+    document.body.innerHTML = ''
+    const b = make()
+    expect(checked(b)).toEqual(['todo'])
+    expect(b.getAttribute('value')).toBe('todo')
+  })
+
+  it('click selects and emits change once; clicking selected emits nothing', () => {
+    const s = make('todo')
+    const spy = vi.fn()
+    s.addEventListener('change', e => spy((e as CustomEvent<{ value: string }>).detail))
+    opts(s)[2]!.click()
+    expect(checked(s)).toEqual(['grid'])
+    expect(val(s)).toBe('grid')
+    expect(s.getAttribute('value')).toBe('grid')
+    expect(opts(s).map(b => b.tabIndex)).toEqual([-1, -1, 0])
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(spy).toHaveBeenCalledWith({ value: 'grid' })
+    opts(s)[2]!.click()
+    expect(spy).toHaveBeenCalledTimes(1)
+  })
+
+  it('change bubbles', () => {
+    const s = make('todo')
+    const spy = vi.fn()
+    document.body.addEventListener('change', spy)
+    opts(s)[1]!.click()
+    expect(spy).toHaveBeenCalledTimes(1)
+  })
+
+  it('programmatic value updates selection without change', () => {
+    const s = make('todo')
+    const spy = vi.fn()
+    s.addEventListener('change', spy)
+    ;(s as HTMLElement & { value: string }).value = 'volunteer'
+    expect(checked(s)).toEqual(['volunteer'])
+    s.setAttribute('value', 'grid')
+    expect(checked(s)).toEqual(['grid'])
+    expect(opts(s).map(b => b.tabIndex)).toEqual([-1, -1, 0])
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('arrow keys move selection and focus with wrap', () => {
+    const s = make('grid')
+    const spy = vi.fn()
+    s.addEventListener('change', e => spy((e as CustomEvent<{ value: string }>).detail.value))
+    opts(s)[2]!.focus()
+    key(opts(s)[2]!, 'ArrowRight')
+    expect(checked(s)).toEqual(['todo'])
+    expect(document.activeElement).toBe(opts(s)[0])
+    key(opts(s)[0]!, 'ArrowLeft')
+    expect(checked(s)).toEqual(['grid'])
+    expect(document.activeElement).toBe(opts(s)[2])
+    key(opts(s)[2]!, 'ArrowDown')
+    expect(checked(s)).toEqual(['todo'])
+    key(opts(s)[0]!, 'ArrowUp')
+    expect(checked(s)).toEqual(['grid'])
+    expect(spy.mock.calls.map(c => c[0])).toEqual(['todo', 'grid', 'todo', 'grid'])
+  })
+
+  it('Home and End select first and last', () => {
+    const s = make('volunteer')
+    opts(s)[1]!.focus()
+    key(opts(s)[1]!, 'End')
+    expect(checked(s)).toEqual(['grid'])
+    expect(document.activeElement).toBe(opts(s)[2])
+    key(opts(s)[2]!, 'Home')
+    expect(checked(s)).toEqual(['todo'])
+    expect(document.activeElement).toBe(opts(s)[0])
+  })
+
+  it('ignores other keys', () => {
+    const s = make('todo')
+    const spy = vi.fn()
+    s.addEventListener('change', spy)
+    key(opts(s)[0]!, 'a')
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('does not rebuild on reconnect', () => {
+    const s = make('volunteer')
+    const first = opts(s)
+    s.remove()
+    document.body.append(s)
+    expect(opts(s)).toEqual(first)
+    expect(checked(s)).toEqual(['volunteer'])
+    first[2]!.click()
+    expect(checked(s)).toEqual(['grid'])
+  })
+
+  it('updates aria-label when label changes', () => {
+    const s = make('todo')
+    s.setAttribute('label', 'Affichage')
+    expect(s.getAttribute('aria-label')).toBe('Affichage')
+  })
+})

@@ -198,6 +198,19 @@ function stepperSection(): HTMLElement {
   return section('ds-steppers', 'Stepper', row)
 }
 
+function segmentedSection(): HTMLElement {
+  const seg = el('ds-segmented', {})
+  seg.setAttribute('label', 'Vue')
+  seg.setAttribute('value', 'todo')
+  const names: Record<string, string> = { todo: 'À compléter', volunteer: 'Par bénévole', grid: 'Grille' }
+  for (const [value, text] of Object.entries(names)) seg.append(el('button', { value, textContent: text }))
+  const status = el('p', { textContent: `Vue choisie : ${names.todo}` })
+  seg.addEventListener('change', e => {
+    status.textContent = `Vue choisie : ${names[(e as CustomEvent<{ value: string }>).detail.value]}`
+  })
+  return section('ds-views', 'Vues', el('div', {}, seg), status)
+}
+
 function iconButton(icon: string, label: string): HTMLButtonElement {
   const b = el('button', { type: 'button' })
   b.className = 'ds-button ds-button--icon ds-button--ghost'
@@ -267,7 +280,7 @@ function toastSection(): HTMLElement {
 type SectionRenderer = () => HTMLElement
 
 // Add a new brick's section: write one function above and add one line here.
-const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, statusSection, stepperSection, listSection, drawerSection, toastSection]
+const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, statusSection, stepperSection, segmentedSection, listSection, drawerSection, toastSection]
 
 export function renderCatalogue(root: HTMLElement, store: ThemeStore = new LocalStorageThemeStore()): void {
   root.replaceChildren(
