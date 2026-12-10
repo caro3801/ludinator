@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
 import axe from 'axe-core'
 import { renderCatalogue } from './catalogue'
 import { tokens } from '../tokens/tokens'
@@ -58,6 +59,12 @@ describe('catalogue', () => {
   it('renders no inline styles', () => {
     mount()
     expect(document.querySelectorAll('[style]')).toHaveLength(0)
+  })
+
+  it('has a swatch rule in catalogue.css for every colour token', () => {
+    const css = readFileSync('src/design-system/catalogue/catalogue.css', 'utf8')
+    const missing = colourTokens.filter(name => !css.includes(`[data-token="${name}"]`))
+    expect(missing).toEqual([])
   })
 
   it('initTheme applies the stored preference', () => {
