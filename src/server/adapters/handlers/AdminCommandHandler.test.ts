@@ -93,11 +93,6 @@ describe('AdminCommandHandler', () => {
       expect(mockEventStore.events[0].payload.module).toBe('fest')
     })
 
-    it('works for mioum module', async () => {
-      await handler.handleResetModule('mioum', 'correct')
-      expect(mockEventStore.events[0].payload.module).toBe('mioum')
-    })
-
     it('clears crew module events on reset', async () => {
       // Add some crew events
       mockEventStore.append({ id: '1', module: 'crew', type: 'VolunteerCreated', payload: {} })

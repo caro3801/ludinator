@@ -12,14 +12,14 @@ describe('CommandDispatcher', () => {
     dispatcher = new CommandDispatcher(store)
   })
 
-  it('handles a mioum command and returns broadcast state', async () => {
+  it('handles a fest command and returns broadcast state', async () => {
     const sendMock = vi.fn()
     const fakeWs = { send: sendMock } as unknown as ServerWebSocket<unknown>
     const clients = new Set([fakeWs])
 
     await dispatcher.handle(
       fakeWs,
-      { id: 'cmd-1', module: 'mioum', action: 'CreateProduct', payload: { name: 'Bière', price: 3.0, category: 'Boissons' } },
+      { id: 'cmd-1', module: 'fest', action: 'CreateActivity', payload: { name: 'Quiz', location: null } },
       clients
     )
 
@@ -29,8 +29,8 @@ describe('CommandDispatcher', () => {
 
     const broadcast = JSON.parse(sendMock.mock.calls[1][0] as string)
     expect(broadcast.type).toBe('state')
-    expect(broadcast.module).toBe('mioum')
-    expect(broadcast.data.products).toHaveLength(1)
+    expect(broadcast.module).toBe('fest')
+    expect(broadcast.data.activities).toHaveLength(1)
   })
 
   it('sends error ack on validation failure', async () => {
@@ -40,7 +40,7 @@ describe('CommandDispatcher', () => {
 
     await dispatcher.handle(
       fakeWs,
-      { id: 'cmd-2', module: 'mioum', action: 'CreateProduct', payload: { name: '', price: 3.0, category: 'Boissons' } },
+      { id: 'cmd-2', module: 'fest', action: 'CreateActivity', payload: { name: '', location: null } },
       clients
     )
 
@@ -51,8 +51,23 @@ describe('CommandDispatcher', () => {
 
   it('returns snapshots for all registered modules', () => {
     const snapshots = dispatcher.snapshots()
-    const mioumSnapshot = snapshots.find(s => s.module === 'mioum')
-    expect(mioumSnapshot).toBeDefined()
-    expect((mioumSnapshot as { data: { products: unknown[] } }).data.products).toEqual([])
+    const festSnapshot = snapshots.find(s => s.module === 'fest')
+    expect(festSnapshot).toBeDefined()
+    expect((festSnapshot as { data: { activities: unknown[] } }).data.activities).toEqual([])
+  })
+
+  it('rejects the removed mioum module as unknown', async () => {
+    const sendMock = vi.fn()
+    const fakeWs = { send: sendMock } as unknown as ServerWebSocket<unknown>
+    await dispatcher.handle(
+      fakeWs,
+      { id: 'cmd-x', module: 'mioum', action: 'CreateProduct', payload: {} },
+      new Set([fakeWs])
+    )
+    expect(JSON.parse(sendMock.mock.calls[0][0] as string)).toEqual({ id: 'cmd-x', ok: false, error: 'Unknown module: mioum' })
+  })
+
+  it('exposes snapshots for crew and fest only', () => {
+    expect(dispatcher.snapshots().map(s => s.module).sort()).toEqual(['crew', 'fest'])
   })
 })

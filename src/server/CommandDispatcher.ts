@@ -1,6 +1,4 @@
 import { EventStore } from './EventStore'
-import { MioumCommandHandler } from './mioum/MioumCommandHandler'
-import { MioumProjection } from './mioum/MioumProjection'
 import { CrewCommandHandler } from './crew/CrewCommandHandler'
 import { CrewProjection } from './crew/CrewProjection'
 import { FestCommandHandler } from './fest/FestCommandHandler'
@@ -24,7 +22,7 @@ interface ModuleProjection {
   rebuild(): unknown
 }
 
-type ModuleName = 'mioum' | 'crew' | 'fest'
+type ModuleName = 'crew' | 'fest'
 
 interface Command {
   id: EventId
@@ -48,16 +46,13 @@ export class CommandDispatcher {
 
   constructor(eventStore?: EventStore) {
     this.#store = eventStore ?? new EventStore()
-    const mioumProjection = new MioumProjection(this.#store)
     const crewProjection = new CrewProjection(this.#store)
     const festProjection = new FestProjection(this.#store)
     this.#projections = {
-      mioum: mioumProjection,
       crew: crewProjection,
       fest: festProjection,
     } as const
     this.#handlers = {
-      mioum: new MioumCommandHandler(mioumProjection),
       crew: new CrewCommandHandler(crewProjection),
       fest: new FestCommandHandler(festProjection),
     } as const

@@ -1,6 +1,6 @@
 export interface ModuleResetInitiated {
   type: 'ModuleResetInitiated'
-  module: 'crew' | 'fest' | 'mioum'
+  module: 'crew' | 'fest'
   initiatedAt: string
   initiatedBy: 'admin'
 }
@@ -8,4 +8,3 @@ export interface ModuleResetInitiated {
 // Ré-export depuis les autres fichiers events existants
 export * from '../../crew/domain/events'
 export * from '../../fest/domain/events'
-export * from '../../mioum/domain/events'

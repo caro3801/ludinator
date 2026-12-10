@@ -55,12 +55,6 @@ describe('ResetModule', () => {
     expect(mockEventStore.lastEvent.payload.module).toBe('fest')
   })
 
-  it('appends ModuleResetInitiated event for mioum module', async () => {
-    const usecase = new ResetModule(mockEventStore as unknown as EventStore, mockAdminRepo)
-    await usecase.execute('mioum', 'correct')
-    expect(mockEventStore.lastEvent.payload.module).toBe('mioum')
-  })
-
   it('clears events for the module being reset', async () => {
     const usecase = new ResetModule(mockEventStore as unknown as EventStore, mockAdminRepo)
     // Add some crew events
