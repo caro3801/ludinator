@@ -8,6 +8,7 @@ import type { ThemeStore } from '../theme/ThemeStore'
 import '../components/DsIcon'
 import '../components/DsStatus'
 import '../components/DsStepper'
+import '../components/DsDrawer'
 import { ICONS } from '../components/icons'
 
 const PREFERENCE_LABELS: Record<ThemePreference, string> = {
@@ -197,10 +198,61 @@ function stepperSection(): HTMLElement {
   return section('ds-steppers', 'Stepper', row)
 }
 
+function iconButton(icon: string, label: string): HTMLButtonElement {
+  const b = el('button', { type: 'button' })
+  b.className = 'ds-button ds-button--icon ds-button--ghost'
+  const glyph = el('ds-icon', {})
+  glyph.setAttribute('name', icon)
+  glyph.setAttribute('label', label)
+  b.append(glyph)
+  return b
+}
+
+function listSection(): HTMLElement {
+  const list = el('ul', {})
+  list.className = 'ds-list'
+  for (const [name, meta] of [['Bar', '3 créneaux'], ['Accueil', '2 créneaux'], ['Cuisine', '4 créneaux']]) {
+    const main = el('button', { type: 'button' },
+      el('span', { textContent: name }),
+      el('span', { textContent: meta }),
+    )
+    main.className = 'ds-list__item'
+    main.children[0]!.className = 'ds-list__title'
+    main.children[1]!.className = 'ds-list__meta'
+    const actions = el('div', {}, iconButton('edit', `Modifier ${name}`), iconButton('trash', `Supprimer ${name}`))
+    actions.className = 'ds-list__actions'
+    list.append(el('li', {}, main, actions))
+  }
+  const add = el('button', { type: 'button' })
+  add.className = 'ds-list__add'
+  const plus = el('ds-icon', {})
+  plus.setAttribute('name', 'plus')
+  add.append(plus, el('span', { textContent: 'Nouveau poste' }))
+  list.append(el('li', {}, add))
+  return section('ds-list', 'Liste', list)
+}
+
+function drawerSection(): HTMLElement {
+  const drawer = el('ds-drawer', {})
+  drawer.setAttribute('heading', 'Bar')
+  const input = el('input', { id: 'ds-drawer-name', type: 'text', value: 'Bar' })
+  input.className = 'ds-field__input'
+  const label = el('label', { htmlFor: 'ds-drawer-name', textContent: 'Nom du poste' })
+  label.className = 'ds-field__label'
+  const wrapper = el('div', {}, label, input)
+  wrapper.className = 'ds-field'
+  const save = button('primary', 'Enregistrer')
+  drawer.append(wrapper, save)
+  const open = button('secondary', 'Ouvrir le panneau')
+  open.addEventListener('click', () => drawer.open(open))
+  save.addEventListener('click', () => drawer.close())
+  return section('ds-drawers', 'Panneau latéral', open, drawer)
+}
+
 type SectionRenderer = () => HTMLElement
 
 // Add a new brick's section: write one function above and add one line here.
-const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, statusSection, stepperSection]
+const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, statusSection, stepperSection, listSection, drawerSection]
 
 export function renderCatalogue(root: HTMLElement, store: ThemeStore = new LocalStorageThemeStore()): void {
   root.replaceChildren(
