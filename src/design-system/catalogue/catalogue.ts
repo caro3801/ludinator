@@ -249,10 +249,25 @@ function drawerSection(): HTMLElement {
   return section('ds-drawers', 'Panneau latéral', open, drawer)
 }
 
+function toastSection(): HTMLElement {
+  const toaster = el('ds-toaster', {})
+  const status = el('p', { textContent: '' })
+  const trigger = button('secondary', 'Supprimer le poste (démo)')
+  trigger.addEventListener('click', () => {
+    status.textContent = ''
+    toaster.show({
+      message: 'Poste « Bar » supprimé',
+      actionLabel: 'Annuler',
+      onAction: () => { status.textContent = 'Suppression annulée' },
+    })
+  })
+  return section('ds-toasts', 'Toast', el('div', {}, trigger), status, toaster)
+}
+
 type SectionRenderer = () => HTMLElement
 
 // Add a new brick's section: write one function above and add one line here.
-const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, statusSection, stepperSection, listSection, drawerSection]
+const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, statusSection, stepperSection, listSection, drawerSection, toastSection]
 
 export function renderCatalogue(root: HTMLElement, store: ThemeStore = new LocalStorageThemeStore()): void {
   root.replaceChildren(

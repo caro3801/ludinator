@@ -1,0 +1,32 @@
+ds-toaster { display: contents; }
+.ds-toaster__region {
+  position: fixed;
+  inset-block-end: var(--space-4);
+  inset-inline: 0;
+  z-index: 1000; /* literal: above page content and sticky bars; no z-index token exists */
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.ds-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  max-inline-size: min(32rem, calc(100vw - 2 * var(--space-4)));
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  animation: ds-toast-in var(--duration) ease-out;
+}
+.ds-toast__message { flex: 1 1 auto; min-inline-size: 0; overflow-wrap: anywhere; }
+@keyframes ds-toast-in {
+  from { opacity: 0; transform: translateY(var(--space-2)); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ds-toast { animation: none; }
+}
