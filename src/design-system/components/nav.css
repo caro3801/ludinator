@@ -70,12 +70,21 @@
   .ds-bottom-nav { display: flex; }
   /* Keep the end of the page reachable above the fixed bar. */
   body:has(.ds-bottom-nav) { padding-block-end: var(--bottom-nav-height); }
+  /* Toasts sit above the bar so Crew / Fest / Moi stay visible and focusable (WCAG 2.4.11). */
+  body:has(.ds-bottom-nav) .ds-toaster__region { inset-block-end: calc(var(--bottom-nav-height) + var(--space-4)); }
+  /* The bottom bar carries « Moi »: no second copy in the top bar. */
+  body:has(.ds-bottom-nav) .ds-app-bar__actions { display: none; }
 }
 
+/* High contrast: base.css underlines every link; here only the active item is underlined. */
+:root[data-theme="contrast"] .ds-nav__link,
+:root[data-theme="contrast"] .ds-bottom-nav__item { text-decoration: none; }
 :root[data-theme="contrast"] .ds-nav__link[aria-current="page"],
 :root[data-theme="contrast"] .ds-bottom-nav__item[aria-current="page"] { text-decoration: underline; }
 :root[data-theme="contrast"] .ds-bottom-nav { border-block-start: var(--border-width) solid var(--color-border-strong); }
 @media (prefers-contrast: more) {
+  :root:not([data-theme="normal"]) .ds-nav__link,
+  :root:not([data-theme="normal"]) .ds-bottom-nav__item { text-decoration: none; }
   :root:not([data-theme="normal"]) .ds-nav__link[aria-current="page"],
   :root:not([data-theme="normal"]) .ds-bottom-nav__item[aria-current="page"] { text-decoration: underline; }
   :root:not([data-theme="normal"]) .ds-bottom-nav { border-block-start: var(--border-width) solid var(--color-border-strong); }

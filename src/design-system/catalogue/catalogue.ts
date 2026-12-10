@@ -316,7 +316,7 @@ function appBar(): HTMLElement {
   const nav = el('nav', {}, list)
   nav.className = 'ds-app-bar__nav ds-nav'
   nav.setAttribute('aria-label', 'Modules')
-  const offline = el('ds-status', {}, icon('wifi-slash'), 'Hors ligne — 2 actions en attente')
+  const offline = el('ds-status', {}, 'Hors ligne — 2 actions en attente')
   offline.setAttribute('tone', 'warning')
   const meta = el('div', {}, el('span', { textContent: 'Édition 2026' }), offline)
   meta.className = 'ds-app-bar__meta'

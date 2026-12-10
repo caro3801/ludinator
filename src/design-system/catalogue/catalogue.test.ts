@@ -8,6 +8,26 @@ import type { ThemeStore } from '../theme/ThemeStore'
 
 const colourTokens = Object.keys(tokens.themes.normal).filter(k => k.startsWith('color-'))
 
+/** Text inside the `{ … }` block that follows `prelude` (balanced braces). */
+function cssBlock(css: string, prelude: string): string {
+  const start = css.indexOf(prelude)
+  if (start < 0) return ''
+  const open = css.indexOf('{', start)
+  let depth = 0
+  for (let i = open; i < css.length; i++) {
+    if (css[i] === '{') depth++
+    else if (css[i] === '}' && --depth === 0) return css.slice(open + 1, i)
+  }
+  return ''
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** A rule whose selector list contains exactly `selector` (as one item) and whose body matches `declaration`. */
+function ruleSetting(selector: string, declaration: string): RegExp {
+  return new RegExp(`(?:^|[,}\\s])${escapeRe(selector)}\\s*(?:,[^{]*)?\\{[^}]*${declaration}`)
+}
+
 function mount(): HTMLElement {
   document.body.innerHTML = '<main></main>'
   const main = document.querySelector('main') as HTMLElement
@@ -166,7 +186,8 @@ describe('catalogue', () => {
     expect(bar.querySelector('.ds-app-bar__meta')?.textContent).toContain('Édition 2026')
     const offline = bar.querySelector('.ds-app-bar__meta ds-status[tone="warning"]')!
     expect(offline.textContent).toContain('Hors ligne')
-    expect(offline.querySelector('ds-icon[name="wifi-slash"]')).not.toBeNull()
+    // The badge carries only its own tone icon (no second, competing icon).
+    expect([...offline.querySelectorAll('ds-icon')].map(i => i.getAttribute('name'))).toEqual(['warning'])
     expect(bar.querySelector('.ds-app-bar__actions ds-icon[name="user-circle"][label="Moi"]')).not.toBeNull()
     const bottom = document.querySelector('nav.ds-bottom-nav')!
     expect(bottom.getAttribute('aria-label')).toBe('Navigation principale')
@@ -198,6 +219,27 @@ describe('catalogue', () => {
     expect(css).toContain('var(--z-overlay)')
     expect(css).toMatch(/body:has\(\.ds-bottom-nav\)\s*\{[^}]*padding-block-end:\s*var\(--bottom-nav-height\)/)
     expect(css).toMatch(/\[aria-current="page"\][^{]*\{[^}]*var\(--space-1\)/)
+  })
+
+  it('under 40rem with a bottom bar, lifts toasts above it and hides the app-bar actions (Moi is in the bottom bar)', () => {
+    const phone = cssBlock(readFileSync('src/design-system/components/nav.css', 'utf8'), '@media (max-width: 40rem)')
+    expect(phone).toMatch(/body:has\(\.ds-bottom-nav\) \.ds-toaster__region\s*\{[^}]*inset-block-end:\s*calc\(var\(--bottom-nav-height\) \+ var\(--space-4\)\)/)
+    expect(phone).toMatch(/body:has\(\.ds-bottom-nav\) \.ds-app-bar__actions\s*\{[^}]*display:\s*none/)
+  })
+
+  it('in high contrast, only the active navigation link is underlined (overrides the global link underline)', () => {
+    const nav = readFileSync('src/design-system/components/nav.css', 'utf8')
+    const bar = readFileSync('src/design-system/components/app-bar.css', 'utf8')
+    const media = cssBlock(nav, '@media (prefers-contrast: more)')
+    const barMedia = cssBlock(bar, '@media (prefers-contrast: more)')
+    for (const [css, scope] of [[nav, ':root[data-theme="contrast"]'], [media, ':root:not([data-theme="normal"])']]) {
+      for (const cls of ['.ds-nav__link', '.ds-bottom-nav__item']) {
+        expect(css).toMatch(ruleSetting(`${scope} ${cls}`, 'text-decoration:\\s*none'))
+        expect(css).toMatch(ruleSetting(`${scope} ${cls}[aria-current="page"]`, 'text-decoration:\\s*underline'))
+      }
+    }
+    expect(bar).toMatch(ruleSetting(':root[data-theme="contrast"] .ds-app-bar__brand', 'text-decoration:\\s*none'))
+    expect(barMedia).toMatch(ruleSetting(':root:not([data-theme="normal"]) .ds-app-bar__brand', 'text-decoration:\\s*none'))
   })
 
   it('initTheme applies the stored preference', () => {

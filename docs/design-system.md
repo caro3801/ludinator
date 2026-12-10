@@ -132,23 +132,24 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
   <header class="ds-app-bar">
     <a class="ds-app-bar__brand" href="/">Ludinator</a>
     <nav class="ds-app-bar__nav ds-nav" aria-label="Modules">…onglets (voir Onglets)…</nav>
-    <div class="ds-app-bar__meta"><span>Édition 2026</span><ds-status tone="warning"><ds-icon name="wifi-slash"></ds-icon>Hors ligne — 2 actions en attente</ds-status></div>
+    <div class="ds-app-bar__meta"><span>Édition 2026</span><ds-status tone="warning">Hors ligne — 2 actions en attente</ds-status></div>
     <div class="ds-app-bar__actions"><button type="button" class="ds-button ds-button--ghost ds-button--icon"><ds-icon name="user-circle" label="Moi"></ds-icon></button></div>
   </header>
   ```
-- `__brand` (marque, lien vers l'accueil), `__nav` (onglets, **cachés sous 40rem** : la barre du bas prend le relais), `__meta` (édition + statut de connexion, poussés à droite), `__actions` (boutons icône nommés).
+- `__brand` (marque, lien vers l'accueil, jamais souligné même en fort contraste), `__nav` (onglets, **cachés sous 40rem** : la barre du bas prend le relais), `__meta` (édition + statut de connexion, poussés à droite), `__actions` (boutons icône nommés ; **cachés sous 40rem quand la page a une `.ds-bottom-nav`**, qui porte « Moi »).
+- Statut hors ligne : `ds-status tone="warning"` seul — son icône de ton suffit, ne pas y ajouter une seconde icône.
 - a11y : `<header>` (bannière quand il est enfant direct de `<body>`) ; le statut est un texte, pas une couleur ; chaque bouton icône a un nom.
 
 ### Onglets — classes `.ds-nav`
 - Quand : naviguer entre les modules (Crew | Fest), toujours visibles en haut sur grand écran.
 - Markup : `<nav class="ds-nav" aria-label="Modules"><ul class="ds-nav__list"><li><a class="ds-nav__link" href="/" aria-current="page"><ds-icon name="users"></ds-icon><span>Crew</span></a></li>…</ul></nav>`.
-- État actif : **uniquement** par `aria-current="page"` (un seul par `nav`) — fond `--color-accent-subtle`, texte `--color-accent-subtle-text` **et** soulignement épais (`--space-1`), souligné en plus en fort contraste. Jamais la couleur seule.
+- État actif : **uniquement** par `aria-current="page"` (un seul par `nav`) — fond `--color-accent-subtle`, texte `--color-accent-subtle-text` **et** trait épais (`--space-1`) en bas. Jamais la couleur seule. En fort contraste (où `base.css` souligne tous les liens et où le fond subtil vaut la surface), les liens de navigation inactifs ne sont **pas** soulignés : seul l'onglet actif l'est, en plus du trait épais.
 - a11y : vrais liens `<a href>` ; `nav` nommé ; cibles ≥ `--target-min`.
 
 ### Barre du bas — classes `.ds-bottom-nav`
 - Quand : navigation principale sur téléphone (sous 40rem) : Crew, Fest, Moi.
 - Markup : `<nav class="ds-bottom-nav" aria-label="Navigation principale"><a class="ds-bottom-nav__item" href="/" aria-current="page"><ds-icon name="users"></ds-icon><span>Crew</span></a>…<button type="button" class="ds-bottom-nav__item"><ds-icon name="user-circle"></ds-icon><span>Moi</span></button></nav>`.
-- Affichée seulement sous 40rem, fixée en bas (`z-index: var(--z-overlay)`), hauteur `--bottom-nav-height` ; `body:has(.ds-bottom-nav)` reçoit `padding-block-end: var(--bottom-nav-height)` pour que le bas de page reste atteignable. Icône au-dessus du libellé, cibles `--target-large`. Actif : même règle que les onglets (`aria-current="page"`, fond + trait épais en haut). Fort contraste : bordure supérieure `--border-width` `--color-border-strong`.
+- Affichée seulement sous 40rem, fixée en bas (`z-index: var(--z-overlay)`), hauteur `--bottom-nav-height` ; `body:has(.ds-bottom-nav)` reçoit `padding-block-end: var(--bottom-nav-height)` pour que le bas de page reste atteignable. Icône au-dessus du libellé, cibles `--target-large`. Actif : même règle que les onglets (`aria-current="page"`, fond + trait épais en haut). Fort contraste : bordure supérieure `--border-width` `--color-border-strong`, seul l'élément actif est souligné. Sous 40rem, `body:has(.ds-bottom-nav)` remonte aussi la région des toasts au-dessus de la barre (`calc(var(--bottom-nav-height) + var(--space-4))`) pour qu'un toast ne masque jamais Crew / Fest / Moi (WCAG 2.4.11), et cache `.ds-app-bar__actions`.
 - Éléments : `<a>` pour une page, `<button type="button">` pour une action (« Moi » ouvre un panneau).
 - a11y : libellé texte toujours visible (l'icône est décorative) ; `nav` nommé, distinct de celui des onglets.
 - Catalogue : la démo est placée dans un cadre `.ds-cat-device` (catalogue.css) qui la remet dans le flux et l'affiche à toute largeur ; dans l'app, elle reste fixée et réservée au téléphone.
@@ -162,7 +163,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 | `tokensOnly.test.ts` — couleurs | Aucune couleur littérale (`#…`, `rgb()`, `hsl()`) dans `base.css`, `components/**/*.css`, `catalogue/catalogue.css`. |
 | `tokensOnly.test.ts` — `var()` | Chaque `var(--nom)` utilisé dans ces fichiers existe dans `tokens.generated.css` (attrape les fautes de frappe, qui échoueraient silencieusement dans le navigateur). |
 | `tokensOnly.test.ts` — `z-index` | Aucun `z-index` numérique en dur : uniquement `--z-raised`, `--z-overlay`, `--z-toast`. |
-| `catalogue/catalogue.test.ts` | Catalogue sans violation axe, sans attribut `style`, une pastille (et une règle CSS) par token de couleur, chaque icône et chaque variante présentes ; chaque `.ds-field` a un seul `.ds-field__error`, région live permanente reliée par `aria-describedby` ; navigation : liens nommés, un seul `aria-current="page"` par `nav`, `nav.css` contient l'état actif, le point d'arrêt 40rem, `var(--z-overlay)` et la réserve `padding-block-end`. |
+| `catalogue/catalogue.test.ts` | Catalogue sans violation axe, sans attribut `style`, une pastille (et une règle CSS) par token de couleur, chaque icône et chaque variante présentes ; chaque `.ds-field` a un seul `.ds-field__error`, région live permanente reliée par `aria-describedby` ; navigation : liens nommés, un seul `aria-current="page"` par `nav`, `nav.css` contient l'état actif, le point d'arrêt 40rem, `var(--z-overlay)`, la réserve `padding-block-end`, les toasts remontés et les actions de la barre cachées sous 40rem, et seul l'actif souligné en fort contraste. |
 | Tests des briques (`components/*.test.ts`) | Rôles, noms accessibles, clavier, retour du focus, minuteries. |
 
 ## Ajouter un token

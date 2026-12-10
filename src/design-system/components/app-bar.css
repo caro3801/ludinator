@@ -28,3 +28,9 @@
   color: var(--color-text-muted);
 }
 .ds-app-bar__actions { display: flex; align-items: center; gap: var(--space-1); }
+
+/* High contrast: base.css underlines every link; the brand is not a navigation item. */
+:root[data-theme="contrast"] .ds-app-bar__brand { text-decoration: none; }
+@media (prefers-contrast: more) {
+  :root:not([data-theme="normal"]) .ds-app-bar__brand { text-decoration: none; }
+}
