@@ -53,7 +53,7 @@ Source unique : `src/design-system/tokens/tokens.ts`. Le CSS `tokens/tokens.gene
 
 - **Normal** et **fort contraste clair** (noir sur blanc, bordures 2 px, liens et boutons ghost soulignés, focus noir + halo jaune).
 - Activation automatique par `prefers-contrast: more`, sauf si l'utilisateur a choisi « Normal ».
-- Bascule manuelle : `applyTheme(document.documentElement, 'auto' | 'normal' | 'contrast')` pose ou retire `data-theme` sur `<html>` ; la préférence est mémorisée via le port `ThemeStore` (adaptateur `LocalStorageThemeStore`).
+- Bascule manuelle : `setThemePreference('auto' | 'normal' | 'contrast', store?)` (exporté par `src/design-system/index.ts`) mémorise la préférence via le port `ThemeStore` (adaptateur `LocalStorageThemeStore`, par défaut) puis pose ou retire `data-theme` sur `<html>`. `getThemePreference(store?)` la relit ; `THEME_LABELS` fournit les libellés français (« Auto », « Normal », « Fort contraste ») et `THEME_PREFERENCES` la liste ordonnée : un seul endroit pour les libellés.
 - Un style propre au fort contraste s'écrit deux fois : `:root[data-theme="contrast"] …` et dans `@media (prefers-contrast: more) { :root:not([data-theme="normal"]) … }`.
 
 ## Règle du focus
@@ -68,7 +68,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 - Quand : toute icône. Jamais de caractère (✕, +, 🗑) ni d'emoji comme icône.
 - Markup : `<ds-icon name="trash"></ds-icon>` (décorative, `aria-hidden`) ou `<ds-icon name="trash" label="Supprimer"></ds-icon>` (porteuse de sens, `role="img"` + `aria-label`).
 - a11y : une icône seule dans un bouton **doit** avoir `label` (ou le bouton un `aria-label`).
-- Source : **Phosphor** (`@phosphor-icons/core`), graisse **regular** uniquement. Noms disponibles : `plus`, `minus`, `close`, `edit`, `trash`, `copy`, `check`, `warning`, `user`, `chevron-down`, `undo`.
+- Source : **Phosphor** (`@phosphor-icons/core`), graisse **regular** uniquement. Noms disponibles : `plus`, `minus`, `close`, `edit`, `trash`, `copy`, `check`, `warning`, `user`, `chevron-down`, `undo`, `users`, `ticket`, `user-circle`, `wifi-slash`.
 - **Ajouter une icône** : dans `components/icons.ts`, importer le SVG en `?raw` depuis `@phosphor-icons/core/assets/regular/<nom-phosphor>.svg?raw`, l'ajouter au type `IconName` et à la table `ICONS` sous un nom métier ; écrire d'abord le test (`DsIcon.test.ts`) ; elle apparaît ensuite automatiquement dans le catalogue.
 
 ### Bouton — classes `.ds-button`

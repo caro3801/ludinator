@@ -1,8 +1,7 @@
 import './catalogue.css'
 import { tokens } from '../tokens/tokens'
 import { THEME_PREFERENCES, parseThemePreference } from '../theme/ThemePreference'
-import type { ThemePreference } from '../theme/ThemePreference'
-import { applyTheme } from '../theme/applyTheme'
+import { THEME_LABELS, setThemePreference } from '../index'
 import { LocalStorageThemeStore } from '../theme/LocalStorageThemeStore'
 import type { ThemeStore } from '../theme/ThemeStore'
 import '../components/DsIcon'
@@ -10,12 +9,6 @@ import '../components/DsStatus'
 import '../components/DsStepper'
 import '../components/DsDrawer'
 import { ICONS } from '../components/icons'
-
-const PREFERENCE_LABELS: Record<ThemePreference, string> = {
-  auto: 'Auto',
-  normal: 'Normal',
-  contrast: 'Fort contraste',
-}
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -38,13 +31,11 @@ function section(id: string, title: string, ...content: Node[]): HTMLElement {
 function themeSelector(store: ThemeStore): HTMLElement {
   const select = el('select', { id: 'ds-theme-select' })
   for (const pref of THEME_PREFERENCES) {
-    select.append(el('option', { value: pref, textContent: PREFERENCE_LABELS[pref] }))
+    select.append(el('option', { value: pref, textContent: THEME_LABELS[pref] }))
   }
   select.value = store.load()
   select.addEventListener('change', () => {
-    const pref = parseThemePreference(select.value)
-    applyTheme(document.documentElement, pref)
-    store.save(pref)
+    setThemePreference(parseThemePreference(select.value), store)
   })
   const wrapper = el('div', {}, el('label', { htmlFor: 'ds-theme-select', textContent: 'Thème' }), ' ', select)
   wrapper.className = 'ds-cat-theme'
