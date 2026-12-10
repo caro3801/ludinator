@@ -40,6 +40,15 @@ src/
 - **Aggregates**: enforce invariants (e.g., `Post` owns its `TimeSlot`s and validates conflict-free assignment)
 - **Use Cases**: orchestrate domain objects, call ports — never touch the DOM or storage directly
 
+### CQRS and Event Sourcing (mandatory)
+
+Every module is CQRS + Event Sourcing, end to end:
+
+- **Commands** (writes): the client sends `{ id, module, action, payload }` over the WebSocket (`src/client/WsClient.ts`, with an offline queue). The server's `CommandDispatcher` routes it to the module's command handler (`src/server/<module>/<Module>CommandHandler.ts`), which validates against the domain and returns a **domain event**. The command `id` becomes the event id, so replays are idempotent.
+- **Events** are the source of truth: they are appended to the SQLite `EventStore` (`src/server/EventStore.ts`) and never updated or deleted. Resetting a module is itself an event (`ModuleResetInitiated`).
+- **Queries** (reads): state comes only from **projections** (`src/server/<module>/<Module>Projection.ts`), rebuilt by replaying events and broadcast to every client as `{ type: 'state', module, data }`. The UI reads the projected state, never the event log.
+- New features add a command, its event(s), the handler case and the projection case — each with tests first. Never write state directly or mutate past events.
+
 ### Key invariant
 
 A volunteer cannot be assigned to two posts at overlapping time slots. Conflict detection lives in the domain layer.
