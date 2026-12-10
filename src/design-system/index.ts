@@ -1,5 +1,7 @@
 import './index.css'
 import './components/DsIcon'
+import './components/DsStatus'
+import './components/DsStepper'
 import { applyTheme } from './theme/applyTheme'
 import { LocalStorageThemeStore } from './theme/LocalStorageThemeStore'
 import type { ThemeStore } from './theme/ThemeStore'

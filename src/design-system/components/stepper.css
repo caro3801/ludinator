@@ -1,0 +1,14 @@
+.ds-stepper { display: inline-flex; flex-direction: column; gap: var(--space-2); }
+.ds-stepper__label { font-weight: var(--font-weight-semibold); }
+.ds-stepper__controls { display: inline-flex; align-items: center; gap: var(--space-3); }
+.ds-stepper__button {
+  min-width: var(--target-large);
+  min-height: var(--target-large);
+}
+.ds-stepper__value {
+  min-width: var(--space-7);
+  text-align: center;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  font-variant-numeric: tabular-nums;
+}

@@ -6,6 +6,8 @@ import { applyTheme } from '../theme/applyTheme'
 import { LocalStorageThemeStore } from '../theme/LocalStorageThemeStore'
 import type { ThemeStore } from '../theme/ThemeStore'
 import '../components/DsIcon'
+import '../components/DsStatus'
+import '../components/DsStepper'
 import { ICONS } from '../components/icons'
 
 const PREFERENCE_LABELS: Record<ThemePreference, string> = {
@@ -163,10 +165,42 @@ function fieldSection(): HTMLElement {
   )
 }
 
+function statusSection(): HTMLElement {
+  const tones: [string, string][] = [
+    ['neutral', '0 / 3'],
+    ['warning', '1 / 3'],
+    ['success', '3 / 3'],
+    ['danger', '2 / 2 · complet'],
+  ]
+  const row = el('div', {})
+  row.className = 'ds-cat-row'
+  for (const [tone, text] of tones) {
+    const status = el('ds-status', {}, text)
+    status.setAttribute('tone', tone)
+    row.append(status)
+  }
+  return section('ds-states', 'États', row)
+}
+
+function stepper(label: string, value: number, max = 99): HTMLElement {
+  const s = el('ds-stepper', {})
+  s.setAttribute('label', label)
+  s.setAttribute('value', String(value))
+  s.setAttribute('min', '0')
+  s.setAttribute('max', String(max))
+  return s
+}
+
+function stepperSection(): HTMLElement {
+  const row = el('div', {}, stepper('Adultes', 1), stepper('Enfants', 0), stepper('Places', 4, 4))
+  row.className = 'ds-cat-row'
+  return section('ds-steppers', 'Stepper', row)
+}
+
 type SectionRenderer = () => HTMLElement
 
 // Add a new brick's section: write one function above and add one line here.
-const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection]
+const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, statusSection, stepperSection]
 
 export function renderCatalogue(root: HTMLElement, store: ThemeStore = new LocalStorageThemeStore()): void {
   root.replaceChildren(
