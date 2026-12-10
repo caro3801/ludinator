@@ -15,7 +15,6 @@ export class DsStepper extends HTMLElement {
   private decButton?: HTMLButtonElement
   private incButton?: HTMLButtonElement
   private output?: HTMLOutputElement
-  private current = 0
 
   get min(): number {
     return toNumber(this.getAttribute('min'), 0)
@@ -25,8 +24,10 @@ export class DsStepper extends HTMLElement {
     return toNumber(this.getAttribute('max'), 99)
   }
 
+  /** Clamped at read time: the `value` attribute keeps the author's number, so the
+   *  result never depends on the order in which value, min and max were set. */
   get value(): number {
-    return this.current
+    return Math.min(this.max, Math.max(this.min, toNumber(this.getAttribute('value'), this.min)))
   }
 
   set value(next: number) {
@@ -38,18 +39,8 @@ export class DsStepper extends HTMLElement {
     this.sync()
   }
 
-  attributeChangedCallback(name: string): void {
-    if (name === 'value' || name === 'min' || name === 'max') this.recompute(name)
+  attributeChangedCallback(): void {
     if (this.labelEl) this.sync()
-  }
-
-  private recompute(changed: string): void {
-    const clamped = Math.min(this.max, Math.max(this.min, toNumber(this.getAttribute('value'), this.min)))
-    this.current = clamped
-    if (changed === 'value' && this.getAttribute('value') !== String(clamped) && this.hasAttribute('value')) {
-      // Normalise the attribute to the clamped value (re-enters once, then stable).
-      this.setAttribute('value', String(clamped))
-    }
   }
 
   private build(): void {
@@ -75,7 +66,6 @@ export class DsStepper extends HTMLElement {
     group.append(this.labelEl, controls)
     group.addEventListener('keydown', e => this.onKeydown(e))
     this.replaceChildren(group)
-    this.recompute('init')
   }
 
   private makeButton(icon: 'minus' | 'plus', delta: number): HTMLButtonElement {
@@ -97,8 +87,9 @@ export class DsStepper extends HTMLElement {
   }
 
   private step(delta: number): void {
-    const next = Math.min(this.max, Math.max(this.min, this.current + delta))
-    if (next === this.current) return
+    const current = this.value
+    const next = Math.min(this.max, Math.max(this.min, current + delta))
+    if (next === current) return
     this.value = next
     this.dispatchEvent(new CustomEvent<{ value: number }>('change', { detail: { value: next }, bubbles: true }))
   }
@@ -108,9 +99,10 @@ export class DsStepper extends HTMLElement {
     this.labelEl!.textContent = label
     this.decButton!.setAttribute('aria-label', `Diminuer ${label}`)
     this.incButton!.setAttribute('aria-label', `Augmenter ${label}`)
-    this.output!.textContent = String(this.current)
-    const decOff = this.current <= this.min
-    const incOff = this.current >= this.max
+    const current = this.value
+    this.output!.textContent = String(current)
+    const decOff = current <= this.min
+    const incOff = current >= this.max
     // A focused button that becomes disabled loses focus; hand it to the other one.
     if (document.activeElement === this.decButton && decOff && !incOff) this.incButton!.focus()
     if (document.activeElement === this.incButton && incOff && !decOff) this.decButton!.focus()

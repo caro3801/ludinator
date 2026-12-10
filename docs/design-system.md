@@ -95,6 +95,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 ### Stepper −/+ — `<ds-stepper>`
 - Quand : saisir un petit nombre au pouce (compteur d'entrées).
 - Markup : `<ds-stepper label="Adultes" value="1" min="0" max="99"></ds-stepper>` ; émet `change` (`detail.value`).
+- Valeur : `stepper.value` est toujours bornée par `min`/`max` (0 et 99 par défaut) ; l'attribut `value` garde le nombre de l'auteur, si bien que l'ordre des attributs n'a aucun effet et qu'un `max` relevé plus tard retrouve la valeur voulue.
 - a11y : groupe nommé par le label, boutons « Diminuer / Augmenter <label> », valeur annoncée (`aria-live`), cibles 52 px.
 
 ### Vues — `<ds-segmented>`

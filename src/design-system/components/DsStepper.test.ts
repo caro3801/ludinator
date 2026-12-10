@@ -64,10 +64,65 @@ describe('ds-stepper', () => {
     expect(value(s)).toBe(1)
     ;(s as HTMLElement & { value: number }).value = 42
     expect(value(s)).toBe(10)
-    expect(s.getAttribute('value')).toBe('10')
+    expect(out(s).textContent).toBe('10')
     s.setAttribute('value', 'abc')
     expect(value(s)).toBe(1)
     expect(out(s).textContent).toBe('1')
+  })
+
+  describe('final state does not depend on attribute order', () => {
+    const orders: Array<[string, Array<[string, string]>]> = [
+      ['value before bounds', [['label', 'Entrées'], ['value', '150'], ['min', '0'], ['max', '250']]],
+      ['bounds before value', [['label', 'Entrées'], ['max', '250'], ['min', '0'], ['value', '150']]],
+    ]
+
+    it.each(['<ds-stepper label="Entrées" value="120" max="200"></ds-stepper>', '<ds-stepper label="Entrées" max="200" value="120"></ds-stepper>'])(
+      'parsed markup %s keeps 120',
+      html => {
+        document.body.innerHTML = html
+        const s = document.querySelector('ds-stepper')!
+        expect(value(s)).toBe(120)
+        expect(out(s).textContent).toBe('120')
+        expect(s.getAttribute('value')).toBe('120')
+      },
+    )
+
+    it.each(orders)('createElement + setAttribute (%s) before connect keeps 150', (_, attrs) => {
+      const s = document.createElement('ds-stepper')
+      for (const [k, v] of attrs) s.setAttribute(k, v)
+      document.body.append(s)
+      expect(value(s)).toBe(150)
+      expect(out(s).textContent).toBe('150')
+      expect(s.getAttribute('value')).toBe('150')
+    })
+
+    it.each(orders)('setAttribute (%s) after connect keeps 150', (_, attrs) => {
+      const s = document.createElement('ds-stepper')
+      document.body.append(s)
+      for (const [k, v] of attrs) s.setAttribute(k, v)
+      expect(value(s)).toBe(150)
+      expect(out(s).textContent).toBe('150')
+      expect(inc(s).disabled).toBe(false)
+    })
+
+    it('value property set before max is not lost', () => {
+      const s = document.createElement('ds-stepper') as HTMLElement & { value: number }
+      s.value = 150
+      s.setAttribute('max', '250')
+      document.body.append(s)
+      expect(s.value).toBe(150)
+    })
+
+    it('re-clamps when bounds change without losing the author value', () => {
+      const s = make({ value: '150', max: '250' })
+      s.setAttribute('max', '100')
+      expect(value(s)).toBe(100)
+      expect(out(s).textContent).toBe('100')
+      expect(inc(s).disabled).toBe(true)
+      s.setAttribute('max', '250')
+      expect(value(s)).toBe(150)
+      expect(out(s).textContent).toBe('150')
+    })
   })
 
   it('does not emit change on programmatic value set', () => {
