@@ -108,6 +108,47 @@ describe('catalogue', () => {
     }
   })
 
+  it('makes every field error container a live region (spec 4.9: errors announced)', () => {
+    mount()
+    const errors = document.querySelectorAll('.ds-field__error')
+    expect(errors.length).toBeGreaterThan(0)
+    for (const error of errors) {
+      const live = error.getAttribute('aria-live')
+      expect(live === 'polite' || live === 'assertive' || error.getAttribute('role') === 'alert').toBe(true)
+    }
+  })
+
+  it('gives every field an always-present error container linked by aria-describedby', () => {
+    mount()
+    const fields = document.querySelectorAll('.ds-field')
+    expect(fields.length).toBeGreaterThan(0)
+    for (const field of fields) {
+      const errors = field.querySelectorAll('.ds-field__error')
+      expect(errors).toHaveLength(1)
+      const input = field.querySelector('.ds-field__input')!
+      const ids = (input.getAttribute('aria-describedby') ?? '').split(' ')
+      expect(ids).toContain(errors[0].id)
+      expect(input.getAttribute('aria-invalid') === 'true').toBe(errors[0].textContent !== '')
+    }
+  })
+
+  it('fills and clears the error text in place in the validation demo', () => {
+    mount()
+    const input = document.querySelector<HTMLInputElement>('#ds-field-live')!
+    const error = document.getElementById('ds-field-live-error')!
+    const check = document.querySelector<HTMLButtonElement>('[data-demo="field-check"]')!
+    expect(error.textContent).toBe('')
+    check.click()
+    expect(document.getElementById('ds-field-live-error')).toBe(error)
+    expect(error.textContent).toContain('5 chiffres')
+    expect(error.firstElementChild?.matches('ds-icon[name="warning"]')).toBe(true)
+    expect(input.getAttribute('aria-invalid')).toBe('true')
+    input.value = '69001'
+    check.click()
+    expect(error.textContent).toBe('')
+    expect(input.hasAttribute('aria-invalid')).toBe(false)
+  })
+
   it('has unique ids in the catalogue', () => {
     mount()
     const ids = [...document.querySelectorAll('[id]')].map(e => e.id)

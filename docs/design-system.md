@@ -82,10 +82,11 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
     <label class="ds-field__label" for="tel">Téléphone</label>
     <input class="ds-field__input" id="tel" aria-invalid="true" aria-describedby="tel-err">
     <p class="ds-field__hint">…</p>
-    <p class="ds-field__error" id="tel-err"><ds-icon name="warning"></ds-icon>Le numéro doit contenir 10 chiffres.</p>
+    <p class="ds-field__error" id="tel-err" aria-live="polite"><ds-icon name="warning"></ds-icon><span>Le numéro doit contenir 10 chiffres.</span></p>
   </div>
   ```
-- a11y : vrai `<label for>` ; aide et erreur reliées par `aria-describedby` ; erreur = `aria-invalid="true"` + texte + icône `warning`.
+- **Erreurs annoncées (spec 4.9)** : **le conteneur d'erreur existe toujours, on remplit son texte.** Chaque champ a dès le départ son `<p class="ds-field__error" aria-live="polite">` (vide s'il n'y a pas d'erreur) et l'`id` de ce conteneur est toujours dans `aria-describedby`. Pour afficher une erreur : remplir le conteneur (icône `warning` + texte) et poser `aria-invalid="true"` ; pour l'effacer : vider le conteneur et retirer `aria-invalid`. Ne jamais créer ni remplacer le conteneur au moment de l'erreur : une région live insérée à ce moment n'est pas annoncée. (Le catalogue montre la démo « Code postal ».)
+- a11y : vrai `<label for>` ; aide et erreur reliées par `aria-describedby` ; erreur = `aria-invalid="true"` + texte + icône `warning`, dans une région `aria-live` permanente.
 
 ### Badge d'état — `<ds-status>`
 - Quand : afficher un état (remplissage d'un créneau, etc.).
@@ -131,7 +132,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 | `tokensOnly.test.ts` — couleurs | Aucune couleur littérale (`#…`, `rgb()`, `hsl()`) dans `base.css`, `components/**/*.css`, `catalogue/catalogue.css`. |
 | `tokensOnly.test.ts` — `var()` | Chaque `var(--nom)` utilisé dans ces fichiers existe dans `tokens.generated.css` (attrape les fautes de frappe, qui échoueraient silencieusement dans le navigateur). |
 | `tokensOnly.test.ts` — `z-index` | Aucun `z-index` numérique en dur : uniquement `--z-raised`, `--z-overlay`, `--z-toast`. |
-| `catalogue/catalogue.test.ts` | Catalogue sans violation axe, sans attribut `style`, une pastille (et une règle CSS) par token de couleur, chaque icône et chaque variante présentes. |
+| `catalogue/catalogue.test.ts` | Catalogue sans violation axe, sans attribut `style`, une pastille (et une règle CSS) par token de couleur, chaque icône et chaque variante présentes ; chaque `.ds-field` a un seul `.ds-field__error`, région live permanente reliée par `aria-describedby`. |
 | Tests des briques (`components/*.test.ts`) | Rôles, noms accessibles, clavier, retour du focus, minuteries. |
 
 ## Ajouter un token

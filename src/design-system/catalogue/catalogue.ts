@@ -132,6 +132,22 @@ function blockButton(): HTMLButtonElement {
   return b
 }
 
+/**
+ * Field error contract (spec 4.9): the error container always exists and is a live region;
+ * showing or clearing an error only fills or empties its text, so screen readers announce it.
+ */
+function setFieldError(input: HTMLInputElement, error: HTMLElement, message: string | null): void {
+  if (message) {
+    const warning = el('ds-icon', {})
+    warning.setAttribute('name', 'warning')
+    error.replaceChildren(warning, el('span', { textContent: message }))
+    input.setAttribute('aria-invalid', 'true')
+  } else {
+    error.replaceChildren()
+    input.removeAttribute('aria-invalid')
+  }
+}
+
 function field(id: string, label: string, opts: { hint?: string; error?: string } = {}): HTMLElement {
   const input = el('input', { id, type: 'text' })
   input.className = 'ds-field__input'
@@ -145,17 +161,26 @@ function field(id: string, label: string, opts: { hint?: string; error?: string 
     describedBy.push(hint.id)
     wrapper.append(hint)
   }
-  if (opts.error) {
-    const warning = el('ds-icon', {})
-    warning.setAttribute('name', 'warning')
-    const error = el('p', { id: `${id}-error` }, warning, el('span', { textContent: opts.error }))
-    error.className = 'ds-field__error'
-    describedBy.push(error.id)
-    input.setAttribute('aria-invalid', 'true')
-    wrapper.append(error)
-  }
-  if (describedBy.length > 0) input.setAttribute('aria-describedby', describedBy.join(' '))
+  const error = el('p', { id: `${id}-error` })
+  error.className = 'ds-field__error'
+  error.setAttribute('aria-live', 'polite')
+  describedBy.push(error.id)
+  wrapper.append(error)
+  input.setAttribute('aria-describedby', describedBy.join(' '))
+  setFieldError(input, error, opts.error ?? null)
   return wrapper
+}
+
+function liveValidationDemo(): HTMLElement {
+  const wrapper = field('ds-field-live', 'Code postal', { hint: 'Démo : « Vérifier » remplit ou vide le texte d\'erreur.' })
+  const input = wrapper.querySelector<HTMLInputElement>('.ds-field__input')!
+  const error = wrapper.querySelector<HTMLElement>('.ds-field__error')!
+  const check = button('secondary', 'Vérifier')
+  check.dataset.demo = 'field-check'
+  check.addEventListener('click', () => {
+    setFieldError(input, error, /^\d{5}$/.test(input.value) ? null : 'Le code postal doit contenir 5 chiffres.')
+  })
+  return el('div', {}, wrapper, check)
 }
 
 function fieldSection(): HTMLElement {
@@ -163,6 +188,7 @@ function fieldSection(): HTMLElement {
     field('ds-field-normal', 'Nom du bénévole'),
     field('ds-field-hint', 'Courriel', { hint: 'Utilisé pour envoyer le planning.' }),
     field('ds-field-error', 'Téléphone', { error: 'Le numéro doit contenir 10 chiffres.' }),
+    liveValidationDemo(),
   )
 }
 
@@ -248,12 +274,8 @@ function listSection(): HTMLElement {
 function drawerSection(): HTMLElement {
   const drawer = el('ds-drawer', {})
   drawer.setAttribute('heading', 'Bar')
-  const input = el('input', { id: 'ds-drawer-name', type: 'text', value: 'Bar' })
-  input.className = 'ds-field__input'
-  const label = el('label', { htmlFor: 'ds-drawer-name', textContent: 'Nom du poste' })
-  label.className = 'ds-field__label'
-  const wrapper = el('div', {}, label, input)
-  wrapper.className = 'ds-field'
+  const wrapper = field('ds-drawer-name', 'Nom du poste')
+  wrapper.querySelector<HTMLInputElement>('.ds-field__input')!.value = 'Bar'
   const save = button('primary', 'Enregistrer')
   drawer.append(wrapper, save)
   const open = button('secondary', 'Ouvrir le panneau')
