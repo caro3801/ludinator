@@ -109,8 +109,13 @@ export class DsStepper extends HTMLElement {
     this.decButton!.setAttribute('aria-label', `Diminuer ${label}`)
     this.incButton!.setAttribute('aria-label', `Augmenter ${label}`)
     this.output!.textContent = String(this.current)
-    this.decButton!.disabled = this.current <= this.min
-    this.incButton!.disabled = this.current >= this.max
+    const decOff = this.current <= this.min
+    const incOff = this.current >= this.max
+    // A focused button that becomes disabled loses focus; hand it to the other one.
+    if (document.activeElement === this.decButton && decOff && !incOff) this.incButton!.focus()
+    if (document.activeElement === this.incButton && incOff && !decOff) this.decButton!.focus()
+    this.decButton!.disabled = decOff
+    this.incButton!.disabled = incOff
   }
 }
 

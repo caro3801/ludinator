@@ -99,4 +99,22 @@ describe('ds-stepper', () => {
     document.body.append(s)
     expect(s.querySelectorAll('button')).toHaveLength(2)
   })
+
+  it('keeps focus inside the stepper when + reaches max', () => {
+    const s = make({ value: '2', max: '3' })
+    inc(s).focus()
+    expect(document.activeElement).toBe(inc(s))
+    inc(s).click()
+    expect(inc(s).disabled).toBe(true)
+    expect(s.contains(document.activeElement)).toBe(true)
+    expect(document.activeElement).toBe(dec(s))
+  })
+
+  it('keeps focus inside the stepper when − reaches min', () => {
+    const s = make({ value: '1', min: '0' })
+    dec(s).focus()
+    dec(s).click()
+    expect(dec(s).disabled).toBe(true)
+    expect(document.activeElement).toBe(inc(s))
+  })
 })
