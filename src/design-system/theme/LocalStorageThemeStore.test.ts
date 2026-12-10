@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { LocalStorageThemeStore } from './LocalStorageThemeStore'
 
 describe('LocalStorageThemeStore', () => {
@@ -36,5 +36,44 @@ describe('LocalStorageThemeStore', () => {
     expect(data.get('ludinator:theme')).toBe('normal')
     expect(store.load()).toBe('normal')
     expect(localStorage.getItem('ludinator:theme')).toBeNull()
+  })
+
+  describe('when storage throws', () => {
+    const throwingStorage = {
+      getItem: () => { throw new Error('denied') },
+      setItem: () => { throw new Error('quota') },
+    } as unknown as Storage
+
+    it('load returns auto when getItem throws', () => {
+      expect(new LocalStorageThemeStore(throwingStorage).load()).toBe('auto')
+    })
+
+    it('save is a no-op when setItem throws', () => {
+      const store = new LocalStorageThemeStore(throwingStorage)
+      expect(() => store.save('contrast')).not.toThrow()
+    })
+  })
+
+  describe('when no storage is available', () => {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+
+    afterEach(() => {
+      if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor)
+    })
+
+    beforeEach(() => {
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        get() { throw new DOMException('blocked', 'SecurityError') },
+      })
+    })
+
+    it('load returns auto', () => {
+      expect(new LocalStorageThemeStore().load()).toBe('auto')
+    })
+
+    it('save is a no-op', () => {
+      expect(() => new LocalStorageThemeStore().save('normal')).not.toThrow()
+    })
   })
 })
