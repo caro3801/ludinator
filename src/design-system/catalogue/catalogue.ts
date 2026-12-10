@@ -272,6 +272,8 @@ function toastSection(): HTMLElement {
       message: 'Poste « Bar » supprimé',
       actionLabel: 'Annuler',
       onAction: () => { status.textContent = 'Suppression annulée' },
+      // The deferred delete is committed when the toast closes without « Annuler ».
+      onClose: reason => { if (reason !== 'action') status.textContent = 'Suppression confirmée' },
     })
   })
   return section('ds-toasts', 'Toast', el('div', {}, trigger), status, toaster)

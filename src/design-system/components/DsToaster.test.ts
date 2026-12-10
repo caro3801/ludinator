@@ -10,6 +10,7 @@ function make() {
 const region = (t: HTMLElement) => t.querySelector('[role="status"]')!
 const actionButton = (t: HTMLElement) => t.querySelector<HTMLButtonElement>('.ds-toast__action')
 const toasts = (t: HTMLElement) => t.querySelectorAll('.ds-toast')
+const closeButton = (t: HTMLElement) => t.querySelector<HTMLButtonElement>('.ds-toast__close')!
 
 beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => {
@@ -40,12 +41,23 @@ describe('ds-toaster', () => {
 
   it('clears its timer when disconnected while a toast is shown', () => {
     const t = make()
-    const onAction = vi.fn()
-    t.show({ message: 'm', actionLabel: 'Annuler', onAction })
+    const onClose = vi.fn()
+    t.show({ message: 'm', onClose })
     t.remove()
     expect(vi.getTimerCount()).toBe(0)
     expect(() => vi.advanceTimersByTime(10000)).not.toThrow()
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(onClose).toHaveBeenCalledWith('disconnect')
+  })
+
+  it('reports disconnect for an action toast and never calls its action', () => {
+    const t = make()
+    const onAction = vi.fn()
+    const onClose = vi.fn()
+    t.show({ message: 'm', actionLabel: 'Annuler', onAction, onClose })
+    t.remove()
     expect(onAction).not.toHaveBeenCalled()
+    expect(onClose).toHaveBeenCalledWith('disconnect')
   })
 
   it('shows the message and action inside the live region', () => {
@@ -70,7 +82,7 @@ describe('ds-toaster', () => {
     expect(actionButton(t)).toBeNull()
   })
 
-  it('calls onAction once then removes the toast', () => {
+  it('calls onAction once, removes the toast, then reports the action', () => {
     const t = make()
     const onAction = vi.fn()
     t.show({ message: 'Poste supprimé', actionLabel: 'Annuler', onAction })
@@ -81,15 +93,65 @@ describe('ds-toaster', () => {
     expect(toasts(t).length).toBe(0)
   })
 
-  it('auto-dismisses after 5000ms without calling the action', () => {
+  it('reports the action through onClose after onAction, once', () => {
     const t = make()
-    const onAction = vi.fn()
-    t.show({ message: 'm', actionLabel: 'Annuler', onAction })
+    const calls: string[] = []
+    t.show({
+      message: 'm',
+      actionLabel: 'Annuler',
+      onAction: () => calls.push('action'),
+      onClose: reason => calls.push(`close:${reason}`),
+    })
+    actionButton(t)!.click()
+    actionButton(t)?.click()
+    expect(calls).toEqual(['action', 'close:action'])
+  })
+
+  it('a toast without action auto-dismisses after 5000ms and reports a timeout', () => {
+    const t = make()
+    const onClose = vi.fn()
+    t.show({ message: 'm', onClose })
     vi.advanceTimersByTime(4999)
     expect(toasts(t).length).toBe(1)
+    expect(onClose).not.toHaveBeenCalled()
     vi.advanceTimersByTime(1)
     expect(toasts(t).length).toBe(0)
+    expect(onClose).toHaveBeenCalledWith('timeout')
+  })
+
+  it('a toast with an action never auto-dismisses (WCAG 2.2.1)', () => {
+    const t = make()
+    const onAction = vi.fn()
+    const onClose = vi.fn()
+    t.show({ message: 'm', actionLabel: 'Annuler', onAction, onClose, durationMs: 1000 })
+    expect(vi.getTimerCount()).toBe(0)
+    vi.advanceTimersByTime(600_000)
+    expect(toasts(t).length).toBe(1)
     expect(onAction).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('Escape inside the toast dismisses it and restores focus', () => {
+    const before = document.createElement('button')
+    document.body.append(before)
+    before.focus()
+    const t = make()
+    const onAction = vi.fn()
+    const onClose = vi.fn()
+    t.show({ message: 'm', actionLabel: 'Annuler', onAction, onClose })
+    actionButton(t)!.focus()
+    actionButton(t)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(toasts(t).length).toBe(0)
+    expect(onAction).not.toHaveBeenCalled()
+    expect(onClose).toHaveBeenCalledWith('dismiss')
+    expect(document.activeElement).toBe(before)
+  })
+
+  it('other keys inside the toast do nothing', () => {
+    const t = make()
+    t.show({ message: 'm', actionLabel: 'Annuler' })
+    actionButton(t)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    expect(toasts(t).length).toBe(1)
   })
 
   it('honours durationMs', () => {
@@ -102,31 +164,45 @@ describe('ds-toaster', () => {
   it('dismiss button closes without calling the action', () => {
     const t = make()
     const onAction = vi.fn()
-    t.show({ message: 'm', actionLabel: 'Annuler', onAction })
-    const close = t.querySelector<HTMLButtonElement>('.ds-toast__close')!
+    const onClose = vi.fn()
+    t.show({ message: 'm', actionLabel: 'Annuler', onAction, onClose })
+    const close = closeButton(t)
     expect(close.querySelector('ds-icon')!.getAttribute('label')).toBe('Fermer')
+    close.click()
     close.click()
     expect(toasts(t).length).toBe(0)
     expect(onAction).not.toHaveBeenCalled()
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(onClose).toHaveBeenCalledWith('dismiss')
   })
 
-  it('a second show replaces the first and disables its action and timer', () => {
+  it('a second show replaces the first, reports it replaced and disables its action', () => {
     const t = make()
     const first = vi.fn()
+    const firstClose = vi.fn()
     const second = vi.fn()
-    t.show({ message: 'un', actionLabel: 'Annuler', onAction: first })
+    t.show({ message: 'un', actionLabel: 'Annuler', onAction: first, onClose: firstClose })
     const stale = actionButton(t)!
-    vi.advanceTimersByTime(4000)
     t.show({ message: 'deux', actionLabel: 'Annuler', onAction: second })
+    expect(firstClose).toHaveBeenCalledTimes(1)
+    expect(firstClose).toHaveBeenCalledWith('replaced')
     expect(toasts(t).length).toBe(1)
     expect(region(t).textContent).toContain('deux')
     expect(region(t).textContent).not.toContain('un')
     stale.click()
     expect(first).not.toHaveBeenCalled()
-    vi.advanceTimersByTime(1500) // first timer would have fired at 5000
-    expect(toasts(t).length).toBe(1)
     actionButton(t)!.click()
     expect(second).toHaveBeenCalledTimes(1)
+    expect(firstClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('a replaced timed toast cannot time out the next one', () => {
+    const t = make()
+    t.show({ message: 'un' })
+    vi.advanceTimersByTime(4000)
+    t.show({ message: 'deux' })
+    vi.advanceTimersByTime(1500) // first timer would have fired at 5000
+    expect(toasts(t).length).toBe(1)
   })
 
   it('pauses while hovered and restarts the full duration on leave', () => {
@@ -146,22 +222,22 @@ describe('ds-toaster', () => {
 
   it('pauses while focus is inside and resumes on blur out', () => {
     const t = make()
-    t.show({ message: 'm', actionLabel: 'Annuler' })
-    actionButton(t)!.focus()
+    t.show({ message: 'm' })
+    closeButton(t).focus()
     vi.advanceTimersByTime(10000)
     expect(toasts(t).length).toBe(1)
-    actionButton(t)!.blur()
+    closeButton(t).blur()
     vi.advanceTimersByTime(5000)
     expect(toasts(t).length).toBe(0)
   })
 
   it('stays paused while hovered even after focus leaves', () => {
     const t = make()
-    t.show({ message: 'm', actionLabel: 'Annuler' })
+    t.show({ message: 'm' })
     const toast = t.querySelector('.ds-toast')!
     toast.dispatchEvent(new Event('pointerenter'))
-    actionButton(t)!.focus()
-    actionButton(t)!.blur()
+    closeButton(t).focus()
+    closeButton(t).blur()
     vi.advanceTimersByTime(10000)
     expect(toasts(t).length).toBe(1)
   })

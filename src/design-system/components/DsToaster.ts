@@ -1,10 +1,16 @@
 import './DsIcon'
 
+/** Why a toast went away. */
+export type ToastCloseReason = 'action' | 'dismiss' | 'replaced' | 'timeout' | 'disconnect'
+
 export interface ToastOptions {
   message: string
   actionLabel?: string
   onAction?: () => void
+  /** Only for toasts without an action: a toast with an action never times out (WCAG 2.2.1). */
   durationMs?: number
+  /** Called once when the toast goes away, whatever the reason (after onAction for 'action'). */
+  onClose?: (reason: ToastCloseReason) => void
 }
 
 const DEFAULT_DURATION_MS = 5000
@@ -12,6 +18,8 @@ const DEFAULT_DURATION_MS = 5000
 export class DsToaster extends HTMLElement {
   private region?: HTMLElement
   private current?: HTMLElement
+  private onClose?: (reason: ToastCloseReason) => void
+  private timed = false
   private timer?: ReturnType<typeof setTimeout>
   private durationMs = DEFAULT_DURATION_MS
   private hovered = false
@@ -24,14 +32,16 @@ export class DsToaster extends HTMLElement {
 
   disconnectedCallback(): void {
     // Drop the pending toast and its timer: nothing may fire on a detached toaster.
-    this.dismiss()
+    this.dismiss('disconnect')
   }
 
   show(options: ToastOptions): void {
     if (!this.region) this.build()
-    this.dismiss()
-    const { message, actionLabel, onAction, durationMs = DEFAULT_DURATION_MS } = options
+    this.dismiss('replaced')
+    const { message, actionLabel, onAction, onClose, durationMs = DEFAULT_DURATION_MS } = options
     this.durationMs = durationMs
+    // A toast with an action stays until it is used, dismissed or replaced (WCAG 2.2.1).
+    this.timed = !actionLabel
 
     const toast = document.createElement('div')
     toast.className = 'ds-toast'
@@ -48,8 +58,7 @@ export class DsToaster extends HTMLElement {
       action.addEventListener('click', () => {
         // Guarded: a replaced or already-handled toast can no longer trigger its action.
         if (this.current !== toast) return
-        this.dismiss()
-        onAction?.()
+        this.dismiss('action', onAction)
       })
       toast.append(action)
     }
@@ -62,9 +71,14 @@ export class DsToaster extends HTMLElement {
     icon.setAttribute('label', 'Fermer')
     close.append(icon)
     close.addEventListener('click', () => {
-      if (this.current === toast) this.dismiss()
+      if (this.current === toast) this.dismiss('dismiss')
     })
     toast.append(close)
+    toast.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || this.current !== toast) return
+      e.preventDefault()
+      this.dismiss('dismiss')
+    })
 
     // WCAG 2.2.1: the timer is paused while pointer or focus is on the toast.
     // On leave it restarts with the full duration (simple and predictable).
@@ -84,6 +98,7 @@ export class DsToaster extends HTMLElement {
     })
 
     this.current = toast
+    this.onClose = onClose
     this.region!.append(toast)
     this.syncTimer()
   }
@@ -91,23 +106,28 @@ export class DsToaster extends HTMLElement {
   private syncTimer(): void {
     clearTimeout(this.timer)
     this.timer = undefined
-    if (!this.current || this.hovered || this.focused) return
-    this.timer = setTimeout(() => this.dismiss(), this.durationMs)
+    if (!this.current || !this.timed || this.hovered || this.focused) return
+    this.timer = setTimeout(() => this.dismiss('timeout'), this.durationMs)
   }
 
-  private dismiss(): void {
+  /** Single exit path: removes the toast, restores focus, then runs the callbacks once. */
+  private dismiss(reason: ToastCloseReason, onAction?: () => void): void {
     clearTimeout(this.timer)
     this.timer = undefined
     const toast = this.current
     if (!toast) return
     const hadFocus = toast.contains(document.activeElement)
     const back = this.previousFocus
+    const onClose = this.onClose
     this.current = undefined
+    this.onClose = undefined
     this.hovered = false
     this.focused = false
     this.previousFocus = null
     toast.remove()
     if (hadFocus && back?.isConnected) back.focus()
+    onAction?.()
+    onClose?.(reason)
   }
 
   private build(): void {

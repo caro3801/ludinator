@@ -113,8 +113,10 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 
 ### Toast — `<ds-toaster>`
 - Quand : confirmer une action et proposer « Annuler » (au lieu de `confirm()`).
-- Markup : un seul `<ds-toaster>` par page ; `toaster.show({ message, actionLabel?, onAction?, durationMs? })`.
-- a11y : région `role="status"` / `aria-live="polite"` permanente ; minuterie en pause au survol et au focus ; bouton « Fermer » ; le focus revient après l'action. La minuterie est annulée si le toaster est retiré du DOM.
+- Markup : un seul `<ds-toaster>` par page ; `toaster.show({ message, actionLabel?, onAction?, durationMs?, onClose? })`.
+- **Durée (WCAG 2.2.1)** : un toast **avec action** (« Annuler ») ne disparaît **jamais** tout seul ; il reste jusqu'à ce que l'action soit utilisée, qu'il soit fermé (bouton « Fermer » ou Échap quand le focus est dans le toast) ou remplacé par un autre `show()`. Un toast **sans action** disparaît après `durationMs` (5 s par défaut), minuterie en pause au survol et au focus.
+- **Fin du toast** : `onClose(reason)` est appelé une seule fois, avec `reason` = `'action'` (après `onAction`), `'dismiss'`, `'replaced'`, `'timeout'` ou `'disconnect'`. Suppression avec « Annuler » : la couche application garde la commande de suppression en attente et l'**envoie quand le toast se ferme pour une autre raison que `'action'`** (fermé, remplacé, retiré) ; sur `'action'`, elle l'abandonne. Pas de délai fixe.
+- a11y : région `role="status"` / `aria-live="polite"` permanente ; bouton « Fermer » ; Échap ferme ; le focus revient à l'élément précédent après l'action ou la fermeture. La minuterie est annulée si le toaster est retiré du DOM.
 
 ## Garde-fous (tests)
 
