@@ -17,11 +17,13 @@ beforeAll(() => {
 
 const flush = () => new Promise<void>(resolve => setTimeout(resolve, 0))
 
-function make(): { drawer: HTMLElement & { open(o?: HTMLElement): void; close(): void }; dialog: HTMLDialogElement; opener: HTMLButtonElement } {
+type Drawer = HTMLElement & { open(o?: HTMLElement): void; close(): void; readonly body: HTMLElement }
+
+function make(): { drawer: Drawer; dialog: HTMLDialogElement; opener: HTMLButtonElement } {
   const opener = document.createElement('button')
   opener.textContent = 'Ouvrir'
   document.body.append(opener)
-  const drawer = document.createElement('ds-drawer')
+  const drawer = document.createElement('ds-drawer') as unknown as Drawer
   drawer.setAttribute('heading', 'Bar')
   drawer.innerHTML = '<p id="content">Contenu</p>'
   document.body.append(drawer)
@@ -183,5 +185,87 @@ describe('ds-drawer', () => {
     drawer.open(opener); drawer.close(); await flush()
     drawer.open(opener); drawer.close(); await flush()
     expect(handler).toHaveBeenCalledTimes(2)
+  })
+
+  describe('content after connect', () => {
+    it('exposes the dialog body as the place for content', () => {
+      const { drawer, dialog } = make()
+      expect(drawer.body).toBe(dialog.querySelector('.ds-drawer__body'))
+      expect(drawer.body.querySelector('#content')).not.toBeNull()
+    })
+
+    it('body.replaceChildren swaps the content and keeps the drawer working', () => {
+      const { drawer, dialog, opener } = make()
+      const form = document.createElement('form')
+      drawer.body.replaceChildren(form)
+      expect(dialog.querySelector('#content')).toBeNull()
+      expect(dialog.contains(form)).toBe(true)
+      drawer.open(opener)
+      expect(dialog.open).toBe(true)
+    })
+
+    it('moves children appended to the host after connect into the body', async () => {
+      const { drawer, dialog } = make()
+      const p = document.createElement('p')
+      drawer.append(p, 'texte')
+      await flush()
+      expect(drawer.body.contains(p)).toBe(true)
+      expect(drawer.body.textContent).toContain('texte')
+      expect(Array.from(drawer.childNodes)).toEqual([dialog])
+    })
+
+    it('host replaceChildren replaces the body content and keeps the dialog', async () => {
+      const { drawer, dialog, opener } = make()
+      const form = document.createElement('form')
+      drawer.replaceChildren(form)
+      await flush()
+      expect(Array.from(drawer.childNodes)).toEqual([dialog])
+      expect(Array.from(drawer.body.childNodes)).toEqual([form])
+      drawer.open(opener)
+      expect(dialog.open).toBe(true)
+    })
+
+    it('open() right after an append (before the observer runs) shows the new content', () => {
+      const { drawer, dialog, opener } = make()
+      const p = document.createElement('p')
+      drawer.replaceChildren(p)
+      drawer.open(opener)
+      expect(dialog.isConnected).toBe(true)
+      expect(dialog.open).toBe(true)
+      expect(drawer.body.contains(p)).toBe(true)
+    })
+  })
+
+  describe('disconnected while open', () => {
+    it('closes, restores focus and emits close once', async () => {
+      const { drawer, dialog, opener } = make()
+      const handler = vi.fn()
+      drawer.addEventListener('close', handler)
+      drawer.open(opener)
+      dialog.querySelector<HTMLElement>('button')!.focus()
+      drawer.remove()
+      await flush()
+      expect(dialog.open).toBe(false)
+      expect(document.activeElement).toBe(opener)
+      expect(handler).toHaveBeenCalledTimes(1)
+    })
+
+    it('can be reinserted and reopened', async () => {
+      const { drawer, dialog, opener } = make()
+      drawer.open(opener)
+      drawer.remove()
+      await flush()
+      document.body.append(drawer)
+      drawer.open(opener)
+      expect(dialog.open).toBe(true)
+    })
+
+    it('disconnecting a closed drawer emits nothing', () => {
+      const { drawer } = make()
+      const handler = vi.fn()
+      drawer.addEventListener('close', handler)
+      drawer.remove()
+      expect(handler).not.toHaveBeenCalled()
+    })
   })
 })

@@ -7,13 +7,32 @@ export class DsDrawer extends HTMLElement {
 
   private readonly titleId = `ds-drawer-title-${nextId++}`
   private dialog?: HTMLDialogElement
+  private bodyEl?: HTMLDivElement
   private titleEl?: HTMLHeadingElement
   private opener: HTMLElement | null = null
   private isOpen = false
+  private readonly childObserver = new MutationObserver(() => this.adoptChildren())
+
+  /** The dialog body: the supported place to put or replace the drawer's content. */
+  get body(): HTMLElement {
+    if (!this.bodyEl) this.build()
+    return this.bodyEl!
+  }
 
   connectedCallback(): void {
     if (!this.dialog) this.build()
+    this.adoptChildren()
+    this.childObserver.observe(this, { childList: true })
     this.sync()
+  }
+
+  disconnectedCallback(): void {
+    this.childObserver.disconnect()
+    // Removing an open dialog takes it out of the top layer without a close event:
+    // close it ourselves so state, focus and the close event stay consistent.
+    if (!this.isOpen) return
+    if (this.dialog?.open) this.dialog.close()
+    this.finish()
   }
 
   attributeChangedCallback(): void {
@@ -22,16 +41,37 @@ export class DsDrawer extends HTMLElement {
 
   open(opener?: HTMLElement): void {
     if (this.isOpen || !this.dialog) return
+    this.adoptChildren() // content changed since the last observer run
     const active = document.activeElement
-    this.opener = opener ?? (active instanceof HTMLElement ? active : null)
-    this.isOpen = true
+    const from = opener ?? (active instanceof HTMLElement ? active : null)
     this.dialog.showModal()
+    this.opener = from
+    this.isOpen = true
   }
 
   close(): void {
     if (!this.isOpen || !this.dialog) return
     if (this.dialog.open) this.dialog.close() // fires native close -> finish()
     this.finish()
+  }
+
+  /**
+   * Light-DOM children added to the host after build (append, innerHTML, replaceChildren)
+   * belong in the body. If the internal dialog was removed, the new children replace the
+   * body content and the dialog is put back.
+   */
+  private adoptChildren(): void {
+    const dialog = this.dialog
+    const body = this.bodyEl
+    if (!dialog || !body) return
+    const strays = Array.from(this.childNodes).filter(node => node !== dialog)
+    if (dialog.parentNode !== this) {
+      body.replaceChildren(...strays)
+      this.append(dialog)
+    } else if (strays.length > 0) {
+      body.append(...strays)
+    }
+    this.childObserver.takeRecords() // our own moves are not new content
   }
 
   /** Single exit path: restores focus and emits one close event per opening. */
@@ -67,6 +107,7 @@ export class DsDrawer extends HTMLElement {
     const body = document.createElement('div')
     body.className = 'ds-drawer__body'
     body.append(...Array.from(this.childNodes))
+    this.bodyEl = body
 
     dialog.append(header, body)
     // Escape fires `cancel`, then the browser closes the dialog and fires `close`:

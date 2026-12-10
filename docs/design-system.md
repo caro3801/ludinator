@@ -109,6 +109,8 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 ### Panneau latéral — `<ds-drawer>`
 - Quand : éditer un élément sélectionné (plein écran sur téléphone).
 - Markup : `<ds-drawer heading="Bar">…contenu…</ds-drawer>` ; `drawer.open(opener)`, `drawer.close()` ; émet `close`.
+- **Contenu** : le contenu présent à la connexion va dans le corps du dialog. Pour changer le contenu ensuite (élément sélectionné suivant), utiliser **`drawer.body`** (le corps du dialog) : `drawer.body.replaceChildren(form)`. Par sécurité, un enfant ajouté plus tard directement sur `<ds-drawer>` (`append`, `innerHTML`, `replaceChildren`) est déplacé dans `drawer.body` (un `replaceChildren`/`innerHTML` sur l'hôte remplace le contenu du corps) ; ne jamais aller chercher `.ds-drawer__body` à la main.
+- Retiré du DOM alors qu'il est ouvert : il se ferme, rend le focus à l'élément déclencheur et émet `close` une seule fois.
 - a11y : `<dialog>` modal titré (`aria-labelledby`), bouton « Fermer », Échap ferme, le focus revient à l'élément déclencheur.
 
 ### Toast — `<ds-toaster>`
