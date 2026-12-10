@@ -12,6 +12,7 @@
     "test:all": "vitest run --exclude='**/server/**' && bun test src/server/",
     "type-check": "tsc --noEmit",
     "type-check:watch": "tsc --noEmit --watch",
+    "tokens": "bun run scripts/generate-tokens.ts",
     "start": "bun run src/server/server.ts"
   },
   "keywords": [],

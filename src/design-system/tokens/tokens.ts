@@ -1,0 +1,132 @@
+export type ThemeName = 'normal' | 'contrast'
+
+export type ColorToken =
+  | 'color-bg'
+  | 'color-surface'
+  | 'color-text'
+  | 'color-text-muted'
+  | 'color-border'
+  | 'color-border-strong'
+  | 'color-accent'
+  | 'color-accent-hover'
+  | 'color-on-accent'
+  | 'color-accent-subtle'
+  | 'color-accent-subtle-text'
+  | 'color-warning-bg'
+  | 'color-warning-text'
+  | 'color-success-bg'
+  | 'color-success-text'
+  | 'color-danger'
+  | 'color-on-danger'
+  | 'color-danger-subtle-text'
+  | 'color-focus'
+  | 'color-focus-halo'
+
+export type SemanticToken = ColorToken | 'border-width'
+
+export interface ContrastPair {
+  readonly fg: ColorToken
+  readonly bg: ColorToken
+  readonly min: 4.5 | 3
+}
+
+export interface Tokens {
+  scale: Record<string, string>
+  themes: Record<ThemeName, Record<SemanticToken, string>>
+}
+
+export const tokens: Tokens = {
+  scale: {
+    'space-1': '4px',
+    'space-2': '8px',
+    'space-3': '12px',
+    'space-4': '16px',
+    'space-5': '24px',
+    'space-6': '32px',
+    'space-7': '48px',
+    'space-8': '64px',
+    'radius-sm': '4px',
+    'radius-md': '8px',
+    'radius-lg': '12px',
+    'font-family': "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
+    'font-size-xs': '12px',
+    'font-size-sm': '14px',
+    'font-size-md': '16px',
+    'font-size-lg': '18px',
+    'font-size-xl': '22px',
+    'font-size-2xl': '28px',
+    'font-weight-regular': '400',
+    'font-weight-semibold': '600',
+    'font-weight-bold': '700',
+    'line-height': '1.5',
+    'target-min': '44px',
+    'target-large': '52px',
+    'duration': '150ms',
+  },
+  themes: {
+    normal: {
+      'color-bg': '#f7f7f9',
+      'color-surface': '#ffffff',
+      'color-text': '#1d1d24',
+      'color-text-muted': '#5b5b68',
+      'color-border': '#e6e6ec',
+      'color-border-strong': '#8a8a98',
+      'color-accent': '#4f46e5',
+      'color-accent-hover': '#4338ca',
+      'color-on-accent': '#ffffff',
+      'color-accent-subtle': '#eef2ff',
+      'color-accent-subtle-text': '#3730a3',
+      'color-warning-bg': '#fef3c7',
+      'color-warning-text': '#92400e',
+      'color-success-bg': '#dcfce7',
+      'color-success-text': '#166534',
+      'color-danger': '#b91c1c',
+      'color-on-danger': '#ffffff',
+      'color-danger-subtle-text': '#991b1b',
+      'color-focus': '#4f46e5',
+      'color-focus-halo': '#c7d2fe',
+      'border-width': '1px',
+    },
+    contrast: {
+      'color-bg': '#ffffff',
+      'color-surface': '#ffffff',
+      'color-text': '#000000',
+      'color-text-muted': '#000000',
+      'color-border': '#000000',
+      'color-border-strong': '#000000',
+      'color-accent': '#2a1fc9',
+      'color-accent-hover': '#1b1399',
+      'color-on-accent': '#ffffff',
+      'color-accent-subtle': '#ffffff',
+      'color-accent-subtle-text': '#1b1399',
+      'color-warning-bg': '#fff8d6',
+      'color-warning-text': '#4a2200',
+      'color-success-bg': '#e6f9ec',
+      'color-success-text': '#0b3d1a',
+      'color-danger': '#a30000',
+      'color-on-danger': '#ffffff',
+      'color-danger-subtle-text': '#8a0000',
+      'color-focus': '#000000',
+      'color-focus-halo': '#ffd400',
+      'border-width': '2px',
+    },
+  },
+}
+
+export const contrastPairs: ReadonlyArray<ContrastPair> = [
+  { fg: 'color-text', bg: 'color-bg', min: 4.5 },
+  { fg: 'color-text', bg: 'color-surface', min: 4.5 },
+  { fg: 'color-text-muted', bg: 'color-surface', min: 4.5 },
+  { fg: 'color-text-muted', bg: 'color-bg', min: 4.5 },
+  { fg: 'color-on-accent', bg: 'color-accent', min: 4.5 },
+  { fg: 'color-on-accent', bg: 'color-accent-hover', min: 4.5 },
+  { fg: 'color-accent', bg: 'color-surface', min: 4.5 },
+  { fg: 'color-accent-subtle-text', bg: 'color-accent-subtle', min: 4.5 },
+  { fg: 'color-warning-text', bg: 'color-warning-bg', min: 4.5 },
+  { fg: 'color-success-text', bg: 'color-success-bg', min: 4.5 },
+  { fg: 'color-on-danger', bg: 'color-danger', min: 4.5 },
+  { fg: 'color-danger-subtle-text', bg: 'color-surface', min: 4.5 },
+  { fg: 'color-border-strong', bg: 'color-surface', min: 3 },
+  { fg: 'color-focus', bg: 'color-surface', min: 3 },
+  { fg: 'color-focus', bg: 'color-bg', min: 3 },
+]
