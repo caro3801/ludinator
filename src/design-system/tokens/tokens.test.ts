@@ -70,6 +70,10 @@ describe('tokens', () => {
     expect(tokens.scale['z-toast']).toBe('1000')
   })
 
+  it('defines the bottom navigation height (room reserved under the page content)', () => {
+    expect(tokens.scale['bottom-nav-height']).toBe('64px')
+  })
+
   it('sets border-width per theme', () => {
     expect(tokens.themes.normal['border-width']).toBe('1px')
     expect(tokens.themes.contrast['border-width']).toBe('2px')

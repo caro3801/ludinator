@@ -45,6 +45,7 @@ Source unique : `src/design-system/tokens/tokens.ts`. Le CSS `tokens/tokens.gene
 - Rayons `--radius-sm|md|lg` ; bordure `--border-width` (1 px normal, 2 px fort contraste).
 - Typo `--font-family`, `--font-size-xs` … `--font-size-2xl`, `--font-weight-regular|semibold|bold`, `--line-height`.
 - Cibles `--target-min` (44 px), `--target-large` (52 px).
+- Barre du bas `--bottom-nav-height` (64 px) : hauteur de `.ds-bottom-nav`, réservée en bas de page (`padding-block-end` du `body`) sous 40rem.
 - Focus `--focus-ring-width` (3 px, épaisseur du contour), `--focus-ring-halo` (6 px, étendue du halo).
 - Durée `--duration` (mise à 0 sous `prefers-reduced-motion`).
 - **Empilement** : `--z-raised` (1 — un élément qui doit passer au-dessus de ses voisins, ex. option focalisée d'un segmented), `--z-overlay` (100 — barres collantes, menus, superpositions non modales), `--z-toast` (1000 — les toasts, au-dessus du contenu de la page et des superpositions). Le panneau latéral est un `<dialog>` modal : il est dans la *top layer*, au-dessus de tout `z-index`, et rend le reste de la page inerte ; c'est pourquoi le toaster place sa région **dans** le dialog modal ouvert (voir Toast).
@@ -124,6 +125,34 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 - **Avec un panneau ouvert** : un `<dialog>` modal rend le reste de la page inerte, et aucun `z-index` ne passe au-dessus de la *top layer*. Tant qu'un dialog modal est ouvert (`<ds-drawer>`), le toaster déplace sa région live **dans ce dialog** (au dernier ouvert s'il y en a plusieurs) et la ramène dans `<ds-toaster>` à sa fermeture ; un toast déjà affiché suit le même chemin. Rien à faire côté écran.
 - a11y : région `role="status"` / `aria-live="polite"` permanente ; bouton « Fermer » ; Échap ferme ; le focus revient à l'élément précédent après l'action ou la fermeture. La minuterie est annulée si le toaster est retiré du DOM.
 
+### Barre d'app — classes `.ds-app-bar`
+- Quand : en-tête de chaque page de l'app (une seule par page).
+- Markup :
+  ```html
+  <header class="ds-app-bar">
+    <a class="ds-app-bar__brand" href="/">Ludinator</a>
+    <nav class="ds-app-bar__nav ds-nav" aria-label="Modules">…onglets (voir Onglets)…</nav>
+    <div class="ds-app-bar__meta"><span>Édition 2026</span><ds-status tone="warning"><ds-icon name="wifi-slash"></ds-icon>Hors ligne — 2 actions en attente</ds-status></div>
+    <div class="ds-app-bar__actions"><button type="button" class="ds-button ds-button--ghost ds-button--icon"><ds-icon name="user-circle" label="Moi"></ds-icon></button></div>
+  </header>
+  ```
+- `__brand` (marque, lien vers l'accueil), `__nav` (onglets, **cachés sous 40rem** : la barre du bas prend le relais), `__meta` (édition + statut de connexion, poussés à droite), `__actions` (boutons icône nommés).
+- a11y : `<header>` (bannière quand il est enfant direct de `<body>`) ; le statut est un texte, pas une couleur ; chaque bouton icône a un nom.
+
+### Onglets — classes `.ds-nav`
+- Quand : naviguer entre les modules (Crew | Fest), toujours visibles en haut sur grand écran.
+- Markup : `<nav class="ds-nav" aria-label="Modules"><ul class="ds-nav__list"><li><a class="ds-nav__link" href="/" aria-current="page"><ds-icon name="users"></ds-icon><span>Crew</span></a></li>…</ul></nav>`.
+- État actif : **uniquement** par `aria-current="page"` (un seul par `nav`) — fond `--color-accent-subtle`, texte `--color-accent-subtle-text` **et** soulignement épais (`--space-1`), souligné en plus en fort contraste. Jamais la couleur seule.
+- a11y : vrais liens `<a href>` ; `nav` nommé ; cibles ≥ `--target-min`.
+
+### Barre du bas — classes `.ds-bottom-nav`
+- Quand : navigation principale sur téléphone (sous 40rem) : Crew, Fest, Moi.
+- Markup : `<nav class="ds-bottom-nav" aria-label="Navigation principale"><a class="ds-bottom-nav__item" href="/" aria-current="page"><ds-icon name="users"></ds-icon><span>Crew</span></a>…<button type="button" class="ds-bottom-nav__item"><ds-icon name="user-circle"></ds-icon><span>Moi</span></button></nav>`.
+- Affichée seulement sous 40rem, fixée en bas (`z-index: var(--z-overlay)`), hauteur `--bottom-nav-height` ; `body:has(.ds-bottom-nav)` reçoit `padding-block-end: var(--bottom-nav-height)` pour que le bas de page reste atteignable. Icône au-dessus du libellé, cibles `--target-large`. Actif : même règle que les onglets (`aria-current="page"`, fond + trait épais en haut). Fort contraste : bordure supérieure `--border-width` `--color-border-strong`.
+- Éléments : `<a>` pour une page, `<button type="button">` pour une action (« Moi » ouvre un panneau).
+- a11y : libellé texte toujours visible (l'icône est décorative) ; `nav` nommé, distinct de celui des onglets.
+- Catalogue : la démo est placée dans un cadre `.ds-cat-device` (catalogue.css) qui la remet dans le flux et l'affiche à toute largeur ; dans l'app, elle reste fixée et réservée au téléphone.
+
 ## Garde-fous (tests)
 
 | Test | Ce qu'il protège |
@@ -133,7 +162,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 | `tokensOnly.test.ts` — couleurs | Aucune couleur littérale (`#…`, `rgb()`, `hsl()`) dans `base.css`, `components/**/*.css`, `catalogue/catalogue.css`. |
 | `tokensOnly.test.ts` — `var()` | Chaque `var(--nom)` utilisé dans ces fichiers existe dans `tokens.generated.css` (attrape les fautes de frappe, qui échoueraient silencieusement dans le navigateur). |
 | `tokensOnly.test.ts` — `z-index` | Aucun `z-index` numérique en dur : uniquement `--z-raised`, `--z-overlay`, `--z-toast`. |
-| `catalogue/catalogue.test.ts` | Catalogue sans violation axe, sans attribut `style`, une pastille (et une règle CSS) par token de couleur, chaque icône et chaque variante présentes ; chaque `.ds-field` a un seul `.ds-field__error`, région live permanente reliée par `aria-describedby`. |
+| `catalogue/catalogue.test.ts` | Catalogue sans violation axe, sans attribut `style`, une pastille (et une règle CSS) par token de couleur, chaque icône et chaque variante présentes ; chaque `.ds-field` a un seul `.ds-field__error`, région live permanente reliée par `aria-describedby` ; navigation : liens nommés, un seul `aria-current="page"` par `nav`, `nav.css` contient l'état actif, le point d'arrêt 40rem, `var(--z-overlay)` et la réserve `padding-block-end`. |
 | Tests des briques (`components/*.test.ts`) | Rôles, noms accessibles, clavier, retour du focus, minuteries. |
 
 ## Ajouter un token

@@ -52,3 +52,9 @@
   grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-8) * 3), 1fr));
 }
 .ds-cat-row { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-block-end: var(--space-4); }
+/* Bottom navigation demo: kept in flow and always visible inside the catalogue (fixed and phone-only in the app). */
+.ds-cat-device {
+  max-inline-size: calc(var(--space-8) * 6);
+  border: var(--border-width) solid var(--color-border-strong);
+}
+.ds-cat-device .ds-bottom-nav { display: flex; position: static; }

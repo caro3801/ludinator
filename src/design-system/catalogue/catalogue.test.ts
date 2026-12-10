@@ -155,6 +155,51 @@ describe('catalogue', () => {
     expect(new Set(ids).size).toBe(ids.length)
   })
 
+  it('has a Navigation section with an app bar and a bottom navigation', () => {
+    mount()
+    const heading = document.getElementById('ds-navigation')
+    expect(heading?.textContent).toBe('Navigation')
+    const bar = document.querySelector('header.ds-app-bar')!
+    expect(bar.querySelector('.ds-app-bar__brand')?.textContent).toBe('Ludinator')
+    expect(bar.querySelector('nav.ds-nav.ds-app-bar__nav')?.getAttribute('aria-label')).toBe('Modules')
+    expect([...bar.querySelectorAll('.ds-nav__link')].map(l => l.textContent?.trim())).toEqual(['Crew', 'Fest'])
+    expect(bar.querySelector('.ds-app-bar__meta')?.textContent).toContain('Édition 2026')
+    const offline = bar.querySelector('.ds-app-bar__meta ds-status[tone="warning"]')!
+    expect(offline.textContent).toContain('Hors ligne')
+    expect(offline.querySelector('ds-icon[name="wifi-slash"]')).not.toBeNull()
+    expect(bar.querySelector('.ds-app-bar__actions ds-icon[name="user-circle"][label="Moi"]')).not.toBeNull()
+    const bottom = document.querySelector('nav.ds-bottom-nav')!
+    expect(bottom.getAttribute('aria-label')).toBe('Navigation principale')
+    expect([...bottom.querySelectorAll('.ds-bottom-nav__item')].map(i => i.textContent?.trim())).toEqual(['Crew', 'Fest', 'Moi'])
+  })
+
+  it('gives every navigation link and bottom-nav item an accessible name', () => {
+    mount()
+    const items = document.querySelectorAll('.ds-nav__link, .ds-bottom-nav__item')
+    expect(items).toHaveLength(5)
+    for (const item of items) {
+      const name = item.getAttribute('aria-label') ?? item.textContent?.trim() ?? ''
+      expect(name).not.toBe('')
+    }
+  })
+
+  it('marks exactly one current page per demo navigation', () => {
+    mount()
+    const navs = document.querySelectorAll('nav.ds-nav, nav.ds-bottom-nav')
+    expect(navs).toHaveLength(2)
+    for (const nav of navs) expect(nav.querySelectorAll('[aria-current="page"]')).toHaveLength(1)
+  })
+
+  it('nav.css styles the current page, hides tabs under 40rem and reserves room for the fixed bottom bar', () => {
+    const css = readFileSync('src/design-system/components/nav.css', 'utf8')
+    expect(css).toContain('aria-current')
+    expect(css).toContain('40rem')
+    expect(css).toContain('padding-block-end')
+    expect(css).toContain('var(--z-overlay)')
+    expect(css).toMatch(/body:has\(\.ds-bottom-nav\)\s*\{[^}]*padding-block-end:\s*var\(--bottom-nav-height\)/)
+    expect(css).toMatch(/\[aria-current="page"\][^{]*\{[^}]*var\(--space-1\)/)
+  })
+
   it('initTheme applies the stored preference', () => {
     initTheme({ load: () => 'normal', save: () => {} })
     expect(document.documentElement.dataset.theme).toBe('normal')

@@ -1,0 +1,82 @@
+/* Module tabs (top bar) and bottom navigation (phones, under 40rem). */
+.ds-nav__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: var(--space-1);
+  block-size: 100%;
+}
+.ds-nav__link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  block-size: 100%;
+  min-block-size: var(--target-min);
+  padding: var(--space-2) var(--space-4);
+  color: var(--color-text);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+  /* Reserved so the active indicator does not shift the layout. */
+  border-block-end: var(--space-1) solid transparent;
+}
+.ds-nav__link:hover { background: var(--color-accent-subtle); }
+/* Active tab: colour plus a thick underline, never colour alone. */
+.ds-nav__link[aria-current="page"] {
+  background: var(--color-accent-subtle);
+  color: var(--color-accent-subtle-text);
+  border-block-end: var(--space-1) solid currentColor;
+}
+
+.ds-bottom-nav {
+  display: none;
+  position: fixed;
+  inset-inline: 0;
+  inset-block-end: 0;
+  z-index: var(--z-overlay);
+  block-size: var(--bottom-nav-height);
+  background: var(--color-surface);
+  border-block-start: var(--border-width) solid var(--color-border);
+}
+.ds-bottom-nav__item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-block-size: var(--target-large);
+  padding: var(--space-1) var(--space-2);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text);
+  text-decoration: none;
+  background: transparent;
+  border: 0;
+  /* Reserved so the active indicator does not shift the layout. */
+  border-block-start: var(--space-1) solid transparent;
+  cursor: pointer;
+}
+.ds-bottom-nav__item:hover { background: var(--color-accent-subtle); }
+.ds-bottom-nav__item[aria-current="page"] {
+  background: var(--color-accent-subtle);
+  color: var(--color-accent-subtle-text);
+  border-block-start: var(--space-1) solid currentColor;
+}
+
+@media (max-width: 40rem) {
+  .ds-app-bar__nav { display: none; }
+  .ds-bottom-nav { display: flex; }
+  /* Keep the end of the page reachable above the fixed bar. */
+  body:has(.ds-bottom-nav) { padding-block-end: var(--bottom-nav-height); }
+}
+
+:root[data-theme="contrast"] .ds-nav__link[aria-current="page"],
+:root[data-theme="contrast"] .ds-bottom-nav__item[aria-current="page"] { text-decoration: underline; }
+:root[data-theme="contrast"] .ds-bottom-nav { border-block-start: var(--border-width) solid var(--color-border-strong); }
+@media (prefers-contrast: more) {
+  :root:not([data-theme="normal"]) .ds-nav__link[aria-current="page"],
+  :root:not([data-theme="normal"]) .ds-bottom-nav__item[aria-current="page"] { text-decoration: underline; }
+  :root:not([data-theme="normal"]) .ds-bottom-nav { border-block-start: var(--border-width) solid var(--color-border-strong); }
+}

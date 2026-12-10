@@ -292,10 +292,69 @@ function toastSection(): HTMLElement {
   return section('ds-toasts', 'Toast', el('div', {}, trigger), status, toaster)
 }
 
+function icon(name: string): HTMLElement {
+  const i = el('ds-icon', {})
+  i.setAttribute('name', name)
+  return i
+}
+
+function navLink(className: string, iconName: string, label: string, current = false): HTMLAnchorElement {
+  const a = el('a', { href: '#ds-navigation' }, icon(iconName), el('span', { textContent: label }))
+  a.className = className
+  if (current) a.setAttribute('aria-current', 'page')
+  return a
+}
+
+function appBar(): HTMLElement {
+  const brand = el('a', { href: '#ds-navigation', textContent: 'Ludinator' })
+  brand.className = 'ds-app-bar__brand'
+  const list = el('ul', {},
+    el('li', {}, navLink('ds-nav__link', 'users', 'Crew', true)),
+    el('li', {}, navLink('ds-nav__link', 'ticket', 'Fest')),
+  )
+  list.className = 'ds-nav__list'
+  const nav = el('nav', {}, list)
+  nav.className = 'ds-app-bar__nav ds-nav'
+  nav.setAttribute('aria-label', 'Modules')
+  const offline = el('ds-status', {}, icon('wifi-slash'), 'Hors ligne — 2 actions en attente')
+  offline.setAttribute('tone', 'warning')
+  const meta = el('div', {}, el('span', { textContent: 'Édition 2026' }), offline)
+  meta.className = 'ds-app-bar__meta'
+  const actions = el('div', {}, iconButton('user-circle', 'Moi'))
+  actions.className = 'ds-app-bar__actions'
+  const bar = el('header', {}, brand, nav, meta, actions)
+  bar.className = 'ds-app-bar'
+  return bar
+}
+
+function bottomNav(): HTMLElement {
+  const me = el('button', { type: 'button' }, icon('user-circle'), el('span', { textContent: 'Moi' }))
+  me.className = 'ds-bottom-nav__item'
+  const nav = el('nav', {},
+    navLink('ds-bottom-nav__item', 'users', 'Crew', true),
+    navLink('ds-bottom-nav__item', 'ticket', 'Fest'),
+    me,
+  )
+  nav.className = 'ds-bottom-nav'
+  nav.setAttribute('aria-label', 'Navigation principale')
+  return nav
+}
+
+function navigationSection(): HTMLElement {
+  // The real bottom bar is fixed and shown only under 40rem; the catalogue frame keeps it in flow, always visible.
+  const device = el('div', {}, bottomNav())
+  device.className = 'ds-cat-device'
+  return section('ds-navigation', 'Navigation',
+    appBar(),
+    el('p', { textContent: 'Barre du bas (téléphone, sous 40rem) :' }),
+    device,
+  )
+}
+
 type SectionRenderer = () => HTMLElement
 
 // Add a new brick's section: write one function above and add one line here.
-const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, statusSection, stepperSection, segmentedSection, listSection, drawerSection, toastSection]
+const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, statusSection, stepperSection, segmentedSection, listSection, drawerSection, toastSection, navigationSection]
 
 export function renderCatalogue(root: HTMLElement, store: ThemeStore = new LocalStorageThemeStore()): void {
   root.replaceChildren(
