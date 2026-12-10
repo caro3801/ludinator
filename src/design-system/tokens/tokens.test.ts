@@ -37,6 +37,17 @@ describe('tokens', () => {
     ]))
   })
 
+  it('declares the danger hover pair', () => {
+    const ids = contrastPairs.map(p => `${p.fg}/${p.bg}/${p.kind}/${p.min}`)
+    expect(ids).toContain('color-on-danger/color-danger-hover/text/4.5')
+  })
+
+  it('defines z-index scale tokens', () => {
+    expect(tokens.scale['z-raised']).toBe('1')
+    expect(tokens.scale['z-overlay']).toBe('100')
+    expect(tokens.scale['z-toast']).toBe('1000')
+  })
+
   it('sets border-width per theme', () => {
     expect(tokens.themes.normal['border-width']).toBe('1px')
     expect(tokens.themes.contrast['border-width']).toBe('2px')

@@ -22,6 +22,11 @@ export class DsToaster extends HTMLElement {
     if (!this.region) this.build()
   }
 
+  disconnectedCallback(): void {
+    // Drop the pending toast and its timer: nothing may fire on a detached toaster.
+    this.dismiss()
+  }
+
   show(options: ToastOptions): void {
     if (!this.region) this.build()
     this.dismiss()

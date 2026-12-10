@@ -26,6 +26,9 @@
   --target-min: 44px;
   --target-large: 52px;
   --duration: 150ms;
+  --z-raised: 1;
+  --z-overlay: 100;
+  --z-toast: 1000;
   --color-bg: #f7f7f9;
   --color-surface: #ffffff;
   --color-text: #1d1d24;
@@ -43,6 +46,7 @@
   --color-success-text: #166534;
   --color-danger: #b91c1c;
   --color-on-danger: #ffffff;
+  --color-danger-hover: #991b1b;
   --color-danger-subtle-text: #991b1b;
   --color-focus: #4f46e5;
   --color-focus-halo: #c7d2fe;
@@ -67,6 +71,7 @@
   --color-success-text: #0b3d1a;
   --color-danger: #a30000;
   --color-on-danger: #ffffff;
+  --color-danger-hover: #7a0000;
   --color-danger-subtle-text: #8a0000;
   --color-focus: #000000;
   --color-focus-halo: #ffd400;
@@ -92,6 +97,7 @@
     --color-success-text: #0b3d1a;
     --color-danger: #a30000;
     --color-on-danger: #ffffff;
+    --color-danger-hover: #7a0000;
     --color-danger-subtle-text: #8a0000;
     --color-focus: #000000;
     --color-focus-halo: #ffd400;

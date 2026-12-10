@@ -18,6 +18,7 @@ export type ColorToken =
   | 'color-success-text'
   | 'color-danger'
   | 'color-on-danger'
+  | 'color-danger-hover'
   | 'color-danger-subtle-text'
   | 'color-focus'
   | 'color-focus-halo'
@@ -63,6 +64,9 @@ export const tokens: Tokens = {
     'target-min': '44px',
     'target-large': '52px',
     'duration': '150ms',
+    'z-raised': '1',
+    'z-overlay': '100',
+    'z-toast': '1000',
   },
   themes: {
     normal: {
@@ -83,6 +87,7 @@ export const tokens: Tokens = {
       'color-success-text': '#166534',
       'color-danger': '#b91c1c',
       'color-on-danger': '#ffffff',
+      'color-danger-hover': '#991b1b',
       'color-danger-subtle-text': '#991b1b',
       'color-focus': '#4f46e5',
       'color-focus-halo': '#c7d2fe',
@@ -106,6 +111,7 @@ export const tokens: Tokens = {
       'color-success-text': '#0b3d1a',
       'color-danger': '#a30000',
       'color-on-danger': '#ffffff',
+      'color-danger-hover': '#7a0000',
       'color-danger-subtle-text': '#8a0000',
       'color-focus': '#000000',
       'color-focus-halo': '#ffd400',
@@ -129,6 +135,7 @@ export const contrastPairs: ReadonlyArray<ContrastPair> = [
   { fg: 'color-warning-text', bg: 'color-warning-bg', kind: 'text', min: 4.5 },
   { fg: 'color-success-text', bg: 'color-success-bg', kind: 'text', min: 4.5 },
   { fg: 'color-on-danger', bg: 'color-danger', kind: 'text', min: 4.5 },
+  { fg: 'color-on-danger', bg: 'color-danger-hover', kind: 'text', min: 4.5 },
   { fg: 'color-danger-subtle-text', bg: 'color-surface', kind: 'text', min: 4.5 },
   { fg: 'color-danger', bg: 'color-surface', kind: 'ui', min: 3 },
   { fg: 'color-border-strong', bg: 'color-surface', kind: 'ui', min: 3 },

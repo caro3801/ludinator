@@ -38,6 +38,16 @@ describe('ds-toaster', () => {
     expect(region(t)).toBe(r)
   })
 
+  it('clears its timer when disconnected while a toast is shown', () => {
+    const t = make()
+    const onAction = vi.fn()
+    t.show({ message: 'm', actionLabel: 'Annuler', onAction })
+    t.remove()
+    expect(vi.getTimerCount()).toBe(0)
+    expect(() => vi.advanceTimersByTime(10000)).not.toThrow()
+    expect(onAction).not.toHaveBeenCalled()
+  })
+
   it('shows the message and action inside the live region', () => {
     const t = make()
     t.show({ message: 'Poste supprimé', actionLabel: 'Annuler', onAction: vi.fn() })

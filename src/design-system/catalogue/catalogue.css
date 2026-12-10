@@ -33,6 +33,7 @@
 [data-token="color-success-text"] .ds-cat-chip { background: var(--color-success-text); }
 [data-token="color-danger"] .ds-cat-chip { background: var(--color-danger); }
 [data-token="color-on-danger"] .ds-cat-chip { background: var(--color-on-danger); }
+[data-token="color-danger-hover"] .ds-cat-chip { background: var(--color-danger-hover); }
 [data-token="color-danger-subtle-text"] .ds-cat-chip { background: var(--color-danger-subtle-text); }
 [data-token="color-focus"] .ds-cat-chip { background: var(--color-focus); }
 [data-token="color-focus-halo"] .ds-cat-chip { background: var(--color-focus-halo); }

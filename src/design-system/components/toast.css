@@ -3,7 +3,7 @@ ds-toaster { display: contents; }
   position: fixed;
   inset-block-end: var(--space-4);
   inset-inline: 0;
-  z-index: 1000; /* literal: above page content and sticky bars; no z-index token exists */
+  z-index: var(--z-toast); /* above page content, sticky bars and overlays */
   display: flex;
   justify-content: center;
   pointer-events: none;

@@ -26,7 +26,7 @@
 .ds-button--secondary:hover { background: var(--color-accent-subtle); }
 
 .ds-button--danger { background: var(--color-danger); color: var(--color-on-danger); }
-.ds-button--danger:hover { background: var(--color-danger-subtle-text); }
+.ds-button--danger:hover { background: var(--color-danger-hover); }
 
 .ds-button--ghost { background: transparent; color: var(--color-accent-subtle-text); }
 .ds-button--ghost:hover { background: var(--color-accent-subtle); }
@@ -48,9 +48,7 @@
   cursor: not-allowed;
 }
 
-:root[data-theme="contrast"] .ds-button--secondary { border-width: var(--border-width); border-style: solid; }
 :root[data-theme="contrast"] .ds-button--ghost { text-decoration: underline; }
 @media (prefers-contrast: more) {
-  :root:not([data-theme="normal"]) .ds-button--secondary { border-width: var(--border-width); border-style: solid; }
   :root:not([data-theme="normal"]) .ds-button--ghost { text-decoration: underline; }
 }
