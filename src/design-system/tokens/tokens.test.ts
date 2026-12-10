@@ -25,11 +25,16 @@ describe('tokens', () => {
     ]))
   })
 
-  it('uses 3:1 for border-strong and focus, 4.5:1 otherwise', () => {
-    for (const p of contrastPairs) {
-      const nonText = p.fg === 'color-border-strong' || p.fg === 'color-focus'
-      expect(p.min).toBe(nonText ? 3 : 4.5)
-    }
+  it('uses 3:1 for ui pairs and 4.5:1 for text pairs', () => {
+    for (const p of contrastPairs) expect(p.min).toBe(p.kind === 'ui' ? 3 : 4.5)
+  })
+
+  it('declares the hardening pairs', () => {
+    const ids = contrastPairs.map(p => `${p.fg}/${p.bg}`)
+    expect(ids).toEqual(expect.arrayContaining([
+      'color-accent/color-bg', 'color-border-strong/color-bg', 'color-accent-subtle-text/color-surface',
+      'color-text/color-accent-subtle', 'color-danger/color-surface',
+    ]))
   })
 
   it('sets border-width per theme', () => {

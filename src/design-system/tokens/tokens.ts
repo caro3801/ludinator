@@ -27,6 +27,7 @@ export type SemanticToken = ColorToken | 'border-width'
 export interface ContrastPair {
   readonly fg: ColorToken
   readonly bg: ColorToken
+  readonly kind: 'text' | 'ui'
   readonly min: 4.5 | 3
 }
 
@@ -114,19 +115,24 @@ export const tokens: Tokens = {
 }
 
 export const contrastPairs: ReadonlyArray<ContrastPair> = [
-  { fg: 'color-text', bg: 'color-bg', min: 4.5 },
-  { fg: 'color-text', bg: 'color-surface', min: 4.5 },
-  { fg: 'color-text-muted', bg: 'color-surface', min: 4.5 },
-  { fg: 'color-text-muted', bg: 'color-bg', min: 4.5 },
-  { fg: 'color-on-accent', bg: 'color-accent', min: 4.5 },
-  { fg: 'color-on-accent', bg: 'color-accent-hover', min: 4.5 },
-  { fg: 'color-accent', bg: 'color-surface', min: 4.5 },
-  { fg: 'color-accent-subtle-text', bg: 'color-accent-subtle', min: 4.5 },
-  { fg: 'color-warning-text', bg: 'color-warning-bg', min: 4.5 },
-  { fg: 'color-success-text', bg: 'color-success-bg', min: 4.5 },
-  { fg: 'color-on-danger', bg: 'color-danger', min: 4.5 },
-  { fg: 'color-danger-subtle-text', bg: 'color-surface', min: 4.5 },
-  { fg: 'color-border-strong', bg: 'color-surface', min: 3 },
-  { fg: 'color-focus', bg: 'color-surface', min: 3 },
-  { fg: 'color-focus', bg: 'color-bg', min: 3 },
+  { fg: 'color-text', bg: 'color-bg', kind: 'text', min: 4.5 },
+  { fg: 'color-text', bg: 'color-surface', kind: 'text', min: 4.5 },
+  { fg: 'color-text-muted', bg: 'color-surface', kind: 'text', min: 4.5 },
+  { fg: 'color-text-muted', bg: 'color-bg', kind: 'text', min: 4.5 },
+  { fg: 'color-on-accent', bg: 'color-accent', kind: 'text', min: 4.5 },
+  { fg: 'color-on-accent', bg: 'color-accent-hover', kind: 'text', min: 4.5 },
+  { fg: 'color-accent', bg: 'color-surface', kind: 'text', min: 4.5 },
+  { fg: 'color-accent', bg: 'color-bg', kind: 'text', min: 4.5 },
+  { fg: 'color-accent-subtle-text', bg: 'color-accent-subtle', kind: 'text', min: 4.5 },
+  { fg: 'color-accent-subtle-text', bg: 'color-surface', kind: 'text', min: 4.5 },
+  { fg: 'color-text', bg: 'color-accent-subtle', kind: 'text', min: 4.5 },
+  { fg: 'color-warning-text', bg: 'color-warning-bg', kind: 'text', min: 4.5 },
+  { fg: 'color-success-text', bg: 'color-success-bg', kind: 'text', min: 4.5 },
+  { fg: 'color-on-danger', bg: 'color-danger', kind: 'text', min: 4.5 },
+  { fg: 'color-danger-subtle-text', bg: 'color-surface', kind: 'text', min: 4.5 },
+  { fg: 'color-danger', bg: 'color-surface', kind: 'ui', min: 3 },
+  { fg: 'color-border-strong', bg: 'color-surface', kind: 'ui', min: 3 },
+  { fg: 'color-border-strong', bg: 'color-bg', kind: 'ui', min: 3 },
+  { fg: 'color-focus', bg: 'color-surface', kind: 'ui', min: 3 },
+  { fg: 'color-focus', bg: 'color-bg', kind: 'ui', min: 3 },
 ]
