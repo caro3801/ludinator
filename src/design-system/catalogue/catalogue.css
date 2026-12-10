@@ -42,3 +42,11 @@
 .ds-cat-font-size-lg { font-size: var(--font-size-lg); }
 .ds-cat-font-size-xl { font-size: var(--font-size-xl); }
 .ds-cat-font-size-2xl { font-size: var(--font-size-2xl); }
+.ds-cat-icons {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-8) * 3), 1fr));
+}

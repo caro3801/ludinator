@@ -1,4 +1,5 @@
 import './index.css'
+import './components/DsIcon'
 import { applyTheme } from './theme/applyTheme'
 import { LocalStorageThemeStore } from './theme/LocalStorageThemeStore'
 import type { ThemeStore } from './theme/ThemeStore'

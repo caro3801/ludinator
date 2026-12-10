@@ -5,6 +5,8 @@ import type { ThemePreference } from '../theme/ThemePreference'
 import { applyTheme } from '../theme/applyTheme'
 import { LocalStorageThemeStore } from '../theme/LocalStorageThemeStore'
 import type { ThemeStore } from '../theme/ThemeStore'
+import '../components/DsIcon'
+import { ICONS } from '../components/icons'
 
 const PREFERENCE_LABELS: Record<ThemePreference, string> = {
   auto: 'Auto',
@@ -72,10 +74,26 @@ function typographySection(): HTMLElement {
   return section('ds-typography', 'Typographie', ...samples)
 }
 
+function iconSection(): HTMLElement {
+  const list = el('ul', {})
+  list.className = 'ds-cat-icons'
+  for (const name of Object.keys(ICONS)) {
+    const icon = el('ds-icon', {})
+    icon.setAttribute('name', name)
+    const item = el('li', {}, icon, ' ', el('code', { textContent: name }))
+    item.dataset.icon = name
+    list.append(item)
+  }
+  const example = el('ds-icon', {})
+  example.setAttribute('name', 'trash')
+  example.setAttribute('label', 'Supprimer')
+  return section('ds-icons', 'Icônes', list, el('p', {}, 'Icône avec libellé accessible : ', example))
+}
+
 type SectionRenderer = () => HTMLElement
 
 // Add a new brick's section: write one function above and add one line here.
-const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection]
+const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection]
 
 export function renderCatalogue(root: HTMLElement, store: ThemeStore = new LocalStorageThemeStore()): void {
   root.replaceChildren(

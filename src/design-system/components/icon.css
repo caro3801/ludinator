@@ -1,0 +1,2 @@
+ds-icon { display: inline-flex; vertical-align: middle; }
+.ds-icon svg, ds-icon svg { width: 1.25em; height: 1.25em; fill: currentColor; }

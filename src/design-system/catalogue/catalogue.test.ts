@@ -67,6 +67,17 @@ describe('catalogue', () => {
     expect(missing).toEqual([])
   })
 
+  it('shows every icon with its name plus one labelled example', () => {
+    mount()
+    const items = document.querySelectorAll('[data-icon]')
+    expect(items.length).toBeGreaterThanOrEqual(11)
+    for (const item of items) {
+      expect(item.textContent).toContain((item as HTMLElement).dataset.icon)
+      expect(item.querySelector('svg')).not.toBeNull()
+    }
+    expect(document.querySelector('ds-icon[label] svg[role="img"]')).not.toBeNull()
+  })
+
   it('initTheme applies the stored preference', () => {
     initTheme({ load: () => 'normal', save: () => {} })
     expect(document.documentElement.dataset.theme).toBe('normal')
