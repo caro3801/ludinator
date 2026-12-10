@@ -1,2 +1,4 @@
 [test]
-pathIgnorePatterns = ["**/adapters/ui/**", "**/{fest,crew}/adapters/storage/**", "**/WsClient.*"]
+# Bun runs only the tests that need no DOM. Vitest + jsdom (`npm test`) covers the rest:
+# UI adapters, the design system (Web Components, theme, catalogue) and the admin panel.
+pathIgnorePatterns = ["**/adapters/ui/**", "**/{fest,crew}/adapters/storage/**", "**/WsClient.*", "**/design-system/**", "**/admin/ui/**"]
