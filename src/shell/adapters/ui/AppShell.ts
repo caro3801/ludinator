@@ -49,8 +49,7 @@ export class AppShell extends HTMLElement {
   private source: ConnectionStatusSource | null = null
   private info: ConnectionInfo | null = null
   private store?: ThemeStore
-  private badge?: HTMLElement
-  private badgeText?: HTMLSpanElement
+  private statusRegion?: HTMLElement
   private drawer?: DsDrawer
 
   /** Theme persistence port; defaults to localStorage. Set before connection to inject. */
@@ -96,11 +95,17 @@ export class AppShell extends HTMLElement {
     this.renderBadge()
   }
 
+  /** The live region is permanent; only its content changes, so each change is announced (WCAG 4.1.3). */
   private renderBadge(): void {
-    if (!this.badge || !this.badgeText) return
+    if (!this.statusRegion) return
     const label = this.info ? connectionLabel(this.info) : null
-    this.badge.hidden = label === null
-    this.badgeText.textContent = label ?? ''
+    if (label === null) {
+      this.statusRegion.replaceChildren()
+      return
+    }
+    const badge = el('ds-status', undefined, el('span', undefined, label))
+    badge.setAttribute('tone', 'warning')
+    this.statusRegion.replaceChildren(badge)
   }
 
   private openMe(opener: HTMLElement): void {
@@ -122,11 +127,9 @@ export class AppShell extends HTMLElement {
     const nav = el('nav', 'ds-app-bar__nav ds-nav', list)
     nav.setAttribute('aria-label', 'Modules')
 
-    this.badgeText = el('span')
-    this.badge = el('ds-status', undefined, this.badgeText)
-    this.badge.setAttribute('tone', 'warning')
-    this.badge.hidden = true
-    const meta = el('div', 'ds-app-bar__meta', el('span', undefined, CURRENT_EDITION.label), this.badge)
+    this.statusRegion = el('div')
+    this.statusRegion.setAttribute('role', 'status')
+    const meta = el('div', 'ds-app-bar__meta', el('span', undefined, CURRENT_EDITION.label), this.statusRegion)
 
     const me = el('button', 'ds-button ds-button--ghost ds-button--icon', icon('user-circle', 'Moi'))
     me.type = 'button'
@@ -165,8 +168,9 @@ export class AppShell extends HTMLElement {
       return el('li', undefined, a)
     }))
 
-    const drawer = el('ds-drawer', undefined, segmented, links)
+    const drawer = el('ds-drawer')
     drawer.setAttribute('heading', 'Moi')
+    drawer.body.append(segmented, links)
     return drawer
   }
 }

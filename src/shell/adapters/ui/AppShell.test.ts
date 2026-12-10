@@ -48,8 +48,13 @@ function link(shell: AppShell, navSelector: string, label: string): HTMLAnchorEl
   return found
 }
 
-function badge(shell: AppShell): HTMLElement {
-  return shell.querySelector<HTMLElement>('.ds-app-bar__meta ds-status')!
+function region(shell: AppShell): HTMLElement {
+  return shell.querySelector<HTMLElement>('.ds-app-bar__meta > [role="status"]')!
+}
+
+/** The warning badge, or null when the live region is empty. */
+function badge(shell: AppShell): HTMLElement | null {
+  return region(shell).querySelector<HTMLElement>(':scope > ds-status')
 }
 
 function topMe(shell: AppShell): HTMLButtonElement {
@@ -105,42 +110,45 @@ describe('app-shell', () => {
     expect(shell.textContent!.split('Édition 2026')).toHaveLength(2)
   })
 
-  it('hides the connection badge until a source reports a problem', () => {
+  it('renders a permanent, empty status live region before any connection event', () => {
     const shell = mount()
-    expect(badge(shell).hidden).toBe(true)
+    expect(region(shell)).not.toBeNull()
+    expect(region(shell).hidden).toBe(false)
+    expect(region(shell).childNodes).toHaveLength(0)
   })
 
-  it('follows the connection state with a warning badge', () => {
+  it('fills the live region with a warning badge while there is a problem, and empties it after', () => {
     const shell = mount()
+    const live = region(shell)
     const source = new FakeSource()
     shell.connection = source
     source.emit({ connected: false, queueLength: 2 })
-    expect(badge(shell).hidden).toBe(false)
-    expect(badge(shell).getAttribute('tone')).toBe('warning')
-    expect(badge(shell).textContent).toBe('Hors ligne — 2 actions en attente')
-    expect(badge(shell).querySelectorAll('ds-icon')).toHaveLength(1) // the tone icon only
+    expect(badge(shell)!.getAttribute('tone')).toBe('warning')
+    expect(badge(shell)!.textContent).toBe('Hors ligne — 2 actions en attente')
+    expect(badge(shell)!.hasAttribute('hidden')).toBe(false)
+    expect(badge(shell)!.querySelectorAll('ds-icon')).toHaveLength(1) // the tone icon only
     source.emit({ connected: true, queueLength: 1 })
-    expect(badge(shell).hidden).toBe(false)
-    expect(badge(shell).textContent).toBe('Synchronisation — 1 action')
+    expect(badge(shell)!.textContent).toBe('Synchronisation — 1 action')
     source.emit({ connected: true, queueLength: 0 })
-    expect(badge(shell).hidden).toBe(true)
+    expect(live.childNodes).toHaveLength(0)
+    expect(region(shell)).toBe(live) // the region is never replaced
   })
 
-  it('ignores a replaced source and hides the badge when the source is cleared', () => {
+  it('ignores a replaced source and empties the region when the source is cleared', () => {
     const shell = mount()
     const first = new FakeSource()
     const second = new FakeSource()
     shell.connection = first
     shell.connection = second
     first.emit({ connected: false, queueLength: 3 })
-    expect(badge(shell).hidden).toBe(true)
+    expect(badge(shell)).toBeNull()
     second.emit({ connected: false, queueLength: 0 })
-    expect(badge(shell).textContent).toBe('Hors ligne')
+    expect(badge(shell)!.textContent).toBe('Hors ligne')
     expect(shell.connection).toBe(second)
     shell.connection = null
-    expect(badge(shell).hidden).toBe(true)
+    expect(region(shell).childNodes).toHaveLength(0)
     second.emit({ connected: false, queueLength: 1 })
-    expect(badge(shell).hidden).toBe(true)
+    expect(badge(shell)).toBeNull()
   })
 
   it('subscribes once when the same source is set again', () => {
@@ -159,8 +167,7 @@ describe('app-shell', () => {
     shell.connection = source
     document.body.append(shell)
     source.emit({ connected: false, queueLength: 0 })
-    expect(badge(shell).hidden).toBe(false)
-    expect(badge(shell).textContent).toBe('Hors ligne')
+    expect(badge(shell)!.textContent).toBe('Hors ligne')
   })
 
   for (const [where, opener] of [['top', topMe], ['bottom', bottomMe]] as const) {
@@ -168,6 +175,8 @@ describe('app-shell', () => {
       const shell = mount()
       const drawer = shell.querySelector('ds-drawer')!
       expect(drawer.getAttribute('heading')).toBe('Moi')
+      expect(drawer.body.querySelector('ds-segmented')).not.toBeNull()
+      expect(drawer.body.querySelector('.ds-list')).not.toBeNull()
       const button = opener(shell)
       button.focus()
       button.click()

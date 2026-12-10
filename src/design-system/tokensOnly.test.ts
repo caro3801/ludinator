@@ -76,6 +76,11 @@ describe('tokens-only guard', () => {
     expect(rule).not.toMatch(/\d+px/)
   })
 
+  it('base.css hides [hidden] even on bricks that set their own display (ds-status, flex rows)', () => {
+    const css = readFileSync('src/design-system/base.css', 'utf8')
+    expect(css).toMatch(/\[hidden\]\s*\{\s*display:\s*none\s*!important;?\s*\}/)
+  })
+
   it('danger buttons hover with the danger-hover token', () => {
     const css = readFileSync('src/design-system/components/button.css', 'utf8')
     expect(css).toMatch(/\.ds-button--danger:hover\s*\{[^}]*var\(--color-danger-hover\)/)

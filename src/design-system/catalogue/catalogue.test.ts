@@ -184,7 +184,7 @@ describe('catalogue', () => {
     expect(bar.querySelector('nav.ds-nav.ds-app-bar__nav')?.getAttribute('aria-label')).toBe('Modules')
     expect([...bar.querySelectorAll('.ds-nav__link')].map(l => l.textContent?.trim())).toEqual(['Crew', 'Fest'])
     expect(bar.querySelector('.ds-app-bar__meta')?.textContent).toContain('Édition 2026')
-    const offline = bar.querySelector('.ds-app-bar__meta ds-status[tone="warning"]')!
+    const offline = bar.querySelector('.ds-app-bar__meta > [role="status"] > ds-status[tone="warning"]')!
     expect(offline.textContent).toContain('Hors ligne')
     // The badge carries only its own tone icon (no second, competing icon).
     expect([...offline.querySelectorAll('ds-icon')].map(i => i.getAttribute('name'))).toEqual(['warning'])

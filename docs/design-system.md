@@ -57,6 +57,10 @@ Source unique : `src/design-system/tokens/tokens.ts`. Le CSS `tokens/tokens.gene
 - Bascule manuelle : `setThemePreference('auto' | 'normal' | 'contrast', store?)` (exporté par `src/design-system/index.ts`) mémorise la préférence via le port `ThemeStore` (adaptateur `LocalStorageThemeStore`, par défaut) puis pose ou retire `data-theme` sur `<html>`. `getThemePreference(store?)` la relit ; `THEME_LABELS` fournit les libellés français (« Auto », « Normal », « Fort contraste ») et `THEME_PREFERENCES` la liste ordonnée : un seul endroit pour les libellés.
 - Un style propre au fort contraste s'écrit deux fois : `:root[data-theme="contrast"] …` et dans `@media (prefers-contrast: more) { :root:not([data-theme="normal"]) … }`.
 
+## Attribut `hidden`
+
+`base.css` pose `[hidden] { display: none !important; }` : plusieurs briques fixent leur propre `display` (`ds-status`, rangées flex), ce qui l'emporterait sinon sur la règle du navigateur. `hidden` masque donc toujours, quelle que soit la brique (garde-fou dans `tokensOnly.test.ts`).
+
 ## Règle du focus
 
 Le focus est dessiné globalement par `base.css` (`:focus-visible` : contour `--color-focus` d'épaisseur `--focus-ring-width` + halo `--color-focus-halo` de `--focus-ring-halo`). La couleur de focus est une **encre sombre distincte de l'accent** dans les deux thèmes (noir), et des paires de contraste garantissent ≥ 3:1 contre le fond, la surface, **l'accent** et son propre halo : l'anneau reste visible autour d'un bouton principal ou d'une option choisie. Une brique peut en plus élever l'élément focalisé (`position: relative; z-index: var(--z-raised)`) pour que l'anneau passe au-dessus de ses voisins. Ne jamais supprimer `outline` sans le remplacer.
@@ -132,12 +136,13 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
   <header class="ds-app-bar">
     <a class="ds-app-bar__brand" href="/">Ludinator</a>
     <nav class="ds-app-bar__nav ds-nav" aria-label="Modules">…onglets (voir Onglets)…</nav>
-    <div class="ds-app-bar__meta"><span>Édition 2026</span><ds-status tone="warning">Hors ligne — 2 actions en attente</ds-status></div>
+    <div class="ds-app-bar__meta"><span>Édition 2026</span><div role="status"><ds-status tone="warning">Hors ligne — 2 actions en attente</ds-status></div></div>
     <div class="ds-app-bar__actions"><button type="button" class="ds-button ds-button--ghost ds-button--icon"><ds-icon name="user-circle" label="Moi"></ds-icon></button></div>
   </header>
   ```
 - `__brand` (marque, lien vers l'accueil, jamais souligné même en fort contraste), `__nav` (onglets, **cachés sous 40rem** : la barre du bas prend le relais), `__meta` (édition + statut de connexion, poussés à droite), `__actions` (boutons icône nommés ; **cachés sous 40rem quand la page a une `.ds-bottom-nav`**, qui porte « Moi »).
 - Statut hors ligne : `ds-status tone="warning"` seul — son icône de ton suffit, ne pas y ajouter une seconde icône.
+- **Statut annoncé (WCAG 4.1.3)** : la région `<div role="status">` de `__meta` existe **toujours**, dès le premier rendu (vide quand tout va bien). Pour signaler un problème, insérer le `ds-status` dans la région ; quand il disparaît, vider la région. Ne jamais créer la région au moment du changement ni basculer `hidden` sur le badge : seul le contenu de la région change.
 - a11y : `<header>` (bannière quand il est enfant direct de `<body>`) ; le statut est un texte, pas une couleur ; chaque bouton icône a un nom.
 
 ### Onglets — classes `.ds-nav`
@@ -162,6 +167,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 | `tokens/generateCss.test.ts` | `tokens.generated.css` est à jour avec `tokens.ts` (sinon : `npm run tokens`). |
 | `tokensOnly.test.ts` — couleurs | Aucune couleur littérale (`#…`, `rgb()`, `hsl()`) dans `base.css`, `components/**/*.css`, `catalogue/catalogue.css`. |
 | `tokensOnly.test.ts` — `var()` | Chaque `var(--nom)` utilisé dans ces fichiers existe dans `tokens.generated.css` (attrape les fautes de frappe, qui échoueraient silencieusement dans le navigateur). |
+| `tokensOnly.test.ts` — `[hidden]` | `base.css` force `display: none` sur `[hidden]`, même sur une brique qui fixe son `display`. |
 | `tokensOnly.test.ts` — `z-index` | Aucun `z-index` numérique en dur : uniquement `--z-raised`, `--z-overlay`, `--z-toast`. |
 | `catalogue/catalogue.test.ts` | Catalogue sans violation axe, sans attribut `style`, une pastille (et une règle CSS) par token de couleur, chaque icône et chaque variante présentes ; chaque `.ds-field` a un seul `.ds-field__error`, région live permanente reliée par `aria-describedby` ; navigation : liens nommés, un seul `aria-current="page"` par `nav`, `nav.css` contient l'état actif, le point d'arrêt 40rem, `var(--z-overlay)`, la réserve `padding-block-end`, les toasts remontés et les actions de la barre cachées sous 40rem, et seul l'actif souligné en fort contraste. |
 | Tests des briques (`components/*.test.ts`) | Rôles, noms accessibles, clavier, retour du focus, minuteries. |

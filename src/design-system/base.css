@@ -10,6 +10,9 @@ body {
   background: var(--color-bg);
 }
 
+/* Bricks set their own display (ds-status, flex rows): keep the hidden attribute authoritative. */
+[hidden] { display: none !important; }
+
 h1, h2, h3, p { margin: 0 0 var(--space-3); }
 
 a { color: var(--color-accent); }

@@ -318,7 +318,9 @@ function appBar(): HTMLElement {
   nav.setAttribute('aria-label', 'Modules')
   const offline = el('ds-status', {}, 'Hors ligne — 2 actions en attente')
   offline.setAttribute('tone', 'warning')
-  const meta = el('div', {}, el('span', { textContent: 'Édition 2026' }), offline)
+  const live = el('div', {}, offline)
+  live.setAttribute('role', 'status')
+  const meta = el('div', {}, el('span', { textContent: 'Édition 2026' }), live)
   meta.className = 'ds-app-bar__meta'
   const actions = el('div', {}, iconButton('user-circle', 'Moi'))
   actions.className = 'ds-app-bar__actions'
