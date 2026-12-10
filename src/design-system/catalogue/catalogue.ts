@@ -90,10 +90,83 @@ function iconSection(): HTMLElement {
   return section('ds-icons', 'Icônes', list, el('p', {}, 'Icône avec libellé accessible : ', example))
 }
 
+function button(variant: string, label: string, extra: Record<string, string> = {}): HTMLButtonElement {
+  const b = el('button', { type: 'button', textContent: label })
+  b.className = `ds-button ds-button--${variant}`
+  for (const [k, v] of Object.entries(extra)) b.setAttribute(k, v)
+  return b
+}
+
+function buttonSection(): HTMLElement {
+  const icon = el('button', { type: 'button' })
+  icon.className = 'ds-button ds-button--icon ds-button--secondary'
+  const glyph = el('ds-icon', {})
+  glyph.setAttribute('name', 'trash')
+  glyph.setAttribute('label', 'Supprimer')
+  icon.append(glyph)
+  const iconByAria = el('button', { type: 'button' })
+  iconByAria.className = 'ds-button ds-button--icon ds-button--ghost'
+  iconByAria.setAttribute('aria-label', 'Ajouter')
+  const plus = el('ds-icon', {})
+  plus.setAttribute('name', 'plus')
+  iconByAria.append(plus)
+  const row = el('div', {},
+    button('primary', 'Valider'),
+    button('secondary', 'Annuler'),
+    button('danger', 'Supprimer'),
+    button('ghost', 'Voir plus'),
+    icon,
+    iconByAria,
+    button('primary', 'Indisponible', { disabled: '' }),
+  )
+  row.className = 'ds-cat-row'
+  return section('ds-buttons', 'Boutons', row, blockButton())
+}
+
+function blockButton(): HTMLButtonElement {
+  const b = button('primary', 'Pleine largeur')
+  b.classList.add('ds-button--block')
+  return b
+}
+
+function field(id: string, label: string, opts: { hint?: string; error?: string } = {}): HTMLElement {
+  const input = el('input', { id, type: 'text' })
+  input.className = 'ds-field__input'
+  const describedBy: string[] = []
+  const wrapper = el('div', {}, el('label', { htmlFor: id, textContent: label }), input)
+  wrapper.className = 'ds-field'
+  wrapper.firstElementChild?.classList.add('ds-field__label')
+  if (opts.hint) {
+    const hint = el('p', { id: `${id}-hint`, textContent: opts.hint })
+    hint.className = 'ds-field__hint'
+    describedBy.push(hint.id)
+    wrapper.append(hint)
+  }
+  if (opts.error) {
+    const warning = el('ds-icon', {})
+    warning.setAttribute('name', 'warning')
+    const error = el('p', { id: `${id}-error` }, warning, el('span', { textContent: opts.error }))
+    error.className = 'ds-field__error'
+    describedBy.push(error.id)
+    input.setAttribute('aria-invalid', 'true')
+    wrapper.append(error)
+  }
+  if (describedBy.length > 0) input.setAttribute('aria-describedby', describedBy.join(' '))
+  return wrapper
+}
+
+function fieldSection(): HTMLElement {
+  return section('ds-fields', 'Champs',
+    field('ds-field-normal', 'Nom du bénévole'),
+    field('ds-field-hint', 'Courriel', { hint: 'Utilisé pour envoyer le planning.' }),
+    field('ds-field-error', 'Téléphone', { error: 'Le numéro doit contenir 10 chiffres.' }),
+  )
+}
+
 type SectionRenderer = () => HTMLElement
 
 // Add a new brick's section: write one function above and add one line here.
-const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection]
+const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection]
 
 export function renderCatalogue(root: HTMLElement, store: ThemeStore = new LocalStorageThemeStore()): void {
   root.replaceChildren(

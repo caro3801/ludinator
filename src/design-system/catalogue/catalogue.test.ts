@@ -78,6 +78,42 @@ describe('catalogue', () => {
     expect(document.querySelector('ds-icon[label] svg[role="img"]')).not.toBeNull()
   })
 
+  it('gives every icon button an accessible name', () => {
+    mount()
+    const buttons = document.querySelectorAll('.ds-button--icon')
+    expect(buttons.length).toBeGreaterThan(0)
+    for (const b of buttons) {
+      const named = b.hasAttribute('aria-label') || b.querySelector('ds-icon[label]') !== null
+      expect(named).toBe(true)
+    }
+  })
+
+  it('shows every button variant, a disabled and a block button', () => {
+    mount()
+    for (const v of ['primary', 'secondary', 'danger', 'ghost', 'icon', 'block']) {
+      expect(document.querySelector(`.ds-button--${v}`)).not.toBeNull()
+    }
+    expect(document.querySelector('.ds-button:disabled')).not.toBeNull()
+  })
+
+  it('links every invalid input to an existing field error starting with a warning icon', () => {
+    mount()
+    const inputs = document.querySelectorAll('.ds-field__input[aria-invalid="true"]')
+    expect(inputs.length).toBeGreaterThan(0)
+    for (const input of inputs) {
+      const ids = (input.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
+      const error = ids.map(id => document.getElementById(id)).find(e => e?.classList.contains('ds-field__error'))
+      expect(error).toBeTruthy()
+      expect(error?.firstElementChild?.matches('ds-icon[name="warning"]')).toBe(true)
+    }
+  })
+
+  it('has unique ids in the catalogue', () => {
+    mount()
+    const ids = [...document.querySelectorAll('[id]')].map(e => e.id)
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+
   it('initTheme applies the stored preference', () => {
     initTheme({ load: () => 'normal', save: () => {} })
     expect(document.documentElement.dataset.theme).toBe('normal')
