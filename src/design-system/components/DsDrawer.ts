@@ -69,8 +69,12 @@ export class DsDrawer extends HTMLElement {
     body.append(...Array.from(this.childNodes))
 
     dialog.append(header, body)
-    dialog.addEventListener('cancel', () => this.finish())
-    dialog.addEventListener('close', () => this.finish())
+    // Escape fires `cancel`, then the browser closes the dialog and fires `close`:
+    // only the native `close` drives finish(), once the dialog is really closed.
+    // A late `close` from a previous opening is ignored if the dialog was reopened.
+    dialog.addEventListener('close', () => {
+      if (!dialog.open) this.finish()
+    })
     dialog.addEventListener('click', e => {
       if (e.target === dialog) this.close()
     })

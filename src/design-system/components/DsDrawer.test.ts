@@ -10,10 +10,12 @@ beforeAll(() => {
     proto.close = function (this: HTMLDialogElement) {
       if (!this.hasAttribute('open')) return
       this.removeAttribute('open')
-      this.dispatchEvent(new Event('close'))
+      queueMicrotask(() => this.dispatchEvent(new Event('close')))
     }
   }
 })
+
+const flush = () => new Promise<void>(resolve => setTimeout(resolve, 0))
 
 function make(): { drawer: HTMLElement & { open(o?: HTMLElement): void; close(): void }; dialog: HTMLDialogElement; opener: HTMLButtonElement } {
   const opener = document.createElement('button')
@@ -70,36 +72,45 @@ describe('ds-drawer', () => {
     expect(spy).toHaveBeenCalledTimes(1)
   })
 
-  it('cancel closes and restores focus to opener, one close event', () => {
+  it('cancel alone does nothing until the native close event', async () => {
     const { drawer, dialog, opener } = make()
+    const other = document.createElement('button')
+    document.body.append(other)
     const handler = vi.fn()
     drawer.addEventListener('close', handler)
     drawer.open(opener)
+    other.focus()
     dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
+    expect(dialog.open).toBe(true)
+    expect(handler).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(other)
     dialog.close() // browsers close after an uncancelled cancel
+    await flush()
     expect(dialog.open).toBe(false)
     expect(document.activeElement).toBe(opener)
     expect(handler).toHaveBeenCalledTimes(1)
   })
 
-  it('close button closes and restores focus', () => {
+  it('close button closes and restores focus', async () => {
     const { drawer, dialog, opener } = make()
     const handler = vi.fn()
     drawer.addEventListener('close', handler)
     drawer.open(opener)
     dialog.querySelector<HTMLButtonElement>('button.ds-button--icon')!.click()
+    await flush()
     expect(dialog.open).toBe(false)
     expect(document.activeElement).toBe(opener)
     expect(handler).toHaveBeenCalledTimes(1)
   })
 
-  it('close() twice emits a single close event', () => {
+  it('close() twice emits a single close event', async () => {
     const { drawer, opener } = make()
     const handler = vi.fn()
     drawer.addEventListener('close', handler)
     drawer.open(opener)
     drawer.close()
     drawer.close()
+    await flush()
     expect(handler).toHaveBeenCalledTimes(1)
   })
 
@@ -111,19 +122,49 @@ describe('ds-drawer', () => {
     expect(handler).not.toHaveBeenCalled()
   })
 
-  it('remembers document.activeElement when no opener is given', () => {
-    const { drawer, opener } = make()
+  it('remembers document.activeElement when no opener is given', async () => {
+    const { drawer, dialog, opener } = make()
     opener.focus()
     drawer.open()
+    dialog.querySelector<HTMLElement>('button')!.focus()
+    expect(document.activeElement).not.toBe(opener)
     drawer.close()
+    await flush()
     expect(document.activeElement).toBe(opener)
   })
 
-  it('does not restore focus to a disconnected opener', () => {
-    const { drawer, opener } = make()
+  it('restores focus to an explicit opener that was not the active element', async () => {
+    const { drawer, dialog, opener } = make()
+    const other = document.createElement('button')
+    document.body.append(other)
+    other.focus()
     drawer.open(opener)
+    drawer.close()
+    await flush()
+    expect(dialog.open).toBe(false)
+    expect(document.activeElement).toBe(opener)
+  })
+
+  it('does not restore focus to a disconnected opener', async () => {
+    const { drawer, dialog, opener } = make()
+    const inside = dialog.querySelector<HTMLElement>('button')!
+    drawer.open(opener)
+    inside.focus()
     opener.remove()
-    expect(() => drawer.close()).not.toThrow()
+    drawer.close()
+    await flush()
+    expect(document.activeElement).toBe(inside)
+  })
+
+  it('a close listener that reopens the drawer yields one close event and an open drawer', async () => {
+    const { drawer, dialog, opener } = make()
+    const handler = vi.fn(() => drawer.open(opener))
+    drawer.addEventListener('close', handler, { once: true })
+    drawer.open(opener)
+    dialog.close()
+    await flush()
+    expect(handler).toHaveBeenCalledTimes(1)
+    expect(dialog.open).toBe(true)
   })
 
   it('backdrop click closes, inner click does not', () => {
@@ -135,12 +176,12 @@ describe('ds-drawer', () => {
     expect(dialog.open).toBe(false)
   })
 
-  it('can reopen and emits one close per opening', () => {
+  it('can reopen and emits one close per opening', async () => {
     const { drawer, opener } = make()
     const handler = vi.fn()
     drawer.addEventListener('close', handler)
-    drawer.open(opener); drawer.close()
-    drawer.open(opener); drawer.close()
+    drawer.open(opener); drawer.close(); await flush()
+    drawer.open(opener); drawer.close(); await flush()
     expect(handler).toHaveBeenCalledTimes(2)
   })
 })
