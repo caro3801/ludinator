@@ -227,6 +227,11 @@ describe('catalogue', () => {
     expect(phone).toMatch(/body:has\(\.ds-bottom-nav\) \.ds-app-bar__actions\s*\{[^}]*display:\s*none/)
   })
 
+  it('under 40rem with a bottom bar, lifts any .ds-clear-bottom-nav fixed element above it (wins over Bootstrap .bottom-0 !important)', () => {
+    const phone = cssBlock(readFileSync('src/design-system/components/nav.css', 'utf8'), '@media (max-width: 40rem)')
+    expect(phone).toMatch(/body:has\(\.ds-bottom-nav\) \.ds-clear-bottom-nav\s*\{[^}]*inset-block-end:\s*calc\(var\(--bottom-nav-height\) \+ var\(--space-4\)\)\s*!important/)
+  })
+
   it('in high contrast, only the active navigation link is underlined (overrides the global link underline)', () => {
     const nav = readFileSync('src/design-system/components/nav.css', 'utf8')
     const bar = readFileSync('src/design-system/components/app-bar.css', 'utf8')

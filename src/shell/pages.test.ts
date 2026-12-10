@@ -45,6 +45,22 @@ describe('pages use the shared shell', () => {
   }
 })
 
+describe('fixed elements anchored to the bottom clear the phone bottom nav', () => {
+  it('the Fest « Inscrire une personne » card carries ds-clear-bottom-nav', () => {
+    const fixedBottom = read('fest.html').match(/<[^>]*\bposition-fixed\b[^>]*\bbottom-0\b[^>]*>/g) ?? []
+    expect(fixedBottom).toHaveLength(1)
+    expect(fixedBottom[0]).toMatch(/class="[^"]*\bds-clear-bottom-nav\b/)
+  })
+
+  for (const page of PAGES) {
+    it(`${page}: every position-fixed bottom-0 element carries ds-clear-bottom-nav`, () => {
+      for (const tag of read(page).match(/<[^>]*\bposition-fixed\b[^>]*\bbottom-0\b[^>]*>/g) ?? []) {
+        expect(tag).toContain('ds-clear-bottom-nav')
+      }
+    })
+  }
+})
+
 describe('page modules', () => {
   for (const module of ['src/crew/crew.ts', 'src/fest/fest.ts']) {
     it(`${module} no longer drives the offline banner and hands the connection to the shell`, () => {
