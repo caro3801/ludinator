@@ -46,7 +46,7 @@ Source unique : `src/design-system/tokens/tokens.ts`. Le CSS `tokens/tokens.gene
 - Typo `--font-family`, `--font-size-xs` … `--font-size-2xl`, `--font-weight-regular|semibold|bold`, `--line-height`.
 - Cibles `--target-min` (44 px), `--target-large` (52 px).
 - Durée `--duration` (mise à 0 sous `prefers-reduced-motion`).
-- **Empilement** : `--z-raised` (1 — un élément qui doit passer au-dessus de ses voisins, ex. option focalisée d'un segmented), `--z-overlay` (100 — barres collantes, menus, superpositions non modales), `--z-toast` (1000 — les toasts, au-dessus de tout). Le panneau latéral est un `<dialog>` modal : il est dans la *top layer* et n'a pas besoin de `z-index`.
+- **Empilement** : `--z-raised` (1 — un élément qui doit passer au-dessus de ses voisins, ex. option focalisée d'un segmented), `--z-overlay` (100 — barres collantes, menus, superpositions non modales), `--z-toast` (1000 — les toasts, au-dessus du contenu de la page et des superpositions). Le panneau latéral est un `<dialog>` modal : il est dans la *top layer*, au-dessus de tout `z-index`, et rend le reste de la page inerte ; c'est pourquoi le toaster place sa région **dans** le dialog modal ouvert (voir Toast).
 
 ## Thèmes
 
@@ -116,6 +116,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 - Markup : un seul `<ds-toaster>` par page ; `toaster.show({ message, actionLabel?, onAction?, durationMs?, onClose? })`.
 - **Durée (WCAG 2.2.1)** : un toast **avec action** (« Annuler ») ne disparaît **jamais** tout seul ; il reste jusqu'à ce que l'action soit utilisée, qu'il soit fermé (bouton « Fermer » ou Échap quand le focus est dans le toast) ou remplacé par un autre `show()`. Un toast **sans action** disparaît après `durationMs` (5 s par défaut), minuterie en pause au survol et au focus.
 - **Fin du toast** : `onClose(reason)` est appelé une seule fois, avec `reason` = `'action'` (après `onAction`), `'dismiss'`, `'replaced'`, `'timeout'` ou `'disconnect'`. Suppression avec « Annuler » : la couche application garde la commande de suppression en attente et l'**envoie quand le toast se ferme pour une autre raison que `'action'`** (fermé, remplacé, retiré) ; sur `'action'`, elle l'abandonne. Pas de délai fixe.
+- **Avec un panneau ouvert** : un `<dialog>` modal rend le reste de la page inerte, et aucun `z-index` ne passe au-dessus de la *top layer*. Tant qu'un dialog modal est ouvert (`<ds-drawer>`), le toaster déplace sa région live **dans ce dialog** (au dernier ouvert s'il y en a plusieurs) et la ramène dans `<ds-toaster>` à sa fermeture ; un toast déjà affiché suit le même chemin. Rien à faire côté écran.
 - a11y : région `role="status"` / `aria-live="polite"` permanente ; bouton « Fermer » ; Échap ferme ; le focus revient à l'élément précédent après l'action ou la fermeture. La minuterie est annulée si le toaster est retiré du DOM.
 
 ## Garde-fous (tests)

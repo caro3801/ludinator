@@ -3,7 +3,7 @@ ds-toaster { display: contents; }
   position: fixed;
   inset-block-end: var(--space-4);
   inset-inline: 0;
-  z-index: var(--z-toast); /* above page content, sticky bars and overlays */
+  z-index: var(--z-toast); /* above page content and overlays; inside an open modal dialog, DsToaster moves the region into it */
   display: flex;
   justify-content: center;
   pointer-events: none;

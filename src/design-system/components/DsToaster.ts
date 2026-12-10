@@ -15,6 +15,20 @@ export interface ToastOptions {
 
 const DEFAULT_DURATION_MS = 5000
 
+/** `:modal` where the browser knows it; otherwise (jsdom) any open dialog counts. */
+function isModal(dialog: HTMLDialogElement): boolean {
+  try {
+    return CSS.supports('selector(:modal)') ? dialog.matches(':modal') : dialog.open
+  } catch {
+    return dialog.open
+  }
+}
+
+/** The modal dialog on top (the last one opened is the last in document order in practice). */
+function topModalDialog(): HTMLDialogElement | undefined {
+  return Array.from(document.querySelectorAll<HTMLDialogElement>('dialog[open]')).filter(isModal).pop()
+}
+
 export class DsToaster extends HTMLElement {
   private region?: HTMLElement
   private current?: HTMLElement
@@ -25,19 +39,36 @@ export class DsToaster extends HTMLElement {
   private hovered = false
   private focused = false
   private previousFocus: HTMLElement | null = null
+  private dialogObserver?: MutationObserver
 
   connectedCallback(): void {
     if (!this.region) this.build()
+    // A modal dialog (ds-drawer) makes the rest of the page inert, whatever the z-index:
+    // while one is open, the live region lives inside it so the toast stays usable.
+    this.dialogObserver = new MutationObserver(records => {
+      if (records.some(r => r.type === 'attributes') || !this.region!.isConnected) this.placeRegion()
+    })
+    this.dialogObserver.observe(document.documentElement, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['open'],
+    })
+    this.placeRegion()
   }
 
   disconnectedCallback(): void {
+    this.dialogObserver?.disconnect()
+    this.dialogObserver = undefined
     // Drop the pending toast and its timer: nothing may fire on a detached toaster.
     this.dismiss('disconnect')
+    if (this.region && this.region.parentElement !== this) this.append(this.region)
   }
 
   show(options: ToastOptions): void {
     if (!this.region) this.build()
     this.dismiss('replaced')
+    if (this.isConnected) this.placeRegion()
     const { message, actionLabel, onAction, onClose, durationMs = DEFAULT_DURATION_MS } = options
     this.durationMs = durationMs
     // A toast with an action stays until it is used, dismissed or replaced (WCAG 2.2.1).
@@ -128,6 +159,11 @@ export class DsToaster extends HTMLElement {
     if (hadFocus && back?.isConnected) back.focus()
     onAction?.()
     onClose?.(reason)
+  }
+
+  private placeRegion(): void {
+    const host = topModalDialog() ?? this
+    if (this.region && this.region.parentElement !== host) host.append(this.region)
   }
 
   private build(): void {

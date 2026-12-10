@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import './DsToaster'
+import './DsDrawer'
 
 function make() {
   const toaster = document.createElement('ds-toaster')
@@ -252,5 +253,82 @@ describe('ds-toaster', () => {
     b.focus()
     b.click()
     expect(document.activeElement).toBe(before)
+  })
+})
+
+describe('ds-toaster with an open modal ds-drawer', () => {
+  // jsdom has no showModal: same minimal stand-in as DsDrawer.test.ts.
+  beforeEach(() => {
+    vi.useRealTimers()
+    const proto = HTMLDialogElement.prototype
+    if (!proto.showModal) {
+      proto.showModal = function (this: HTMLDialogElement) { this.setAttribute('open', '') }
+    }
+    if (!proto.close) {
+      proto.close = function (this: HTMLDialogElement) {
+        if (!this.hasAttribute('open')) return
+        this.removeAttribute('open')
+        queueMicrotask(() => this.dispatchEvent(new Event('close')))
+      }
+    }
+  })
+
+  const settle = () => new Promise<void>(resolve => setTimeout(resolve, 0))
+
+  function setup() {
+    const t = make()
+    const drawer = document.createElement('ds-drawer')
+    drawer.setAttribute('heading', 'Bar')
+    document.body.append(drawer)
+    return { t, drawer, dialog: drawer.querySelector('dialog')! }
+  }
+
+  it('renders its live region inside the open modal dialog (the rest of the page is inert)', () => {
+    const { t, drawer, dialog } = setup()
+    const r = region(t)
+    drawer.open()
+    t.show({ message: 'Créneau supprimé', actionLabel: 'Annuler', onAction: vi.fn() })
+    const inDialog = dialog.querySelector('[role="status"]')
+    expect(inDialog).toBe(r)
+    expect(dialog.querySelector('.ds-toast__action')).not.toBeNull()
+  })
+
+  it('moves the region back to the toaster when the dialog closes', async () => {
+    const { t, drawer, dialog } = setup()
+    const r = region(t)
+    drawer.open()
+    t.show({ message: 'Créneau supprimé', actionLabel: 'Annuler' })
+    drawer.close()
+    await settle()
+    expect(dialog.querySelector('[role="status"]')).toBeNull()
+    expect(r.parentElement).toBe(t)
+    expect(r.querySelector('.ds-toast')).not.toBeNull()
+  })
+
+  it('follows a dialog opened while a toast is already shown', async () => {
+    const { t, drawer, dialog } = setup()
+    t.show({ message: 'Créneau supprimé', actionLabel: 'Annuler' })
+    drawer.open()
+    await settle()
+    expect(dialog.querySelector('.ds-toast')).not.toBeNull()
+  })
+
+  it('the action still works from inside the dialog', () => {
+    const { t, drawer, dialog } = setup()
+    const onAction = vi.fn()
+    drawer.open()
+    t.show({ message: 'm', actionLabel: 'Annuler', onAction })
+    dialog.querySelector<HTMLButtonElement>('.ds-toast__action')!.click()
+    expect(onAction).toHaveBeenCalledTimes(1)
+    expect(dialog.open).toBe(true)
+  })
+
+  it('a disconnected toaster stops following dialogs', async () => {
+    const { t, drawer, dialog } = setup()
+    const r = region(t)
+    t.remove()
+    drawer.open()
+    await settle()
+    expect(dialog.contains(r)).toBe(false)
   })
 })
