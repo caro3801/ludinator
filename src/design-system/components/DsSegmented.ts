@@ -2,6 +2,11 @@ export class DsSegmented extends HTMLElement {
   static observedAttributes = ['label', 'value']
 
   private built = false
+  private readonly enhanced = new WeakSet<HTMLButtonElement>()
+  private readonly observer = new MutationObserver(() => {
+    this.enhance()
+    this.sync()
+  })
 
   get value(): string {
     return this.getAttribute('value') ?? ''
@@ -13,7 +18,13 @@ export class DsSegmented extends HTMLElement {
 
   connectedCallback(): void {
     if (!this.built) this.build()
+    this.enhance()
     this.sync()
+    this.observer.observe(this, { childList: true })
+  }
+
+  disconnectedCallback(): void {
+    this.observer.disconnect()
   }
 
   attributeChangedCallback(): void {
@@ -27,12 +38,17 @@ export class DsSegmented extends HTMLElement {
   private build(): void {
     this.built = true
     this.setAttribute('role', 'radiogroup')
+    this.addEventListener('keydown', e => this.onKeydown(e))
+  }
+
+  private enhance(): void {
     for (const option of this.options) {
+      if (this.enhanced.has(option)) continue
+      this.enhanced.add(option)
       option.type = 'button'
       option.setAttribute('role', 'radio')
       option.addEventListener('click', () => this.choose(option.value))
     }
-    this.addEventListener('keydown', e => this.onKeydown(e))
   }
 
   private onKeydown(e: KeyboardEvent): void {

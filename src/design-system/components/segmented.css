@@ -2,7 +2,6 @@ ds-segmented {
   display: inline-flex;
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius-md);
-  overflow: hidden;
 }
 ds-segmented > button {
   flex: 1 1 auto;
@@ -12,7 +11,7 @@ ds-segmented > button {
   color: var(--color-text);
   background: var(--color-surface);
   border: 0;
-  border-block-end: 4px solid transparent;
+  border-block-end: var(--space-1) solid transparent;
   cursor: pointer;
   transition: background-color var(--duration), color var(--duration), border-color var(--duration);
 }
@@ -27,3 +26,7 @@ ds-segmented > button[aria-checked="true"] {
 @media (prefers-contrast: more) {
   :root:not([data-theme="normal"]) ds-segmented > button[aria-checked="true"] { text-decoration: underline; }
 }
+ds-segmented > button:first-child { border-start-start-radius: var(--radius-md); border-end-start-radius: var(--radius-md); }
+ds-segmented > button:last-child { border-start-end-radius: var(--radius-md); border-end-end-radius: var(--radius-md); }
+/* Raise the focused option so its ring and halo draw over neighbours, on surface/bg (>=3:1), never on the accent fill. */
+ds-segmented > button:focus-visible { position: relative; z-index: 1; }

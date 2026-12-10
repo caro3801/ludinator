@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import './DsSegmented'
 
@@ -135,5 +136,42 @@ describe('ds-segmented', () => {
     const s = make('todo')
     s.setAttribute('label', 'Affichage')
     expect(s.getAttribute('aria-label')).toBe('Affichage')
+  })
+
+  it('enhances options added after connect', async () => {
+    const s = make('todo')
+    const b = document.createElement('button')
+    b.value = 'extra'
+    b.textContent = 'Extra'
+    s.append(b)
+    await Promise.resolve()
+    expect(b.getAttribute('role')).toBe('radio')
+    expect(b.type).toBe('button')
+    expect(b.getAttribute('aria-checked')).toBe('false')
+    expect(b.tabIndex).toBe(-1)
+    const spy = vi.fn()
+    s.addEventListener('change', e => spy((e as CustomEvent<{ value: string }>).detail.value))
+    b.click()
+    expect(checked(s)).toEqual(['extra'])
+    key(b, 'ArrowRight')
+    expect(checked(s)).toEqual(['todo'])
+    expect(spy.mock.calls.map(c => c[0])).toEqual(['extra', 'todo'])
+  })
+
+  it('does not duplicate listeners when options are re-observed', async () => {
+    const s = make('todo')
+    s.append(document.createElement('button'))
+    await Promise.resolve()
+    const spy = vi.fn()
+    s.addEventListener('change', spy)
+    opts(s)[1]!.click()
+    expect(spy).toHaveBeenCalledTimes(1)
+  })
+
+  it('css keeps focus rings visible and tokens-only', () => {
+    const css = readFileSync('src/design-system/components/segmented.css', 'utf8')
+    expect(css).not.toMatch(/overflow\s*:\s*hidden/)
+    expect(css).not.toMatch(/\d+px/)
+    expect(css).toMatch(/:focus-visible[^}]*z-index/)
   })
 })
