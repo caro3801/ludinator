@@ -18,7 +18,6 @@ export default defineConfig({
       '@shared': '/src/shared',
       '@crew': '/src/crew',
       '@fest': '/src/fest',
-      '@mioum': '/src/mioum',
       '@server': '/src/server',
       '@client': '/src/client',
     },

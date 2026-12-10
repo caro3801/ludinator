@@ -8,7 +8,6 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - **Crew** — volunteer & schedule management
 - **Fest** — activities & ticket entry counting
-- **Mioum** — snack bar inventory & cash register
 
 Each festival edition is managed independently. Storage uses localStorage or IndexedDB (no backend).
 

@@ -12,7 +12,6 @@ Ludinator est organisé en trois modules accessibles depuis le menu principal :
 |--------|-------------|
 | **Crew** | Gestion des bénévoles et des plannings de postes |
 | **Fest** | Suivi des activités et comptage des entrées |
-| **Mioum** | Caisse et gestion des stocks de la buvette |
 
 Chaque édition du festival est gérée indépendamment. Les données sont sauvegardées localement dans le navigateur — aucune installation requise pour les utilisateurs.
 

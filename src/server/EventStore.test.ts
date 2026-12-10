@@ -9,18 +9,18 @@ describe('EventStore', () => {
   })
 
   it('appends and replays events for a module', async () => {
-    await store.append({ id: '1', module: 'fest', type: 'ActivityCreated', aggregateId: 'p1', payload: { name: 'Bière' }, occurredAt: new Date().toISOString() })
-    await store.append({ id: '2', module: 'fest', type: 'ActivityCreated', aggregateId: 'p2', payload: { name: 'Eau' }, occurredAt: new Date().toISOString() })
+    await store.append({ id: '1', module: 'fest', type: 'ActivityCreated', aggregateId: 'a1', payload: { name: 'Quiz' }, occurredAt: new Date().toISOString() })
+    await store.append({ id: '2', module: 'fest', type: 'ActivityCreated', aggregateId: 'a2', payload: { name: 'Atelier' }, occurredAt: new Date().toISOString() })
 
     const events = await store.replayModule('fest')
     expect(events).toHaveLength(2)
     expect(events[0].type).toBe('ActivityCreated')
-    expect((events[0].payload as { name: string }).name).toBe('Bière')
+    expect((events[0].payload as { name: string }).name).toBe('Quiz')
   })
 
   it('returns events ordered by occurredAt', async () => {
-    await store.append({ id: '1', module: 'fest', type: 'ActivityCreated', aggregateId: 'p1', payload: {}, occurredAt: '2024-01-01T10:00:00.000Z' })
-    await store.append({ id: '2', module: 'fest', type: 'ActivityDeleted', aggregateId: 'p1', payload: {}, occurredAt: '2024-01-01T10:00:01.000Z' })
+    await store.append({ id: '1', module: 'fest', type: 'ActivityCreated', aggregateId: 'a1', payload: {}, occurredAt: '2024-01-01T10:00:00.000Z' })
+    await store.append({ id: '2', module: 'fest', type: 'ActivityDeleted', aggregateId: 'a1', payload: {}, occurredAt: '2024-01-01T10:00:01.000Z' })
 
     const events = await store.replayModule('fest')
     expect(events[0].type).toBe('ActivityCreated')
@@ -28,7 +28,7 @@ describe('EventStore', () => {
   })
 
   it('isolates events by module', async () => {
-    await store.append({ id: '1', module: 'fest', type: 'ActivityCreated', aggregateId: 'p1', payload: {}, occurredAt: new Date().toISOString() })
+    await store.append({ id: '1', module: 'fest', type: 'ActivityCreated', aggregateId: 'a1', payload: {}, occurredAt: new Date().toISOString() })
     await store.append({ id: '2', module: 'crew', type: 'VolunteerCreated', aggregateId: 'v1', payload: {}, occurredAt: new Date().toISOString() })
 
     const festEvents = await store.replayModule('fest')

@@ -97,7 +97,6 @@ export class AdminPanel extends HTMLElement {
             <select class="form-select" id="reset-module">
               <option value="crew">Crew (Bénévoles)</option>
               <option value="fest">Fest (Activités)</option>
-              <option value="mioum">Mioum (Snack)</option>
             </select>
           </div>
           <div class="d-flex gap-2">

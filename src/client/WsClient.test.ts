@@ -70,14 +70,14 @@ describe('WsClient queue persistence', () => {
     
     client.send('fest', 'CreateActivity', { name: 'Test 1' })
     client.send('crew', 'CreateVolunteer', { name: 'John' })
-    client.send('mioum', 'CreateProduct', { name: 'Coffee', price: 2 })
+    client.send('crew', 'CreatePost', { name: 'Bar' })
     
     const queue = JSON.parse(localStorage.getItem('ludinator:queue') || '[]')
     
     expect(queue.length).toBe(3)
     expect(queue[0].module).toBe('fest')
     expect(queue[1].module).toBe('crew')
-    expect(queue[2].module).toBe('mioum')
+    expect(queue[2].module).toBe('crew')
   }, 1000)
 
   it('saves commands even when connection never establishes', async () => {

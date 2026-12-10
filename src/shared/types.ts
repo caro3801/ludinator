@@ -14,11 +14,6 @@ export type EntryId = string
 export type FestSlotId = string
 export type RegistrationId = string
 
-// Mioum module
-export type ProductId = string
-export type TicketId = string
-export type TicketLineId = string
-
 // Admin module
 export type EventId = string
 export type ModuleName = 'crew' | 'fest'
