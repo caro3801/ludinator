@@ -19,8 +19,8 @@ a { color: var(--color-accent); }
 }
 
 :focus-visible {
-  outline: 3px solid var(--color-focus);
-  box-shadow: 0 0 0 6px var(--color-focus-halo);
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  box-shadow: 0 0 0 var(--focus-ring-halo) var(--color-focus-halo);
 }
 
 .ds-visually-hidden {

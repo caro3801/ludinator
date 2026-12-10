@@ -37,7 +37,7 @@ Source unique : `src/design-system/tokens/tokens.ts`. Le CSS `tokens/tokens.gene
 | `--color-success-bg` / `--color-success-text` | État « complet / ok » |
 | `--color-danger` / `--color-on-danger` / `--color-danger-hover` | Bouton danger (fond, texte, survol) |
 | `--color-danger-subtle-text` | Texte d'erreur sur surface |
-| `--color-focus` / `--color-focus-halo` | Anneau de focus et son halo |
+| `--color-focus` / `--color-focus-halo` | Anneau de focus (encre sombre, distincte de l'accent) et son halo |
 
 ### Échelle (commune aux deux thèmes)
 
@@ -45,6 +45,7 @@ Source unique : `src/design-system/tokens/tokens.ts`. Le CSS `tokens/tokens.gene
 - Rayons `--radius-sm|md|lg` ; bordure `--border-width` (1 px normal, 2 px fort contraste).
 - Typo `--font-family`, `--font-size-xs` … `--font-size-2xl`, `--font-weight-regular|semibold|bold`, `--line-height`.
 - Cibles `--target-min` (44 px), `--target-large` (52 px).
+- Focus `--focus-ring-width` (3 px, épaisseur du contour), `--focus-ring-halo` (6 px, étendue du halo).
 - Durée `--duration` (mise à 0 sous `prefers-reduced-motion`).
 - **Empilement** : `--z-raised` (1 — un élément qui doit passer au-dessus de ses voisins, ex. option focalisée d'un segmented), `--z-overlay` (100 — barres collantes, menus, superpositions non modales), `--z-toast` (1000 — les toasts, au-dessus du contenu de la page et des superpositions). Le panneau latéral est un `<dialog>` modal : il est dans la *top layer*, au-dessus de tout `z-index`, et rend le reste de la page inerte ; c'est pourquoi le toaster place sa région **dans** le dialog modal ouvert (voir Toast).
 
@@ -57,7 +58,7 @@ Source unique : `src/design-system/tokens/tokens.ts`. Le CSS `tokens/tokens.gene
 
 ## Règle du focus
 
-Le focus est dessiné globalement par `base.css` (`:focus-visible` : contour `--color-focus` + halo `--color-focus-halo`). **En thème normal, la couleur de focus est égale à l'accent** : un anneau dessiné sur un fond accent est invisible. Une brique ne doit donc **jamais dessiner l'anneau de focus sur un aplat accent** : soit elle élève l'élément focalisé (`position: relative; z-index: var(--z-raised)`) pour que l'anneau déborde sur la surface/le fond voisins, soit elle dessine l'anneau à l'extérieur de l'aplat. Ne jamais supprimer `outline` sans le remplacer.
+Le focus est dessiné globalement par `base.css` (`:focus-visible` : contour `--color-focus` d'épaisseur `--focus-ring-width` + halo `--color-focus-halo` de `--focus-ring-halo`). La couleur de focus est une **encre sombre distincte de l'accent** dans les deux thèmes (noir), et des paires de contraste garantissent ≥ 3:1 contre le fond, la surface, **l'accent** et son propre halo : l'anneau reste visible autour d'un bouton principal ou d'une option choisie. Une brique peut en plus élever l'élément focalisé (`position: relative; z-index: var(--z-raised)`) pour que l'anneau passe au-dessus de ses voisins. Ne jamais supprimer `outline` sans le remplacer.
 
 ## Briques
 

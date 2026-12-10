@@ -68,6 +68,14 @@ describe('tokens-only guard', () => {
     expect(offenders).toEqual([])
   })
 
+  it('draws the focus ring with the focus-ring size tokens, no literal sizes', () => {
+    const css = readFileSync('src/design-system/base.css', 'utf8')
+    const rule = css.match(/:focus-visible\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(rule).toMatch(/outline:\s*var\(--focus-ring-width\)\s+solid\s+var\(--color-focus\)/)
+    expect(rule).toMatch(/box-shadow:\s*0 0 0 var\(--focus-ring-halo\)\s+var\(--color-focus-halo\)/)
+    expect(rule).not.toMatch(/\d+px/)
+  })
+
   it('danger buttons hover with the danger-hover token', () => {
     const css = readFileSync('src/design-system/components/button.css', 'utf8')
     expect(css).toMatch(/\.ds-button--danger:hover\s*\{[^}]*var\(--color-danger-hover\)/)

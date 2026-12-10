@@ -63,6 +63,8 @@ export const tokens: Tokens = {
     'line-height': '1.5',
     'target-min': '44px',
     'target-large': '52px',
+    'focus-ring-width': '3px',
+    'focus-ring-halo': '6px',
     'duration': '150ms',
     'z-raised': '1',
     'z-overlay': '100',
@@ -89,7 +91,7 @@ export const tokens: Tokens = {
       'color-on-danger': '#ffffff',
       'color-danger-hover': '#991b1b',
       'color-danger-subtle-text': '#991b1b',
-      'color-focus': '#4f46e5',
+      'color-focus': '#000000', // dark ink, distinct from the accent fill (>= 3:1 against it)
       'color-focus-halo': '#c7d2fe',
       'border-width': '1px',
     },
@@ -100,7 +102,7 @@ export const tokens: Tokens = {
       'color-text-muted': '#000000',
       'color-border': '#000000',
       'color-border-strong': '#000000',
-      'color-accent': '#2a1fc9',
+      'color-accent': '#4a40e0', // light enough for the black focus ring (>= 3:1), white text >= 4.5:1
       'color-accent-hover': '#1b1399',
       'color-on-accent': '#ffffff',
       'color-accent-subtle': '#ffffff',
@@ -142,4 +144,12 @@ export const contrastPairs: ReadonlyArray<ContrastPair> = [
   { fg: 'color-border-strong', bg: 'color-bg', kind: 'ui', min: 3 },
   { fg: 'color-focus', bg: 'color-surface', kind: 'ui', min: 3 },
   { fg: 'color-focus', bg: 'color-bg', kind: 'ui', min: 3 },
+  // The ring touches accent fills (primary button, selected segmented option) and its own halo.
+  { fg: 'color-focus', bg: 'color-accent', kind: 'ui', min: 3 },
+  { fg: 'color-focus', bg: 'color-focus-halo', kind: 'ui', min: 3 },
+  // Combinations found in components/*.css (cross-checked in both themes).
+  { fg: 'color-text-muted', bg: 'color-accent-subtle', kind: 'text', min: 4.5 }, // list meta, hovered item
+  { fg: 'color-accent-subtle-text', bg: 'color-bg', kind: 'text', min: 4.5 }, // ghost button, list add on the page
+  { fg: 'color-danger-subtle-text', bg: 'color-bg', kind: 'text', min: 4.5 }, // field error on the page
+  { fg: 'color-danger', bg: 'color-bg', kind: 'ui', min: 3 }, // invalid input border against the page
 ]

@@ -42,6 +42,28 @@ describe('tokens', () => {
     expect(ids).toContain('color-on-danger/color-danger-hover/text/4.5')
   })
 
+  it('keeps the focus ring distinct from the accent fill (primary button, selected option)', () => {
+    const ids = contrastPairs.map(p => `${p.fg}/${p.bg}/${p.kind}`)
+    expect(ids).toContain('color-focus/color-accent/ui')
+    expect(tokens.themes.normal['color-focus']).not.toBe(tokens.themes.normal['color-accent'])
+  })
+
+  it('declares every colour combination the component CSS uses', () => {
+    const ids = contrastPairs.map(p => `${p.fg}/${p.bg}/${p.kind}`)
+    expect(ids).toEqual(expect.arrayContaining([
+      'color-text-muted/color-accent-subtle/text', // list meta on a hovered item
+      'color-accent-subtle-text/color-bg/text', // ghost button / list add on the page
+      'color-danger-subtle-text/color-bg/text', // field error on the page
+      'color-danger/color-bg/ui', // invalid input border against the page
+      'color-focus/color-focus-halo/ui', // focus ring against its own halo
+    ]))
+  })
+
+  it('defines focus ring size tokens', () => {
+    expect(tokens.scale['focus-ring-width']).toBe('3px')
+    expect(tokens.scale['focus-ring-halo']).toBe('6px')
+  })
+
   it('defines z-index scale tokens', () => {
     expect(tokens.scale['z-raised']).toBe('1')
     expect(tokens.scale['z-overlay']).toBe('100')
