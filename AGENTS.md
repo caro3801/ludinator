@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project overview
 
-**Ludinator** is a festival management web app built with vanilla HTML5/Web Components, organized into three modules:
+**Ludinator** is a festival management web app built with vanilla HTML5/Web Components, organized into two modules:
 
 - **Crew** — volunteer & schedule management
 - **Fest** — activities & ticket entry counting

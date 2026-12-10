@@ -6,7 +6,7 @@ Application web de gestion de festival. Fonctionne directement dans le navigateu
 
 ## Pour les organisateurs
 
-Ludinator est organisé en trois modules accessibles depuis le menu principal :
+Ludinator est organisé en deux modules accessibles depuis le menu principal :
 
 | Module | Description |
 |--------|-------------|
