@@ -94,6 +94,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
   </div>
   ```
 - **Erreurs annoncées (spec 4.9)** : **le conteneur d'erreur existe toujours, on remplit son texte.** Chaque champ a dès le départ son `<p class="ds-field__error" aria-live="polite">` (vide s'il n'y a pas d'erreur) et l'`id` de ce conteneur est toujours dans `aria-describedby`. Pour afficher une erreur : remplir le conteneur (icône `warning` + texte) et poser `aria-invalid="true"` ; pour l'effacer : vider le conteneur et retirer `aria-invalid`. Ne jamais créer ni remplacer le conteneur au moment de l'erreur : une région live insérée à ce moment n'est pas annoncée. (Le catalogue montre la démo « Code postal ».)
+- **Liste déroulante** : `<select class="ds-field__input">` dans le même `.ds-field` (même bordure, hauteur ≥ 44 px, focus visible, deux thèmes). La flèche est dessinée en CSS avec les jetons (`--color-text`, `--space-*`), sans image ni nouvelle couleur. Catalogue : section « Liste déroulante ».
 - a11y : vrai `<label for>` ; aide et erreur reliées par `aria-describedby` ; erreur = `aria-invalid="true"` + texte + icône `warning`, dans une région `aria-live` permanente.
 
 ### Badge d'état — `<ds-status>`

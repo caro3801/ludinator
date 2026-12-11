@@ -183,6 +183,19 @@ function fieldSection(): HTMLElement {
   )
 }
 
+function selectSection(): HTMLElement {
+  const wrapper = field('ds-select-role', 'Rôle', { hint: 'Même rendu que le champ : bordure, hauteur, focus, deux thèmes.' })
+  const input = wrapper.querySelector('.ds-field__input')!
+  const select = el('select', { id: 'ds-select-role' })
+  select.className = 'ds-field__input'
+  select.setAttribute('aria-describedby', input.getAttribute('aria-describedby') ?? '')
+  for (const [value, label] of [['', 'Aucun rôle'], ['staff', 'Staff'], ['admin', 'Admin']]) {
+    select.append(el('option', { value, textContent: label }))
+  }
+  input.replaceWith(select)
+  return section('ds-selects', 'Liste déroulante', wrapper)
+}
+
 function statusSection(): HTMLElement {
   const tones: [string, string][] = [
     ['neutral', '0 / 3'],
@@ -402,7 +415,7 @@ function navigationSection(): HTMLElement {
 type SectionRenderer = () => HTMLElement
 
 // Add a new brick's section: write one function above and add one line here.
-const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, statusSection, noticeSection, pageSection, stepperSection, segmentedSection, listSection, drawerSection, toastSection, navigationSection]
+const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, selectSection, statusSection, noticeSection, pageSection, stepperSection, segmentedSection, listSection, drawerSection, toastSection, navigationSection]
 
 export function renderCatalogue(root: HTMLElement, store: ThemeStore = new LocalStorageThemeStore()): void {
   root.replaceChildren(

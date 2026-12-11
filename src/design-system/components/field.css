@@ -17,6 +17,16 @@
   font: inherit;
 }
 
+/* Native select: same box as the input, arrow drawn by a token-coloured triangle (no image, no colour literal). */
+select.ds-field__input {
+  appearance: none;
+  padding-inline-end: calc(var(--space-3) + var(--space-4) + var(--space-2));
+  background-image: conic-gradient(from 135deg at 50% 0, var(--color-text) 90deg, transparent 0);
+  background-repeat: no-repeat;
+  background-position: right var(--space-3) center;
+  background-size: var(--space-4) var(--space-2);
+}
+
 .ds-field__hint { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); }
 
 .ds-field__error {

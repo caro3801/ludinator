@@ -169,6 +169,24 @@ describe('catalogue', () => {
     expect(input.hasAttribute('aria-invalid')).toBe(false)
   })
 
+  it('has a Liste déroulante section with a labelled select styled as a field', () => {
+    mount()
+    expect(document.getElementById('ds-selects')?.textContent).toBe('Liste déroulante')
+    const select = document.querySelector<HTMLSelectElement>('select.ds-field__input')!
+    expect(select).not.toBeNull()
+    expect(select.labels?.[0].textContent).toBe('Rôle')
+    expect(select.options.length).toBeGreaterThan(1)
+    expect(select.closest('.ds-field')?.querySelector('.ds-field__error[aria-live]')).not.toBeNull()
+  })
+
+  it('draws the select arrow in field.css with tokens only', () => {
+    const css = readFileSync('src/design-system/components/field.css', 'utf8')
+    const rule = cssBlock(css, 'select.ds-field__input')
+    expect(rule).toContain('appearance: none')
+    expect(rule).toMatch(/background-image:[^;]*var\(--color-text\)/)
+    expect(rule).toContain('padding-inline-end')
+  })
+
   it('has unique ids in the catalogue', () => {
     mount()
     const ids = [...document.querySelectorAll('[id]')].map(e => e.id)
