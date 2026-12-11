@@ -455,6 +455,31 @@ describe('catalogue', () => {
     expect(css).not.toMatch(ruleSetting('.ds-list__item', 'cursor'))
   })
 
+  it('card.css: .ds-card is a token-only surface, imported by the index, shown in the « Carte » section', () => {
+    const css = readFileSync('src/design-system/components/card.css', 'utf8')
+    expect(css).toMatch(ruleSetting('.ds-card', 'background:\\s*var\\(--color-surface\\)'))
+    expect(css).toMatch(ruleSetting('.ds-card', 'border:\\s*var\\(--border-width\\) solid var\\(--color-border\\)'))
+    expect(css).toMatch(ruleSetting('.ds-card', 'border-radius:\\s*var\\(--radius-lg\\)'))
+    expect(css).toMatch(ruleSetting('.ds-card', 'padding:\\s*var\\(--space-4\\)'))
+    expect(css).toMatch(ruleSetting('.ds-card__actions', 'flex-wrap:\\s*wrap'))
+    expect(readFileSync('src/design-system/index.css', 'utf8')).toContain('./components/card.css')
+    const root = document.createElement('div')
+    document.body.append(root)
+    renderCatalogue(root)
+    expect(root.querySelector('section[aria-labelledby="ds-card"] h2')?.textContent).toBe('Carte')
+    expect(root.querySelector('section[aria-labelledby="ds-card"] .ds-card h3')).not.toBeNull()
+  })
+
+  it('list.css: a past row is dimmed with the muted text token, never with opacity (contrast stays checked)', () => {
+    const css = readFileSync('src/design-system/components/list.css', 'utf8')
+    expect(css).toMatch(ruleSetting('.ds-list__item--past', 'color:\\s*var\\(--color-text-muted\\)'))
+    expect(css).not.toMatch(/opacity/)
+    const root = document.createElement('div')
+    document.body.append(root)
+    renderCatalogue(root)
+    expect(root.querySelector('.ds-list__item--past')).not.toBeNull()
+  })
+
   it('initTheme applies the stored preference', () => {
     initTheme({ load: () => 'normal', save: () => {} })
     expect(document.documentElement.dataset.theme).toBe('normal')
