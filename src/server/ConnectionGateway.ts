@@ -12,6 +12,18 @@ export interface ConnectionData {
 
 export interface GatewaySocket extends MessageSink {
   data: ConnectionData
+  close(code?: number, reason?: string): void
+}
+
+/** Timer functions, injectable for tests. */
+export interface GatewayTimers {
+  set(fn: () => void, ms: number): unknown
+  clear(handle: unknown): void
+}
+
+const SYSTEM_TIMERS: GatewayTimers = {
+  set: (fn, ms) => setTimeout(fn, ms),
+  clear: handle => clearTimeout(handle as ReturnType<typeof setTimeout>),
 }
 
 export interface ConnectionGatewayDeps {
@@ -19,10 +31,23 @@ export interface ConnectionGatewayDeps {
   dispatcher: CommandDispatcher
   resetModule: (module: ModuleName) => Promise<void>
   now?: () => number
+  timers?: GatewayTimers
 }
 
 /** Tokens longer than this are refused without being verified. */
 export const MAX_TOKEN_LENGTH = 16 * 1024
+
+/** Bun WebSocket options: no message larger than this is even parsed. */
+export const WEBSOCKET_LIMITS = { maxPayloadLength: 64 * 1024 } as const
+
+/** A connection that has not authenticated this long after opening is closed. */
+export const AUTH_DEADLINE_MS = 10_000
+
+/** A connection is closed after this many failed auth attempts in a row. */
+export const MAX_FAILED_AUTH_ATTEMPTS = 5
+
+/** WebSocket close code for policy violations. */
+const POLICY_VIOLATION = 1008
 
 const RESETTABLE_MODULES: readonly ModuleName[] = ['crew', 'fest']
 
@@ -43,26 +68,49 @@ export class ConnectionGateway {
   readonly #dispatcher: CommandDispatcher
   readonly #resetModule: (module: ModuleName) => Promise<void>
   readonly #now: () => number
+  readonly #timers: GatewayTimers
   readonly #open = new Set<GatewaySocket>()
   readonly #authenticated = new Set<GatewaySocket>()
   /** Latest auth attempt per connection, so a slow earlier verification cannot override a later one. */
   readonly #authAttempt = new WeakMap<GatewaySocket, number>()
+  /** Pending auth deadline per connection, until its first successful auth. */
+  readonly #deadline = new Map<GatewaySocket, unknown>()
+  /** Failed auth attempts in a row per connection. */
+  readonly #failures = new WeakMap<GatewaySocket, number>()
 
   constructor(deps: ConnectionGatewayDeps) {
     this.#verifier = deps.verifier
     this.#dispatcher = deps.dispatcher
     this.#resetModule = deps.resetModule
     this.#now = deps.now ?? Date.now
+    this.#timers = deps.timers ?? SYSTEM_TIMERS
   }
 
   open(ws: GatewaySocket): void {
     ws.data.identity = null
     this.#open.add(ws)
+    this.#deadline.set(ws, this.#timers.set(() => {
+      this.#deadline.delete(ws)
+      if (this.#open.has(ws) && !this.#authenticated.has(ws)) this.#reject(ws, 'auth-timeout')
+    }, AUTH_DEADLINE_MS))
   }
 
   close(ws: GatewaySocket): void {
     this.#open.delete(ws)
+    this.#clearDeadline(ws)
     this.#forget(ws)
+  }
+
+  #clearDeadline(ws: GatewaySocket): void {
+    if (!this.#deadline.has(ws)) return
+    this.#timers.clear(this.#deadline.get(ws))
+    this.#deadline.delete(ws)
+  }
+
+  /** Closes a connection that broke a pre-auth rule. */
+  #reject(ws: GatewaySocket, reason: 'auth-timeout' | 'too-many-auth-failures'): void {
+    this.close(ws)
+    ws.close(POLICY_VIOLATION, reason)
   }
 
   async message(ws: GatewaySocket, raw: string | Buffer): Promise<void> {
@@ -99,8 +147,13 @@ export class ConnectionGateway {
     if (typeof result === 'string') {
       this.#forget(ws)
       send(ws, { type: 'auth', ok: false, error: result })
+      const failures = (this.#failures.get(ws) ?? 0) + 1
+      this.#failures.set(ws, failures)
+      if (failures >= MAX_FAILED_AUTH_ATTEMPTS) this.#reject(ws, 'too-many-auth-failures')
       return
     }
+    this.#clearDeadline(ws)
+    this.#failures.delete(ws)
     ws.data.identity = result
     this.#authenticated.add(ws)
     send(ws, { type: 'auth', ok: true, user: { id: result.id, name: result.name, role: result.role } })
@@ -119,7 +172,10 @@ export class ConnectionGateway {
       return 'invalid-token'
     }
     if (roleFromClaims(claims) === null) return 'no-role'
-    return identityFromClaims(claims) ?? 'invalid-token'
+    const identity = identityFromClaims(claims)
+    // The verifier tolerates clock skew; the gateway expires identities at exp, so refuse one already past it.
+    if (identity === null || this.#isExpired(identity)) return 'invalid-token'
+    return identity
   }
 
   async #command(ws: GatewaySocket, command: Command): Promise<void> {

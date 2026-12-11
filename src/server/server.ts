@@ -2,7 +2,7 @@ import { CommandDispatcher } from './CommandDispatcher'
 import { EventStore } from './EventStore'
 import { Server, ServerWebSocket } from 'bun'
 import { ResetModule } from './application/usecases/ResetModule'
-import { ConnectionGateway, type ConnectionData } from './ConnectionGateway'
+import { ConnectionGateway, WEBSOCKET_LIMITS, type ConnectionData } from './ConnectionGateway'
 import { readAuthConfig, publicAuthConfig } from './auth/authConfig'
 import { createJoseTokenVerifier } from './auth/adapters/JoseTokenVerifier'
 
@@ -83,6 +83,7 @@ const server = Bun.serve<ConnectionData>({
     return new Response('ludinator server', { status: 200 })
   },
   websocket: {
+    ...WEBSOCKET_LIMITS,
     open(ws: ServerWebSocket<ConnectionData>): void {
       gateway.open(ws)
     },

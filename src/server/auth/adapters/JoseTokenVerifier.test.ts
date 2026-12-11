@@ -59,6 +59,18 @@ describe('JoseTokenVerifier', () => {
     await expect(verifier.verify(await sign({ azp: CLIENT }, { exp: past }))).rejects.toThrow()
   })
 
+  it('tolerates 30 s of clock skew on exp, not more', async () => {
+    const now = Math.floor(Date.now() / 1000)
+    await expect(verifier.verify(await sign({ azp: CLIENT }, { exp: now - 10 }))).resolves.toBeDefined()
+    await expect(verifier.verify(await sign({ azp: CLIENT }, { exp: now - 60 }))).rejects.toThrow()
+  })
+
+  it('tolerates 30 s of clock skew on nbf, not more', async () => {
+    const now = Math.floor(Date.now() / 1000)
+    await expect(verifier.verify(await sign({ azp: CLIENT, nbf: now + 10 }))).resolves.toBeDefined()
+    await expect(verifier.verify(await sign({ azp: CLIENT, nbf: now + 60 }))).rejects.toThrow()
+  })
+
   it.each(['ID', 'Refresh', 'Offline'])('rejects a token of typ %s', async (typ) => {
     await expect(verifier.verify(await sign({ azp: CLIENT, typ }))).rejects.toThrow()
   })

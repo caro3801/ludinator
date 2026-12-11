@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { ConnectionGateway, type ConnectionData, type GatewaySocket } from './ConnectionGateway'
+import { ConnectionGateway, AUTH_DEADLINE_MS, MAX_FAILED_AUTH_ATTEMPTS, WEBSOCKET_LIMITS, type ConnectionData, type GatewaySocket, type GatewayTimers } from './ConnectionGateway'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { CommandDispatcher } from './CommandDispatcher'
 import { EventStore } from './EventStore'
 import { ResetModule } from './application/usecases/ResetModule'
@@ -37,14 +39,34 @@ class FakeVerifier implements TokenVerifier {
 
 interface FakeWs extends GatewaySocket {
   sent: Record<string, unknown>[]
+  closed: { code?: number; reason?: string } | null
 }
 
 function fakeWs(): FakeWs {
   const sent: Record<string, unknown>[] = []
-  return {
+  const ws: FakeWs = {
     data: { identity: null } as ConnectionData,
     send: (m: string) => { sent.push(JSON.parse(m)) },
+    close: (code?: number, reason?: string) => { ws.closed = { code, reason } },
     sent,
+    closed: null,
+  }
+  return ws
+}
+
+class FakeTimers implements GatewayTimers {
+  timers: { fn: () => void; ms: number; cleared: boolean }[] = []
+  set(fn: () => void, ms: number): unknown {
+    const timer = { fn, ms, cleared: false }
+    this.timers.push(timer)
+    return timer
+  }
+  clear(handle: unknown): void {
+    (handle as { cleared: boolean }).cleared = true
+  }
+  /** Fires every timer that has not been cleared. */
+  fire(): void {
+    for (const t of this.timers) if (!t.cleared) t.fn()
   }
 }
 
@@ -58,6 +80,7 @@ describe('ConnectionGateway', () => {
   let verifier: FakeVerifier
   let resetModule: (m: ModuleName) => Promise<void>
   let clock: number
+  let timers: FakeTimers
   let gateway: ConnectionGateway
 
   beforeEach(() => {
@@ -67,7 +90,8 @@ describe('ConnectionGateway', () => {
     const reset = new ResetModule(store)
     resetModule = vi.fn((m: ModuleName) => reset.execute(m))
     clock = EXP * 1000 - 60_000
-    gateway = new ConnectionGateway({ verifier, dispatcher, resetModule, now: () => clock })
+    timers = new FakeTimers()
+    gateway = new ConnectionGateway({ verifier, dispatcher, resetModule, now: () => clock, timers })
   })
 
   function eventCount(): number {
@@ -118,6 +142,14 @@ describe('ConnectionGateway', () => {
   it('invalid token answers invalid-token and sends no state', async () => {
     const ws = await connect()
     await gateway.message(ws, JSON.stringify({ type: 'auth', token: 'forged' }))
+    expect(ws.sent).toEqual([{ type: 'auth', ok: false, error: 'invalid-token' }])
+    expect(ws.data.identity).toBeNull()
+  })
+
+  it('a token the verifier tolerates but already past exp answers invalid-token, no state', async () => {
+    clock = EXP * 1000 + 10_000 // within the verifier's 30 s clock tolerance
+    const ws = await connect()
+    await gateway.message(ws, JSON.stringify({ type: 'auth', token: 'staff-token' }))
     expect(ws.sent).toEqual([{ type: 'auth', ok: false, error: 'invalid-token' }])
     expect(ws.data.identity).toBeNull()
   })
@@ -348,7 +380,7 @@ describe('ConnectionGateway', () => {
     it('a throwing resetModule answers internal without leaking details', async () => {
       const error = vi.spyOn(console, 'error').mockImplementation(() => {})
       const failing = new ConnectionGateway({
-        verifier, dispatcher, now: () => clock,
+        verifier, dispatcher, now: () => clock, timers,
         resetModule: async () => { throw new Error('disk full secret-token') },
       })
       const admin = fakeWs()
@@ -398,5 +430,59 @@ describe('ConnectionGateway', () => {
     gateway.close(staff)
     await gateway.message(admin, cmd('c1', 'fest', 'CreateActivity', { name: 'Quiz', location: null }))
     expect(staff.sent).toEqual([])
+  })
+
+  describe('pre-auth limits', () => {
+    const auth = (token: string) => JSON.stringify({ type: 'auth', token })
+
+    it('caps WebSocket messages at 64 KiB, and server.ts applies the limit', () => {
+      expect(WEBSOCKET_LIMITS.maxPayloadLength).toBe(64 * 1024)
+      const server = readFileSync(join(__dirname, 'server.ts'), 'utf8')
+      expect(server).toMatch(/websocket:\s*\{\s*\.\.\.WEBSOCKET_LIMITS,/)
+    })
+
+    it('arms a 10 s auth deadline on open', () => {
+      gateway.open(fakeWs())
+      expect(AUTH_DEADLINE_MS).toBe(10_000)
+      expect(timers.timers.map(t => t.ms)).toEqual([10_000])
+    })
+
+    it('closes a socket still unauthenticated at the deadline', async () => {
+      const ws = await connect()
+      await gateway.message(ws, auth('forged'))
+      timers.fire()
+      expect(ws.closed).toEqual({ code: 1008, reason: 'auth-timeout' })
+    })
+
+    it('a successful auth clears the deadline', async () => {
+      const ws = await connect('staff-token')
+      expect(timers.timers[0].cleared).toBe(true)
+      timers.fire()
+      expect(ws.closed).toBeNull()
+    })
+
+    it('close clears the deadline', async () => {
+      const ws = await connect()
+      gateway.close(ws)
+      expect(timers.timers[0].cleared).toBe(true)
+    })
+
+    it('closes the socket after 5 failed auth attempts, not before', async () => {
+      expect(MAX_FAILED_AUTH_ATTEMPTS).toBe(5)
+      const ws = await connect()
+      for (let i = 0; i < 4; i++) await gateway.message(ws, auth('forged'))
+      expect(ws.closed).toBeNull()
+      await gateway.message(ws, auth('norole-token'))
+      expect(ws.sent).toHaveLength(5)
+      expect(ws.closed).toEqual({ code: 1008, reason: 'too-many-auth-failures' })
+    })
+
+    it('a successful auth resets the failure count', async () => {
+      const ws = await connect()
+      for (let i = 0; i < 4; i++) await gateway.message(ws, auth('forged'))
+      await gateway.message(ws, auth('staff-token'))
+      for (let i = 0; i < 4; i++) await gateway.message(ws, auth('forged'))
+      expect(ws.closed).toBeNull()
+    })
   })
 })
