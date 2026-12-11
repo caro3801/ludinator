@@ -188,6 +188,22 @@ describe('CrewCommandHandler', () => {
     })
   })
 
+  describe('edition days', () => {
+    it('SetEditionDays returns EditionDaysSet built from the normalised dates, and projects it', async () => {
+      const event = await handler.execute('SetEditionDays', { dates: ['2026-07-05', '2026-07-04'], extra: 'x' })
+      expect(event.type).toBe('EditionDaysSet')
+      expect(event.payload).toEqual({ dates: ['2026-07-04', '2026-07-05'] })
+      store.append({ ...event, id: '1' })
+      expect(projection.rebuild().editionDays).toEqual(['2026-07-04', '2026-07-05'])
+    })
+
+    it('refuses invalid or same-named dates with ValidationError and a malformed payload with BadRequestError', async () => {
+      await expect(handler.execute('SetEditionDays', { dates: ['2026-02-30'] })).rejects.toBeInstanceOf(ValidationError)
+      await expect(handler.execute('SetEditionDays', { dates: ['2026-07-04', '2026-07-11'] })).rejects.toBeInstanceOf(ValidationError)
+      await expect(handler.execute('SetEditionDays', { dates: 'x' })).rejects.toBeInstanceOf(BadRequestError)
+    })
+  })
+
   describe('post location and minimum', () => {
     const appendEvent = (event: { type: string; module: string; aggregateId: string | null; payload: unknown; occurredAt: string }, id: string) =>
       store.append({ ...event, id })

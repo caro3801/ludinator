@@ -28,6 +28,10 @@ describe('canExecute', () => {
       expect(canExecute('admin', 'crew', action)).toBe(true)
     }
   })
+  it('edition days are admin only', () => {
+    expect(canExecute('staff', 'crew', 'SetEditionDays')).toBe(false)
+    expect(canExecute('admin', 'crew', 'SetEditionDays')).toBe(true)
+  })
   it('denies unknown actions and prototype keys', () => {
     expect(canExecute('admin', 'crew', 'Inconnue')).toBe(false)
     expect(canExecute('admin', 'constructor', 'toString')).toBe(false)

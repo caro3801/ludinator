@@ -319,4 +319,28 @@ describe('CrewProjection', () => {
     expect(state.schedule!.assignments).toHaveLength(2)
     expect(conflictsOf(state)).toEqual([{ volunteerId: 'v1', slotIdA: 's1', slotIdB: 's2' }])
   })
+
+  describe('edition days', () => {
+    const at = (n: number) => `2024-01-01T10:00:0${n}.000Z`
+    const daysSet = (id: string, dates: string[], n: number) =>
+      ({ id, module: 'crew', type: 'EditionDaysSet', aggregateId: null, payload: { dates }, occurredAt: at(n) })
+
+    it('an old log projects editionDays: []', () => {
+      expect(new CrewProjection(new EventStore(':memory:')).rebuild().editionDays).toEqual([])
+    })
+
+    it('the last EditionDaysSet wins', () => {
+      const store = new EventStore(':memory:')
+      store.append(daysSet('1', ['2026-07-04'], 0))
+      store.append(daysSet('2', ['2026-07-04', '2026-07-05'], 1))
+      expect(new CrewProjection(store).rebuild().editionDays).toEqual(['2026-07-04', '2026-07-05'])
+    })
+
+    it('a crew reset clears them', async () => {
+      const store = new EventStore(':memory:')
+      store.append(daysSet('1', ['2026-07-04'], 0))
+      await new ResetModule(store).execute('crew')
+      expect(new CrewProjection(store).rebuild().editionDays).toEqual([])
+    })
+  })
 })

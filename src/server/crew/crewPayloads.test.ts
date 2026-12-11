@@ -70,3 +70,14 @@ describe('validateCrewPayload (account actions)', () => {
     expect(() => validateCrewPayload('CreateVolunteer', null)).not.toThrow()
   })
 })
+
+describe('validateCrewPayload (SetEditionDays)', () => {
+  it('accepts an array of strings, possibly empty', () => {
+    expect(() => validateCrewPayload('SetEditionDays', { dates: [] })).not.toThrow()
+    expect(() => validateCrewPayload('SetEditionDays', { dates: ['2026-07-04'] })).not.toThrow()
+  })
+  it('rejects malformed payloads', () => {
+    for (const payload of [null, 'x', []]) rejects('SetEditionDays', payload)
+    for (const dates of [undefined, 'x', 42, [1], ['a', null]]) rejects('SetEditionDays', { dates })
+  })
+})

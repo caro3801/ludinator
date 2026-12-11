@@ -15,6 +15,7 @@ import { CopySlotsToPost } from '../../crew/application/usecases/CopySlotsToPost
 import { LinkAccount } from '../../crew/application/usecases/LinkAccount'
 import { UnlinkAccount } from '../../crew/application/usecases/UnlinkAccount'
 import { SetVolunteerPresence } from '../../crew/application/usecases/SetVolunteerPresence'
+import { SetEditionDays } from '../../crew/application/usecases/SetEditionDays'
 import type { Presence } from '../../crew/domain/model/Presence'
 import type { AccountLink } from '../../crew/domain/accounts/AccountLink'
 import { validateCrewPayload } from './crewPayloads'
@@ -66,6 +67,7 @@ interface CrewState {
   schedule: Schedule | null
   accountLinks: AccountLink[]
   presences: Record<VolunteerId, Record<string, Presence>>
+  editionDays: string[]
 }
 
 type CrewDomainEvent = {
@@ -92,6 +94,7 @@ type UnassignVolunteerPayload = { assignmentId: string }
 type CopySlotsToPostPayload = { sourcePostId: PostId; targetPostId: PostId }
 type LinkAccountPayload = { accountId: string; accountName: string; volunteerId?: VolunteerId }
 type UnlinkAccountPayload = { accountId: string }
+type SetEditionDaysPayload = { dates: string[] }
 type SetVolunteerPresencePayload = { volunteerId: VolunteerId; day: string; presence: Presence }
 
 /**
@@ -116,6 +119,7 @@ export const CREW_ACTIONS = [
   'LinkAccount',
   'UnlinkAccount',
   'SetVolunteerPresence',
+  'SetEditionDays',
 ] as const
 
 export class CrewCommandHandler {
@@ -248,6 +252,11 @@ export class CrewCommandHandler {
       case 'SetVolunteerPresence': {
         const p = payload as SetVolunteerPresencePayload
         return new SetVolunteerPresence().execute({ volunteerId: p.volunteerId, day: p.day, presence: p.presence, volunteers: state.volunteers })
+      }
+
+      case 'SetEditionDays': {
+        const p = payload as SetEditionDaysPayload
+        return new SetEditionDays().execute({ dates: p.dates })
       }
 
       default:

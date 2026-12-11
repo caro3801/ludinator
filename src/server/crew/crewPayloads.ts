@@ -14,6 +14,8 @@ const presence: Rule = value => {
   return kind === 'range' && typeof from === 'string' && typeof to === 'string'
 }
 
+const stringArray: Rule = value => Array.isArray(value) && value.every(item => typeof item === 'string')
+
 /**
  * Payload shape of the account-link and presence actions, checked at runtime before reaching the domain.
  * Other crew actions are not listed.
@@ -23,6 +25,7 @@ const SHAPES: Readonly<Record<string, Readonly<Record<string, Rule>>>> = {
   UnlinkAccount: { accountId: nonEmptyString },
   UpdatePostLocation: { postId: nonEmptyString, location: string },
   UpdatePostMinVolunteers: { postId: nonEmptyString, minVolunteers: number },
+  SetEditionDays: { dates: stringArray },
   SetVolunteerPresence: { volunteerId: nonEmptyString, day: nonEmptyString, presence },
 }
 

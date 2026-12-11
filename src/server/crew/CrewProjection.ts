@@ -49,9 +49,11 @@ interface CrewState {
   accountLinks: AccountLink[]
   /** Per volunteer, per lowercase day; a missing day means present all day. */
   presences: Record<VolunteerId, Record<string, Presence>>
+  /** Configured festival dates (ISO, sorted); [] when none, as in old logs. */
+  editionDays: string[]
 }
 
-const INITIAL_STATE: CrewState = { volunteers: [], posts: [], schedule: null, accountLinks: [], presences: {} }
+const INITIAL_STATE: CrewState = { volunteers: [], posts: [], schedule: null, accountLinks: [], presences: {}, editionDays: [] }
 
 /** A post as carried by events: logs written before the location existed have none. */
 type LegacyPost = Omit<Post, 'location'> & { location?: string }
@@ -80,6 +82,7 @@ type AccountLinkedEvent = { type: 'AccountLinked'; payload: { accountId: string;
 type AccountUnlinkedEvent = { type: 'AccountUnlinked'; payload: { accountId: string } }
 
 type VolunteerPresenceSetEvent = { type: 'VolunteerPresenceSet'; payload: { volunteerId: VolunteerId; day: string; presence: Presence } }
+type EditionDaysSetEvent = { type: 'EditionDaysSet'; payload: { dates: string[] } }
 
 type CrewEvent =
   | VolunteerCreatedEvent
@@ -99,6 +102,7 @@ type CrewEvent =
   | AccountLinkedEvent
   | AccountUnlinkedEvent
   | VolunteerPresenceSetEvent
+  | EditionDaysSetEvent
 
 function applyEvent(state: CrewState, event: CrewEvent): CrewState {
   switch (event.type) {
@@ -235,6 +239,9 @@ function applyEvent(state: CrewState, event: CrewEvent): CrewState {
         presences: { ...state.presences, [volunteerId]: { ...state.presences[volunteerId], [day]: presence } },
       }
     }
+
+    case 'EditionDaysSet':
+      return { ...state, editionDays: event.payload.dates }
 
     default:
       return state

@@ -20,6 +20,7 @@ export const PERMISSIONS: Readonly<Record<string, Readonly<Record<string, readon
     LinkAccount: ADMIN,
     UnlinkAccount: ADMIN,
     SetVolunteerPresence: ADMIN,
+    SetEditionDays: ADMIN,
     UpdatePostLocation: ADMIN,
     UpdatePostMinVolunteers: ADMIN,
   },

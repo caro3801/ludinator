@@ -264,3 +264,16 @@ export class VolunteerPresenceSet {
     this.occurredAt = occurredAt
   }
 }
+
+export class EditionDaysSet {
+  readonly type = 'EditionDaysSet'
+  readonly module = 'crew'
+  readonly aggregateId = null
+  readonly payload: { dates: string[] }
+  readonly occurredAt: string
+
+  constructor({ dates, occurredAt = new Date().toISOString() }: { dates: string[]; occurredAt?: string }) {
+    this.payload = { dates: [...dates] }
+    this.occurredAt = occurredAt
+  }
+}
