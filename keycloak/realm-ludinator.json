@@ -1,6 +1,7 @@
 {
   "realm": "ludinator",
   "enabled": true,
+  "registrationAllowed": true,
   "accessTokenLifespan": 300,
   "ssoSessionIdleTimeout": 43200,
   "ssoSessionMaxLifespan": 86400,
@@ -39,9 +40,33 @@
         "pkce.code.challenge.method": "S256",
         "post.logout.redirect.uris": "+"
       }
+    },
+    {
+      "clientId": "ludinator-admin",
+      "name": "Ludinator admin (service account)",
+      "enabled": true,
+      "publicClient": false,
+      "protocol": "openid-connect",
+      "clientAuthenticatorType": "client-secret",
+      "secret": "ludinator-admin-dev-secret",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": true
     }
   ],
   "users": [
+    {
+      "username": "service-account-ludinator-admin",
+      "enabled": true,
+      "serviceAccountClientId": "ludinator-admin",
+      "clientRoles": {
+        "realm-management": [
+          "view-users",
+          "manage-users"
+        ]
+      }
+    },
     {
       "username": "admin",
       "enabled": true,

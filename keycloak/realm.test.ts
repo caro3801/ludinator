@@ -10,6 +10,8 @@ interface RealmUser {
   emailVerified: boolean
   enabled: boolean
   realmRoles?: string[]
+  serviceAccountClientId?: string
+  clientRoles?: Record<string, string[]>
   credentials: { type: string; value: string; temporary: boolean }[]
 }
 
@@ -21,6 +23,8 @@ interface RealmClient {
   redirectUris: string[]
   webOrigins: string[]
   attributes: Record<string, string>
+  serviceAccountsEnabled?: boolean
+  secret?: string
 }
 
 interface Realm {
@@ -30,6 +34,7 @@ interface Realm {
   ssoSessionIdleTimeout: number
   ssoSessionMaxLifespan: number
   roles: { realm: { name: string }[] }
+  registrationAllowed: boolean
   clients: RealmClient[]
   users: RealmUser[]
 }
@@ -59,6 +64,28 @@ describe('Keycloak dev realm', () => {
     expect(client?.attributes['post.logout.redirect.uris']).toBe('+')
     expect(client?.redirectUris).toEqual(['http://localhost:5173/*', 'http://localhost:3000/*'])
     expect(client?.webOrigins).toEqual(['http://localhost:5173', 'http://localhost:3000'])
+  })
+
+  it('allows self-registration', () => {
+    expect(realm.registrationAllowed).toBe(true)
+  })
+
+  it('declares ludinator-admin as a confidential service-account client', () => {
+    const client = realm.clients.find((c) => c.clientId === 'ludinator-admin')
+    expect(client).toBeDefined()
+    expect(client?.publicClient).toBe(false)
+    expect(client?.serviceAccountsEnabled).toBe(true)
+    expect(client?.standardFlowEnabled).toBe(false)
+    expect(client?.directAccessGrantsEnabled).toBe(false)
+    expect(client?.secret).toBe('ludinator-admin-dev-secret')
+  })
+
+  it('gives the service account exactly view-users and manage-users', () => {
+    const sa = user('service-account-ludinator-admin')
+    expect(sa.serviceAccountClientId).toBe('ludinator-admin')
+    expect(sa.enabled).toBe(true)
+    expect([...(sa.clientRoles?.['realm-management'] ?? [])].sort()).toEqual(['manage-users', 'view-users'])
+    expect(Object.keys(sa.clientRoles ?? {})).toEqual(['realm-management'])
   })
 
   it('gives each dev account its role', () => {

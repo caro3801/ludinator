@@ -51,8 +51,12 @@ L'identification passe par Keycloak (rôles de realm `admin` et `staff`). `make 
 | `KEYCLOAK_URL` | `http://localhost:8080` | URL **publique, celle que le navigateur atteint** (c'est aussi l'émetteur des jetons) ; à changer avec `KEYCLOAK_PORT` |
 | `KEYCLOAK_REALM` | `ludinator` | Realm |
 | `KEYCLOAK_CLIENT_ID` | `ludinator-web` | Client public (PKCE) |
+| `KEYCLOAK_ADMIN_CLIENT_ID` | `ludinator-admin` | Client technique (compte de service) |
+| `KEYCLOAK_ADMIN_CLIENT_SECRET` | aucun | Secret du client technique ; sans lui, pas de client technique. En dev : `ludinator-admin-dev-secret` (**dev uniquement**) |
 
 Comptes de dev, **dev uniquement** (mot de passe = identifiant) : `admin` (rôle admin), `staff` (rôle staff), `visiteur` (aucun rôle). Console Keycloak : `admin` / `admin`.
+
+Le realm de dev autorise l'inscription libre et déclare le client technique `ludinator-admin` (compte de service avec `view-users` et `manage-users`). Pour réimporter le realm après une modification : `docker compose down -v` puis `make keycloak` (avec `KEYCLOAK_PORT=<port>` si le port n'est pas `8080`).
 
 Flux d'une commande : message `auth` (jeton) → `ConnectionGateway` (`canExecute`, refus par défaut d'une action absente de `PERMISSIONS`) → `CommandDispatcher`. Les commandes irréversibles (réinitialisation) passent par `WsClient.sendNow` et ne sont jamais mises en file hors ligne.
 

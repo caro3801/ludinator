@@ -9,6 +9,7 @@ describe('readAuthConfig', () => {
       clientId: 'ludinator-web',
       issuer: 'http://localhost:8080/realms/ludinator',
       jwksUrl: 'http://localhost:8080/realms/ludinator/protocol/openid-connect/certs',
+      admin: null,
     })
   })
 
@@ -29,6 +30,27 @@ describe('readAuthConfig', () => {
     const c = readAuthConfig({ KEYCLOAK_REALM: 'r', KEYCLOAK_CLIENT_ID: 'c' })
     expect(c.issuer).toBe('http://localhost:8080/realms/r')
     expect(c.clientId).toBe('c')
+  })
+
+  it('has no admin client without a secret (absent or empty)', () => {
+    expect(readAuthConfig({}).admin).toBeNull()
+    expect(readAuthConfig({ KEYCLOAK_ADMIN_CLIENT_SECRET: '' }).admin).toBeNull()
+  })
+
+  it('reads the admin client from the environment', () => {
+    expect(readAuthConfig({ KEYCLOAK_ADMIN_CLIENT_SECRET: 's' }).admin).toEqual({
+      clientId: 'ludinator-admin',
+      clientSecret: 's',
+    })
+    expect(
+      readAuthConfig({ KEYCLOAK_ADMIN_CLIENT_ID: 'x', KEYCLOAK_ADMIN_CLIENT_SECRET: 's' }).admin,
+    ).toEqual({ clientId: 'x', clientSecret: 's' })
+  })
+
+  it('never exposes the admin client publicly', () => {
+    const pub = publicAuthConfig(readAuthConfig({ KEYCLOAK_ADMIN_CLIENT_SECRET: 's3cr3t' }))
+    expect(pub).not.toHaveProperty('admin')
+    expect(JSON.stringify(pub)).not.toContain('s3cr3t')
   })
 
   it('exposes only url, realm and clientId publicly', () => {
