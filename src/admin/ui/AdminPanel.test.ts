@@ -48,6 +48,28 @@ afterEach(() => {
   localStorage.clear()
 })
 
+describe('AdminPanel — accounts section', () => {
+  it('places the given accounts view right under the title for an admin', () => {
+    const view = document.createElement('admin-accounts')
+    const panel = document.createElement('admin-panel') as AdminPanel
+    panel.accounts = view
+    panel.ws = { sendNow: vi.fn() }
+    panel.user = ADMIN
+    document.body.append(panel)
+    expect(panel.children[0]!.tagName).toBe('H1')
+    expect(panel.children[1]).toBe(view)
+  })
+
+  it('never shows it to staff', () => {
+    const view = document.createElement('admin-accounts')
+    const panel = document.createElement('admin-panel') as AdminPanel
+    panel.accounts = view
+    panel.user = STAFF
+    document.body.append(panel)
+    expect(panel.contains(view)).toBe(false)
+  })
+})
+
 describe('AdminPanel — staff', () => {
   it('shows the « Réservé aux admins » warning notice and no reset action', () => {
     const { panel } = mount(STAFF)

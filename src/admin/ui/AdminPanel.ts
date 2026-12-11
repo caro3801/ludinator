@@ -64,6 +64,8 @@ function shellNotify(message: string): void {
 export class AdminPanel extends HTMLElement {
   /** The page's WsClient, set by src/admin/admin.ts. */
   ws: AdminCommands | null = null
+  /** The `<admin-accounts>` view built by src/admin/admin.ts; shown to admins only, under the title. */
+  accounts: HTMLElement | null = null
   /** Passing messages; defaults to the shell's toaster. */
   notify: (message: string) => void = shellNotify
 
@@ -96,7 +98,8 @@ export class AdminPanel extends HTMLElement {
     }
     this.confirmSlot = el('div', 'ds-notice-slot')
     const rows = RESETTABLE_MODULES.map(module => this.moduleRow(module))
-    this.replaceChildren(el('h1', undefined, 'Administration'), el('ul', 'ds-list', ...rows), this.confirmSlot)
+    const accounts = this.accounts ? [this.accounts] : []
+    this.replaceChildren(el('h1', undefined, 'Administration'), ...accounts, el('ul', 'ds-list', ...rows), this.confirmSlot)
   }
 
   private renderAdminsOnly(): void {
