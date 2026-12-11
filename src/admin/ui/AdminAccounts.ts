@@ -12,7 +12,6 @@ export interface CrewAccountsState {
 
 export type NotifyWithAction = (message: string, action?: { label: string; run: () => void }) => void
 
-const NBSP = ' '
 const NOT_CONFIGURED = 503
 
 let viewIds = 0
@@ -90,20 +89,19 @@ export class AdminAccounts extends HTMLElement {
   }
 
   private render(): void {
-    if (this.failure) {
-      this.replaceChildren(this.errorNotice(this.failure))
-      return
-    }
-    if (!this.accounts) {
-      this.replaceChildren()
-      return
-    }
-    const pending = this.accounts.filter(a => a.role === null)
-    const granted = this.accounts.filter(a => a.role !== null)
-    const focused = this.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.focusKey : undefined
-    this.replaceChildren(this.pendingSection(pending), this.grantedSection(granted))
+    const active = document.activeElement
+    const focused = active && this.contains(active) ? (active as HTMLElement).dataset.focusKey : undefined
+    this.replaceChildren(...this.content())
     // Re-rendering replaces the nodes: put the focus back on the equivalent one.
     if (focused) this.byFocusKey(focused)?.focus()
+  }
+
+  private content(): Node[] {
+    if (this.failure) return [this.errorNotice(this.failure)]
+    if (!this.accounts) return []
+    const pending = this.accounts.filter(a => a.role === null)
+    const granted = this.accounts.filter(a => a.role !== null)
+    return [this.pendingSection(pending), this.grantedSection(granted)]
   }
 
   private byFocusKey(key: string): HTMLElement | undefined {
@@ -114,6 +112,7 @@ export class AdminAccounts extends HTMLElement {
     const title = el('h2', 'ds-notice__title', 'Impossible de charger les comptes.')
     title.id = `${this.ids}-error`
     title.tabIndex = -1
+    title.dataset.focusKey = 'error'
     const icon = document.createElement('ds-icon')
     icon.setAttribute('name', 'close')
     icon.classList.add('ds-notice__icon')
@@ -141,6 +140,16 @@ export class AdminAccounts extends HTMLElement {
   }
 
   /** « Bénévole pour <nom> »: « Créer « <nom> » » (empty value) then the unlinked volunteers. */
+  /** What the select shows and the payload sends: one source. A remembered choice no longer offered is dropped. */
+  private chosenVolunteerId(account: Account): string {
+    const stored = this.choices.get(account.id)
+    if (stored !== undefined) {
+      if (stored === '' || this.unlinkedVolunteers().some(v => v.id === stored)) return stored
+      this.choices.delete(account.id)
+    }
+    return suggestVolunteerForAccount(account.name, this.crewState.volunteers, this.crewState.accountLinks) ?? ''
+  }
+
   private volunteerField(account: Account): HTMLElement {
     const id = `${this.ids}-vol-${account.id}`
     const select = el('select', 'ds-field__input')
@@ -148,10 +157,7 @@ export class AdminAccounts extends HTMLElement {
     select.dataset.focusKey = `${account.id}:select`
     select.append(new Option(`Créer « ${account.name} »`, ''))
     for (const volunteer of this.unlinkedVolunteers()) select.append(new Option(volunteer.name, volunteer.id))
-    const suggested = suggestVolunteerForAccount(account.name, this.crewState.volunteers, this.crewState.accountLinks)
-    select.value = this.choices.get(account.id) ?? suggested ?? ''
-    // A remembered choice whose volunteer got linked meanwhile is no longer an option.
-    if (select.value !== (this.choices.get(account.id) ?? suggested ?? '')) select.value = ''
+    select.value = this.chosenVolunteerId(account)
     select.addEventListener('change', () => this.choices.set(account.id, select.value))
     const label = el('label', 'ds-field__label', `Bénévole pour ${account.name}`)
     label.htmlFor = id
@@ -174,14 +180,14 @@ export class AdminAccounts extends HTMLElement {
     return button
   }
 
-  private row(account: Account, info: Node, ...actions: Node[]): HTMLLIElement {
+  private row(account: Account, info: Node[], ...actions: Node[]): HTMLLIElement {
     return el('li', undefined,
-      el('div', 'ds-list__item', el('span', 'ds-list__title', account.name), el('span', 'ds-list__meta', account.username), info),
+      el('div', 'ds-list__item', el('span', 'ds-list__title', account.name), el('span', 'ds-list__meta', account.username), ...info),
       ...actions)
   }
 
   private pendingSection(pending: Account[]): HTMLElement {
-    const rows = pending.map(account => this.row(account, this.volunteerField(account),
+    const rows = pending.map(account => this.row(account, [this.volunteerField(account)],
       el('div', 'ds-list__actions',
         this.actionButton(account.id, 'primary', "Donner l'accès staff", () => void this.grant(account, pending)))))
     const content = rows.length > 0 ? el('ul', 'ds-list', ...rows) : el('p', undefined, 'Aucun compte en attente.')
@@ -194,8 +200,8 @@ export class AdminAccounts extends HTMLElement {
       const volunteer = this.crewState.volunteers.find(v => v.id === volunteerId)
       const status = el('ds-status', undefined, ROLE_LABELS[account.role!])
       const link = el('span', 'ds-list__meta', volunteer ? `Relié à ${volunteer.name}` : 'Non relié')
-      const info = el('span', undefined, status, NBSP, link)
-      if (this.editing.has(account.id)) return this.row(account, el('span', undefined, info, this.volunteerField(account)), this.editorActions(account))
+      const info = [status, link]
+      if (this.editing.has(account.id)) return this.row(account, [...info, this.volunteerField(account)], this.editorActions(account))
       const actions = el('div', 'ds-list__actions',
         this.actionButton(account.id, 'secondary', 'Relier…', () => this.openEditor(account)))
       if (volunteer) {
@@ -225,8 +231,7 @@ export class AdminAccounts extends HTMLElement {
   }
 
   private linkPayload(account: Account): { accountId: string; accountName: string; volunteerId?: string } {
-    const volunteerId = this.choices.get(account.id) ?? suggestVolunteerForAccount(
-      account.name, this.crewState.volunteers, this.crewState.accountLinks) ?? ''
+    const volunteerId = this.chosenVolunteerId(account)
     return volunteerId
       ? { accountId: account.id, accountName: account.name, volunteerId }
       : { accountId: account.id, accountName: account.name }
@@ -262,7 +267,8 @@ export class AdminAccounts extends HTMLElement {
       }
       this.choices.delete(account.id)
       await this.load()
-      this.focusPendingRow(index)
+      if (this.failure) this.byFocusKey('error')?.focus()
+      else this.focusPendingRow(index)
     })
     this.render()
   }

@@ -176,6 +176,27 @@ describe('AdminAccounts — pending accounts', () => {
     expect(document.activeElement).toBe(view.querySelector('h2'))
   })
 
+  it('sends what is displayed when the chosen volunteer got linked elsewhere meanwhile', async () => {
+    const { view, send } = await mount({ volunteers: [{ id: 'v2', name: 'Bob' }] })
+    const s = select(view, 'Bénévole pour Léa Martin')
+    s.value = 'v2'
+    s.dispatchEvent(new Event('change', { bubbles: true }))
+    view.crew = { volunteers: [{ id: 'v2', name: 'Bob' }], accountLinks: [{ accountId: 'kc-x', volunteerId: 'v2' }] }
+    expect(select(view, 'Bénévole pour Léa Martin').value).toBe('')
+    button(view, "Donner l'accès staff").click()
+    await flush()
+    expect(send).toHaveBeenCalledWith('crew', 'LinkAccount', { accountId: 'kc-1', accountName: 'Léa Martin' })
+  })
+
+  it('moves focus to the error notice when the reload after a grant fails', async () => {
+    const list = vi.fn<AccountsApi['list']>().mockResolvedValueOnce([LEA]).mockRejectedValueOnce(new AccountsApiError(502))
+    const { view } = await mount({ list })
+    button(view, "Donner l'accès staff").click()
+    await flush()
+    const title = view.querySelector('.ds-notice--danger .ds-notice__title')!
+    expect(document.activeElement).toBe(title)
+  })
+
   it('escapes names (no markup injected)', async () => {
     const evil: Account = { id: 'kc-9', name: '<img src=x onerror=alert(1)>', username: 'x', role: null }
     const { view } = await mount({ accounts: [evil] })
@@ -245,6 +266,45 @@ describe('AdminAccounts — accounts', () => {
     s.dispatchEvent(new Event('change', { bubbles: true }))
     view.crew = { ...crewLinked, volunteers: [...crewLinked.volunteers, { id: 'v3', name: 'Nouveau' }] }
     expect(select(view, 'Bénévole pour Sam Staff').value).toBe('v2')
+  })
+
+  it('sends what is displayed in the « Relier… » editor when the choice is no longer offered', async () => {
+    const { view, send } = await mount({ accounts: [SAM], ...crewLinked })
+    button(view, 'Relier…').click()
+    const s = select(view, 'Bénévole pour Sam Staff')
+    s.value = 'v2'
+    s.dispatchEvent(new Event('change', { bubbles: true }))
+    view.crew = { ...crewLinked, accountLinks: [...crewLinked.accountLinks, { accountId: 'kc-x', volunteerId: 'v2' }] }
+    expect(select(view, 'Bénévole pour Sam Staff').value).toBe('')
+    button(view, 'Confirmer').click()
+    await flush()
+    expect(send).toHaveBeenCalledWith('crew', 'LinkAccount', { accountId: 'kc-2', accountName: 'Sam Staff' })
+  })
+
+  it('announces a failed « Confirmer » and keeps the editor open', async () => {
+    const { view, notify } = await mount({ accounts: [SAM], ...crewLinked, send: vi.fn().mockRejectedValue(new Error('x')) })
+    button(view, 'Relier…').click()
+    button(view, 'Confirmer').click()
+    await flush()
+    expect(notify).toHaveBeenCalledWith("Le lien n'a pas pu être modifié.")
+    expect(view.querySelector('select')).not.toBeNull()
+  })
+
+  it('announces a failed undo', async () => {
+    const send = vi.fn().mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('x'))
+    const { view, notify } = await mount({ accounts: [SAM], ...crewLinked, send })
+    button(view, 'Délier').click()
+    await flush()
+    ;(notify.mock.calls[0]![1] as { run: () => void }).run()
+    await flush()
+    expect(notify).toHaveBeenLastCalledWith("Le lien n'a pas pu être rétabli.")
+  })
+
+  it('does not nest block markup in a span', async () => {
+    const { view } = await mount({ accounts: [SAM], ...crewLinked })
+    button(view, 'Relier…').click()
+    expect(view.querySelector('span .ds-field, span div')).toBeNull()
+    expect(view.textContent).not.toContain('\u00a0')
   })
 
   it('announces a failed unlink', async () => {

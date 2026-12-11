@@ -70,6 +70,15 @@ describe('AdminPanel — accounts section', () => {
   })
 })
 
+describe('AdminPanel — reset list', () => {
+  it('gives the module reset list its own « Réinitialiser un module » heading (h2)', () => {
+    const { panel } = mount(ADMIN)
+    const heading = panel.querySelector('h2')!
+    expect(heading.textContent).toBe('Réinitialiser un module')
+    expect(heading.nextElementSibling?.tagName).toBe('UL')
+  })
+})
+
 describe('AdminPanel — staff', () => {
   it('shows the « Réservé aux admins » warning notice and no reset action', () => {
     const { panel } = mount(STAFF)

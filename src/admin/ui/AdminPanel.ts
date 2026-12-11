@@ -99,7 +99,7 @@ export class AdminPanel extends HTMLElement {
     this.confirmSlot = el('div', 'ds-notice-slot')
     const rows = RESETTABLE_MODULES.map(module => this.moduleRow(module))
     const accounts = this.accounts ? [this.accounts] : []
-    this.replaceChildren(el('h1', undefined, 'Administration'), ...accounts, el('ul', 'ds-list', ...rows), this.confirmSlot)
+    this.replaceChildren(el('h1', undefined, 'Administration'), ...accounts, el('h2', undefined, 'Réinitialiser un module'), el('ul', 'ds-list', ...rows), this.confirmSlot)
   }
 
   private renderAdminsOnly(): void {
