@@ -186,6 +186,19 @@ describe('AssignDrawer', () => {
     expect(document.activeElement).toBe(input)
   })
 
+  it('resets the search and the disclosure when the slot changes', () => {
+    const { drawer } = mount()
+    const label = [...drawer.querySelectorAll('label')].find(l => l.textContent === 'Rechercher un bénévole') as HTMLLabelElement
+    const input = drawer.querySelector<HTMLInputElement>(`#${label.htmlFor}`)!
+    input.value = 'in'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    ;(drawer.querySelector('details') as HTMLDetailsElement).open = true
+    drawer.slotId = 'bar-dim-14'
+    expect(input.value).toBe('')
+    expect((drawer.querySelector('details') as HTMLDetailsElement).open).toBe(false)
+    expect(drawer.querySelector('[data-group="available"]')!.querySelectorAll('button')).toHaveLength(6)
+  })
+
   it('Retirer sends UnassignVolunteer then toasts with an Annuler that reassigns', async () => {
     const { drawer, send, toast } = mount()
     button(drawer, 'Retirer Léa').click()

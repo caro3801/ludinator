@@ -43,6 +43,9 @@ export class AssignDrawer extends HTMLElement {
     this.currentSlot = id
     this.wasComplete = null
     this.confirming = null
+    this.query = ''
+    if (this.search) this.search.control.value = ''
+    if (this.details) this.details.open = false
     this.render()
   }
 
