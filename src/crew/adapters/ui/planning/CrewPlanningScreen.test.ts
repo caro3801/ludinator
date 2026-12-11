@@ -354,4 +354,74 @@ describe('CrewPlanningScreen', () => {
       expect(drawerOf(screen).querySelector<HTMLInputElement>(`#${lieu.htmlFor}`)!.value).toBe('Chapiteau')
     })
   })
+  describe('assign drawer', () => {
+    const drawerOf = (screen: ParentNode) => screen.querySelector('ds-drawer') as HTMLElement & { close(): void }
+    const assignBtn = (screen: ParentNode, slotId: string) =>
+      screen.querySelector<HTMLButtonElement>(`posts-view-list [data-key="assign:${slotId}"]`)
+    const filled = (...slots: string[]): CrewView => ({
+      ...fixtureA,
+      schedule: {
+        ...fixtureA.schedule!,
+        assignments: [...fixtureA.schedule!.assignments, ...slots.map((slotId, i) => ({ id: `n${i}`, volunteerId: ['tom', 'ines', 'karim'][i], slotId }))],
+      },
+    })
+
+    it('opens a drawer headed Affecter · Bar 18:00–20:00 with the assign drawer inside', () => {
+      const { screen } = mount()
+      assignBtn(screen, 'bar-sam-18')!.click()
+      const drawer = drawerOf(screen)
+      expect(drawer.getAttribute('heading')).toBe('Affecter · Bar 18:00–20:00')
+      expect(drawer.querySelector('.ds-drawer__body assign-drawer')).not.toBeNull()
+      expect(drawer.querySelector('dialog')!.hasAttribute('open')).toBe(true)
+    })
+
+    it('sends the assignment through the screen', () => {
+      const { screen, send } = mount()
+      assignBtn(screen, 'bar-sam-18')!.click()
+      drawerOf(screen).querySelector<HTMLButtonElement>('[aria-label="Affecter Tom"]')!.click()
+      expect(send).toHaveBeenCalledWith('AssignVolunteer', { volunteerId: 'tom', slotId: 'bar-sam-18' })
+    })
+
+    it('closes when the minimum is reached and focuses the current « + Affecter »', () => {
+      const { screen } = mount()
+      chip(screen, 'À compléter (5)').click() // show everything: the completed slot stays listed
+      assignBtn(screen, 'bar-sam-18')!.click()
+      screen.view = filled('bar-sam-18')
+      expect(drawerOf(screen).querySelector('dialog')!.hasAttribute('open')).toBe(true)
+      screen.view = filled('bar-sam-18', 'bar-sam-18')
+      expect(drawerOf(screen).querySelector('dialog')!.hasAttribute('open')).toBe(false)
+      expect(document.activeElement).toBe(assignBtn(screen, 'bar-sam-18'))
+    })
+
+    it('falls back to the post header button when the filter hid the completed slot', () => {
+      const { screen } = mount()
+      assignBtn(screen, 'bar-sam-18')!.click()
+      screen.view = filled('bar-sam-18')
+      screen.view = filled('bar-sam-18', 'bar-sam-18')
+      // todoOnly is the default: bar-sam-18 is hidden, the post still has todo slots.
+      expect(assignBtn(screen, 'bar-sam-18')).toBeNull()
+      expect(document.activeElement).toBe(screen.querySelector('posts-view-list [data-key="post:bar"]'))
+    })
+
+    it('falls back to + Nouveau poste when the post disappears too', () => {
+      const view: CrewView = {
+        ...fixtureA,
+        posts: fixtureA.posts.map(p => p.id === 'bar' ? { ...p, minVolunteers: 2, slots: [p.slots[1]] } : p),
+      }
+      const { screen } = mount(view)
+      assignBtn(screen, 'bar-sam-18')!.click()
+      // Bar is complete with one more person: with todoOnly, the whole post leaves the list.
+      screen.view = { ...view, schedule: { ...view.schedule!, assignments: [...view.schedule!.assignments, { id: 'z', volunteerId: 'tom', slotId: 'bar-sam-18' }] } }
+      expect(screen.querySelector('posts-view-list [data-key="post:bar"]')).toBeNull()
+      expect(document.activeElement).toBe(button(screen, '+ Nouveau poste'))
+    })
+
+    it('stays open when opened on an already complete slot', () => {
+      const { screen } = mount(filled('bar-sam-18', 'bar-sam-18'))
+      chip(screen, 'À compléter (4)').click()
+      assignBtn(screen, 'bar-sam-18')!.click()
+      screen.view = filled('bar-sam-18', 'bar-sam-18')
+      expect(drawerOf(screen).querySelector('dialog')!.hasAttribute('open')).toBe(true)
+    })
+  })
 })
