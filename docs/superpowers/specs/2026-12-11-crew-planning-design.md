@@ -171,6 +171,10 @@ Ma présence  Ven absent · Sam toute la journée · Dim 10–18   Modifier ›
   - **Me retirer** : il quitte le créneau sans en prendre un autre ; le créneau réapparaît dans « À compléter ». Toast « Annuler ».
   - **« Créneaux à pourvoir » › « Je prends »** : prendre un créneau en plus (sous le minimum, sans chevauchement).
 - Le serveur vérifie pour ces commandes : le bénévole visé est **celui lié au compte**, pas de chevauchement, et (pour prendre / changer) le créneau cible est **sous le minimum**. La présence n'est pas vérifiée (indication).
+- **Aucune limite de temps** (décision validée) : se retirer ou changer reste possible à tout moment, même pendant le créneau. C'est un festival de bénévoles : on fait confiance.
+- **En ligne seulement** (décision validée) : « Je prends », « Changer » et « Me retirer » ne passent jamais par la file hors ligne. Sans connexion, ces boutons sont désactivés et l'écran affiche « Hors ligne : reconnecte-toi pour modifier tes créneaux » ; la liste reste lisible (dernier état reçu). Ce qui est à l'écran est toujours vrai.
+- *Choix du concepteur* : « Annuler » après « Me retirer » reprend le même créneau avec les mêmes contrôles. Si quelqu'un l'a complété entre-temps, le toast dit « Ce créneau est maintenant complet ».
+- *Choix du concepteur* : « Changer » sans créneau possible affiche « Aucun créneau à pourvoir sans chevauchement pour l'instant ».
 
 ### 5.8 Non-chevauchement appliqué (invariant clé d'`AGENTS.md`)
 - Le domaine **refuse** une affectation qui chevauche une autre affectation du même bénévole (`ConflictError`), pour l'admin comme pour le staff, et pour `UpdateSlotInPost` qui créerait un chevauchement pour un bénévole déjà affecté. *Choix du concepteur* : `CopySlotsToPost` ne copie pas les affectations, il n'est donc pas concerné.
