@@ -70,6 +70,30 @@ describe('AdminPanel — accounts section', () => {
   })
 })
 
+describe('AdminPanel — edition section', () => {
+  it('places the edition view after the accounts view and before the reset list, for an admin', () => {
+    const accounts = document.createElement('admin-accounts')
+    const edition = document.createElement('admin-edition')
+    const panel = document.createElement('admin-panel') as AdminPanel
+    panel.accounts = accounts
+    panel.edition = edition
+    panel.ws = { sendNow: vi.fn() }
+    panel.user = ADMIN
+    document.body.append(panel)
+    expect([...panel.children].slice(0, 4).map(c => c.tagName)).toEqual(['H1', 'ADMIN-ACCOUNTS', 'ADMIN-EDITION', 'H2'])
+    expect(panel.children[3]!.textContent).toBe('Réinitialiser un module')
+  })
+
+  it('never shows it to staff', () => {
+    const edition = document.createElement('admin-edition')
+    const panel = document.createElement('admin-panel') as AdminPanel
+    panel.edition = edition
+    panel.user = STAFF
+    document.body.append(panel)
+    expect(panel.contains(edition)).toBe(false)
+  })
+})
+
 describe('AdminPanel — reset list', () => {
   it('gives the module reset list its own « Réinitialiser un module » heading (h2)', () => {
     const { panel } = mount(ADMIN)

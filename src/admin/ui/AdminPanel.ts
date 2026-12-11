@@ -66,6 +66,8 @@ export class AdminPanel extends HTMLElement {
   ws: AdminCommands | null = null
   /** The `<admin-accounts>` view built by src/admin/admin.ts; shown to admins only, under the title. */
   accounts: HTMLElement | null = null
+  /** The `<admin-edition id="edition">` view built by src/admin/admin.ts; admins only, after the accounts. */
+  edition: HTMLElement | null = null
   /** Passing messages; defaults to the shell's toaster. */
   notify: (message: string) => void = shellNotify
 
@@ -99,7 +101,8 @@ export class AdminPanel extends HTMLElement {
     this.confirmSlot = el('div', 'ds-notice-slot')
     const rows = RESETTABLE_MODULES.map(module => this.moduleRow(module))
     const accounts = this.accounts ? [this.accounts] : []
-    this.replaceChildren(el('h1', undefined, 'Administration'), ...accounts, el('h2', undefined, 'Réinitialiser un module'), el('ul', 'ds-list', ...rows), this.confirmSlot)
+    const edition = this.edition ? [this.edition] : []
+    this.replaceChildren(el('h1', undefined, 'Administration'), ...accounts, ...edition, el('h2', undefined, 'Réinitialiser un module'), el('ul', 'ds-list', ...rows), this.confirmSlot)
   }
 
   private renderAdminsOnly(): void {

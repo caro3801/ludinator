@@ -1,0 +1,130 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import axe from 'axe-core'
+import './AdminEdition'
+import type { AdminEdition } from './AdminEdition'
+
+const flush = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0))
+
+function mount(editionDays: string[] = [], send = vi.fn().mockResolvedValue({})) {
+  const notify = vi.fn()
+  const view = document.createElement('admin-edition') as AdminEdition
+  view.ws = { send }
+  view.notify = notify
+  view.editionDays = editionDays
+  const main = document.createElement('main')
+  main.append(view)
+  document.body.append(main)
+  return { view, send, notify }
+}
+
+function button(view: HTMLElement, label: string): HTMLButtonElement {
+  const found = [...view.querySelectorAll('button')].find(b => b.textContent?.trim() === label)
+  if (!found) throw new Error(`no button « ${label} »`)
+  return found
+}
+
+function input(view: HTMLElement): HTMLInputElement {
+  return view.querySelector<HTMLInputElement>('input[type="date"]')!
+}
+
+async function add(view: HTMLElement, iso: string): Promise<void> {
+  input(view).value = iso
+  button(view, 'Ajouter').click()
+  await flush()
+}
+
+afterEach(() => {
+  document.body.replaceChildren()
+  location.hash = ''
+})
+
+describe('AdminEdition', () => {
+  it('shows the title, the edition label and an empty message', () => {
+    const { view } = mount()
+    expect(view.querySelector('h2')!.textContent).toBe('Édition')
+    expect(view.textContent).toContain('Édition 2026')
+    expect(view.textContent).toContain('Aucun jour configuré.')
+  })
+
+  it('lists the days sorted, with a Retirer button named after the day', () => {
+    const { view } = mount(['2026-07-05', '2026-07-04'])
+    const titles = [...view.querySelectorAll('.ds-list__title')].map(n => n.textContent)
+    expect(titles).toEqual(['samedi 4 juillet 2026', 'dimanche 5 juillet 2026'])
+    expect(view.querySelector('button[aria-label="Retirer samedi 4 juillet 2026"]')).toBeTruthy()
+    expect(view.textContent).not.toContain('Aucun jour configuré.')
+  })
+
+  it('adds days one after the other with the full sorted list, toasts and clears the input', async () => {
+    const { view, send, notify } = mount()
+    await add(view, '2026-07-04')
+    expect(send).toHaveBeenLastCalledWith('crew', 'SetEditionDays', { dates: ['2026-07-04'] })
+    expect(notify).toHaveBeenCalledWith('Jours du festival enregistrés')
+    expect(input(view).value).toBe('')
+    view.editionDays = ['2026-07-04']
+    await add(view, '2026-07-05')
+    expect(send).toHaveBeenLastCalledWith('crew', 'SetEditionDays', { dates: ['2026-07-04', '2026-07-05'] })
+  })
+
+  it('sends nothing for an empty input or an already listed date', async () => {
+    const { view, send } = mount(['2026-07-04'])
+    button(view, 'Ajouter').click()
+    await add(view, '2026-07-04')
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('removes a day by sending the list without it', async () => {
+    const { view, send, notify } = mount(['2026-07-04', '2026-07-05'])
+    ;(view.querySelector('button[aria-label="Retirer samedi 4 juillet 2026"]') as HTMLButtonElement).click()
+    await flush()
+    expect(send).toHaveBeenCalledWith('crew', 'SetEditionDays', { dates: ['2026-07-05'] })
+    expect(notify).toHaveBeenCalledWith('Jours du festival enregistrés')
+  })
+
+  it('shows a refusal under the field and keeps the value', async () => {
+    const send = vi.fn().mockRejectedValue(new Error('Deux jours portent le même nom'))
+    const { view, notify } = mount(['2026-07-04'], send)
+    await add(view, '2026-07-11')
+    const error = view.querySelector('.ds-field__error')!
+    expect(error.textContent).toContain('Deux jours portent le même nom')
+    expect(error.getAttribute('aria-live')).toBe('polite')
+    expect(input(view).getAttribute('aria-invalid')).toBe('true')
+    expect(input(view).value).toBe('2026-07-11')
+    expect(notify).not.toHaveBeenCalled()
+  })
+
+  it('never shows forbidden in the field', async () => {
+    const send = vi.fn().mockRejectedValue(new Error('forbidden'))
+    const { view } = mount([], send)
+    await add(view, '2026-07-04')
+    expect(view.querySelector('.ds-field__error')!.textContent).toBe('')
+    expect(input(view).hasAttribute('aria-invalid')).toBe(false)
+  })
+
+  it('keeps the typed value when the state changes', () => {
+    const { view } = mount()
+    input(view).value = '2026-07-11'
+    view.editionDays = ['2026-07-04']
+    expect(input(view).value).toBe('2026-07-11')
+  })
+
+  it('focuses the title when the page loads on #edition', () => {
+    location.hash = '#edition'
+    const { view } = mount()
+    expect(document.activeElement).toBe(view.querySelector('h2'))
+  })
+
+  it('focuses the title on hashchange', () => {
+    const { view } = mount()
+    expect(document.activeElement).not.toBe(view.querySelector('h2'))
+    location.hash = '#edition'
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+    expect(document.activeElement).toBe(view.querySelector('h2'))
+  })
+
+  it('has no axe violation and no style attribute', async () => {
+    const { view } = mount(['2026-07-04'])
+    const results = await axe.run(view.parentElement!)
+    expect(results.violations).toEqual([])
+    expect(view.querySelector('[style]')).toBeNull()
+  })
+})
