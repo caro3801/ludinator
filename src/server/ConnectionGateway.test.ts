@@ -17,14 +17,18 @@ const TOKENS: Record<string, Record<string, unknown>> = {
   'admin-token': claims(['admin']),
   'staff-token': claims(['staff']),
   'staff-later': claims(['staff'], { exp: LATER_EXP }),
+  'admin-later': claims(['admin'], { exp: LATER_EXP }),
   'norole-token': claims([]),
   'nosub-token': claims(['staff'], { sub: undefined }),
 }
 
 class FakeVerifier implements TokenVerifier {
   pending: ((v: unknown) => void) | null = null
+  /** Deferred verifications by token (`deferred-*`), settled by the test. */
+  deferred = new Map<string, { resolve: (v: unknown) => void; reject: (e: Error) => void }>()
   async verify(token: string): Promise<unknown> {
     if (token === 'deferred') return new Promise(resolve => { this.pending = resolve })
+    if (token.startsWith('deferred-')) return new Promise((resolve, reject) => { this.deferred.set(token, { resolve, reject }) })
     const c = TOKENS[token]
     if (!c) throw new Error('bad signature')
     return c
@@ -175,7 +179,10 @@ describe('ConnectionGateway', () => {
     const register = cmd('r1', 'fest', 'RegisterToActivity', { activityId, slotId, personName: 'Alice' })
 
     await gateway.message(staff, register)
-    expect(staff.sent).toEqual([{ id: 'r1', ok: false, error: 'unauthenticated' }])
+    expect(staff.sent).toEqual([
+      { type: 'auth', ok: false, error: 'expired' },
+      { id: 'r1', ok: false, error: 'unauthenticated' },
+    ])
 
     await gateway.message(staff, JSON.stringify({ type: 'auth', token: 'staff-later' }))
     staff.sent.length = 0
@@ -264,6 +271,108 @@ describe('ConnectionGateway', () => {
       { id: 'b1', ok: false, error: 'bad-request' },
       { id: 'b2', ok: false, error: 'bad-request' },
     ])
+  })
+
+  describe('expired identities', () => {
+    const create = (id: string) => cmd(id, 'fest', 'CreateActivity', { name: `Quiz ${id}`, location: null })
+    const states = (ws: FakeWs) => ws.sent.filter(m => m.type === 'state')
+    const EXPIRED = { type: 'auth', ok: false, error: 'expired' }
+
+    it('an expired socket gets no state after an admin command, only the expired notice once', async () => {
+      const admin = await connect('admin-later')
+      const staff = await connect('staff-token')
+      clock = EXP * 1000
+
+      await gateway.message(admin, create('c1'))
+      await gateway.message(admin, create('c2'))
+
+      expect(states(staff)).toEqual([])
+      expect(staff.sent).toEqual([EXPIRED])
+      expect(staff.data.identity).toBeNull()
+    })
+
+    it('after a fresh auth the expired socket receives state again', async () => {
+      const admin = await connect('admin-later')
+      const staff = await connect('staff-token')
+      clock = EXP * 1000
+      await gateway.message(admin, create('c1'))
+      await gateway.message(staff, JSON.stringify({ type: 'auth', token: 'staff-later' }))
+      staff.sent.length = 0
+
+      await gateway.message(admin, create('c2'))
+      expect(staff.sent).toEqual([expect.objectContaining({ type: 'state', module: 'fest' })])
+    })
+
+    it('the reset fan-out skips expired sockets', async () => {
+      const admin = await connect('admin-later')
+      const staff = await connect('staff-token')
+      clock = EXP * 1000
+
+      await gateway.message(admin, cmd('x1', 'admin', 'ResetModule', { module: 'fest' }))
+      expect(admin.sent.slice(1).map(m => m.module)).toEqual(['crew', 'fest'])
+      expect(staff.sent).toEqual([EXPIRED])
+    })
+
+    it('an expired command sender is forgotten: expired notice, then unauthenticated ack', async () => {
+      const staff = await connect('staff-token')
+      const admin = await connect('admin-later')
+      clock = EXP * 1000
+
+      await gateway.message(staff, create('c1'))
+      expect(staff.sent).toEqual([EXPIRED, { id: 'c1', ok: false, error: 'unauthenticated' }])
+      expect(staff.data.identity).toBeNull()
+
+      await gateway.message(admin, create('c2'))
+      expect(staff.sent).toHaveLength(2)
+    })
+  })
+
+  describe('internal failures', () => {
+    it('a throwing resetModule answers internal without leaking details', async () => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const failing = new ConnectionGateway({
+        verifier, dispatcher, now: () => clock,
+        resetModule: async () => { throw new Error('disk full secret-token') },
+      })
+      const admin = fakeWs()
+      failing.open(admin)
+      await failing.message(admin, JSON.stringify({ type: 'auth', token: 'admin-token' }))
+      admin.sent.length = 0
+
+      await failing.message(admin, cmd('x1', 'admin', 'ResetModule', { module: 'fest' }))
+
+      expect(admin.sent).toEqual([{ id: 'x1', ok: false, error: 'internal' }])
+      expect(JSON.stringify(error.mock.calls)).not.toContain('secret-token')
+      error.mockRestore()
+    })
+
+    it('a throwing dispatcher answers internal', async () => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.spyOn(dispatcher, 'handle').mockRejectedValue(new Error('boom'))
+      const admin = await connect('admin-token')
+
+      await gateway.message(admin, cmd('c1', 'fest', 'CreateActivity', { name: 'Quiz', location: null }))
+
+      expect(admin.sent).toEqual([{ id: 'c1', ok: false, error: 'internal' }])
+      error.mockRestore()
+    })
+  })
+
+  it('out-of-order auth: a stale success after a newer failure is dropped', async () => {
+    const admin = await connect('admin-token')
+    const ws = await connect()
+    const first = gateway.message(ws, JSON.stringify({ type: 'auth', token: 'deferred-1' }))
+    const second = gateway.message(ws, JSON.stringify({ type: 'auth', token: 'deferred-2' }))
+
+    verifier.deferred.get('deferred-2')!.reject(new Error('bad signature'))
+    await second
+    verifier.deferred.get('deferred-1')!.resolve(TOKENS['staff-token'])
+    await first
+
+    expect(ws.sent).toEqual([{ type: 'auth', ok: false, error: 'invalid-token' }])
+    expect(ws.data.identity).toBeNull()
+    await gateway.message(admin, cmd('c1', 'fest', 'CreateActivity', { name: 'Quiz', location: null }))
+    expect(ws.sent).toHaveLength(1)
   })
 
   it('close removes the connection from broadcasts', async () => {

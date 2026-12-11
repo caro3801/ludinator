@@ -78,9 +78,15 @@ export class ConnectionGateway {
         send(ws, { id: parsed.id, ok: false, error: 'bad-request' })
         return
       }
-      await this.#command(ws, { id: parsed.id, module: parsed.module, action: parsed.action, payload: parsed.payload })
+      const command = { id: parsed.id, module: parsed.module, action: parsed.action, payload: parsed.payload }
+      try {
+        await this.#command(ws, command)
+      } catch (err) {
+        logUnexpected(err)
+        send(ws, { id: command.id, ok: false, error: 'internal' })
+      }
     } catch (err) {
-      console.error(`[gateway] unexpected error: ${err instanceof Error ? err.name : 'unknown'}`)
+      logUnexpected(err)
     }
   }
 
@@ -117,8 +123,9 @@ export class ConnectionGateway {
   }
 
   async #command(ws: GatewaySocket, command: Command): Promise<void> {
-    const identity = ws.data.identity
-    if (identity === null || !this.#authenticated.has(ws) || this.#now() >= identity.expiresAt) {
+    const identity = this.#authenticated.has(ws) ? ws.data.identity : null
+    if (identity !== null && this.#isExpired(identity)) this.#expire(ws)
+    if (identity === null || this.#isExpired(identity)) {
       send(ws, { id: command.id, ok: false, error: 'unauthenticated' })
       return
     }
@@ -130,7 +137,7 @@ export class ConnectionGateway {
       await this.#admin(ws, command)
       return
     }
-    await this.#dispatcher.handle(ws, command, this.#authenticated)
+    await this.#dispatcher.handle(ws, command, { [Symbol.iterator]: () => this.#recipients()[Symbol.iterator]() })
   }
 
   async #admin(ws: GatewaySocket, command: Command): Promise<void> {
@@ -143,9 +150,32 @@ export class ConnectionGateway {
     await this.#resetModule(module as ModuleName)
     send(ws, { id: command.id, ok: true })
     const snapshots = this.#dispatcher.snapshots()
-    for (const client of this.#authenticated) {
+    for (const client of this.#recipients()) {
       for (const { module, data } of snapshots) send(client, { type: 'state', module, data })
     }
+  }
+
+  /**
+   * Who may receive a broadcast right now: identified connections whose token has not expired.
+   * Expired ones are forgotten and told once, so a long-open tab stops receiving state.
+   */
+  #recipients(): GatewaySocket[] {
+    const recipients: GatewaySocket[] = []
+    for (const ws of [...this.#authenticated]) {
+      const identity = ws.data.identity
+      if (identity !== null && !this.#isExpired(identity)) recipients.push(ws)
+      else this.#expire(ws)
+    }
+    return recipients
+  }
+
+  #isExpired(identity: Identity): boolean {
+    return this.#now() >= identity.expiresAt
+  }
+
+  #expire(ws: GatewaySocket): void {
+    this.#forget(ws)
+    send(ws, { type: 'auth', ok: false, error: 'expired' })
   }
 
   #forget(ws: GatewaySocket): void {
@@ -162,6 +192,10 @@ function parse(raw: string | Buffer): Record<string, unknown> | null {
   } catch {
     return null
   }
+}
+
+function logUnexpected(err: unknown): void {
+  console.error(`[gateway] unexpected error: ${err instanceof Error ? err.name : 'unknown'}`)
 }
 
 function send(ws: MessageSink, message: unknown): void {
