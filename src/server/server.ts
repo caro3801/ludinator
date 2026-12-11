@@ -2,18 +2,9 @@ import { CommandDispatcher } from './CommandDispatcher'
 import { EventStore } from './EventStore'
 import { Server, ServerWebSocket } from 'bun'
 import { ResetModule } from './application/usecases/ResetModule'
-import { EventId, ModuleName } from '../shared/types'
-
-interface Command {
-  id: EventId
-  module: string
-  action: string
-  payload: unknown
-}
-
-interface AdminPayload {
-  module?: string
-}
+import { ConnectionGateway, type ConnectionData } from './ConnectionGateway'
+import { readAuthConfig, publicAuthConfig } from './auth/authConfig'
+import { createJoseTokenVerifier } from './auth/adapters/JoseTokenVerifier'
 
 const port = parseInt(process.env.PORT || '3000')
 const dbPath = process.env.RAILWAY_VOLUME_MOUNT_PATH
@@ -47,26 +38,38 @@ console.log(`[DB] Final path: ${finalDbPath}`)
 const eventStore = new EventStore(finalDbPath)
 
 const dispatcher = new CommandDispatcher(eventStore)
-const clients: Set<ServerWebSocket<unknown>> = new Set()
-
 const resetModule = new ResetModule(eventStore)
+const authConfig = readAuthConfig(process.env)
+const gateway = new ConnectionGateway({
+  verifier: createJoseTokenVerifier(authConfig),
+  dispatcher,
+  resetModule: module => resetModule.execute(module),
+})
 
-const server = Bun.serve<unknown>({
+const server = Bun.serve<ConnectionData>({
   port,
   hostname: '0.0.0.0',
-  async fetch(req: Request, server: Server<unknown>): Promise<Response | undefined> {
+  async fetch(req: Request, server: Server<ConnectionData>): Promise<Response | undefined> {
     // Check if this is a WebSocket upgrade request
     const upgradeHeader = req.headers.get('upgrade')
     const isWebSocketUpgrade = upgradeHeader?.toLowerCase() === 'websocket'
     const url = new URL(req.url)
     
-    if (isWebSocketUpgrade && url.pathname === '/ws' && server.upgrade(req, { data: undefined })) {
+    if (isWebSocketUpgrade && url.pathname === '/ws' && server.upgrade(req, { data: { identity: null } })) {
       return undefined
     }
-    
+
+    if (req.method === 'GET' && url.pathname === '/auth-config.json') {
+      return Response.json(publicAuthConfig(authConfig), { headers: { 'Cache-Control': 'no-store' } })
+    }
+
+    // The editing page is gone: `/` is editable for admins, read-only for staff.
+    if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/update.html') {
+      return new Response(null, { status: 301, headers: { Location: '/' } })
+    }
+
     // Serve static files from dist/
     if (req.method === 'GET') {
-      const url = new URL(req.url)
       const filePath = `dist${url.pathname === '/' ? '/index.html' : url.pathname}`
       try {
         const file = Bun.file(filePath)
@@ -80,41 +83,14 @@ const server = Bun.serve<unknown>({
     return new Response('ludinator server', { status: 200 })
   },
   websocket: {
-    async open(ws: ServerWebSocket<unknown>): Promise<void> {
-      clients.add(ws)
-      const snapshots = await dispatcher.snapshots()
-      for (const { module, data } of snapshots) {
-        ws.send(JSON.stringify({ type: 'state', module, data }))
-      }
+    open(ws: ServerWebSocket<ConnectionData>): void {
+      gateway.open(ws)
     },
-    async message(ws: ServerWebSocket<unknown>, raw: string | Buffer<ArrayBufferLike>): Promise<void> {
-      const message = typeof raw === 'string' ? raw : new TextDecoder().decode(raw)
-      const cmd: Command = JSON.parse(message)
-
-      if (cmd.module === 'admin') {
-        const payload = cmd.payload as AdminPayload
-        switch (cmd.action) {
-          case 'ResetModule':
-            await resetModule.execute(payload.module as ModuleName)
-            ws.send(JSON.stringify({ id: cmd.id, ok: true }))
-            const snapshots = await dispatcher.snapshots()
-            for (const client of clients) {
-              for (const { module, data } of snapshots) {
-                client.send(JSON.stringify({ type: 'state', module, data }))
-              }
-            }
-            return
-          default:
-            ws.send(JSON.stringify({ id: cmd.id, ok: false, error: `Unknown admin action: ${cmd.action}` }))
-            return
-        }
-      }
-
-      // Commandes normales
-      await dispatcher.handle(ws, cmd, clients)
+    async message(ws: ServerWebSocket<ConnectionData>, raw: string | Buffer<ArrayBufferLike>): Promise<void> {
+      await gateway.message(ws, raw)
     },
-    close(ws: ServerWebSocket<unknown>, code: number, reason: string): void {
-      clients.delete(ws)
+    close(ws: ServerWebSocket<ConnectionData>): void {
+      gateway.close(ws)
     },
   },
 })

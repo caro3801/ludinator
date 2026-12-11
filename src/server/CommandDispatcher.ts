@@ -3,7 +3,6 @@ import { CrewCommandHandler } from './crew/CrewCommandHandler'
 import { CrewProjection } from './crew/CrewProjection'
 import { FestCommandHandler } from './fest/FestCommandHandler'
 import { FestProjection } from './fest/FestProjection'
-import { ServerWebSocket } from 'bun'
 import { EventId } from '../shared/types'
 
 interface DomainEventBase {
@@ -29,6 +28,11 @@ interface Command {
   module: string
   action: string
   payload: unknown
+}
+
+/** Anything a message can be sent to (a Bun ServerWebSocket, or a test double). */
+export interface MessageSink {
+  send(message: string): unknown
 }
 
 interface Snapshot {
@@ -59,13 +63,10 @@ export class CommandDispatcher {
   }
 
   /**
-   * Handle an incoming command from a WebSocket client
+   * Handle an incoming command from a WebSocket client.
+   * The resulting state is broadcast to `clients` only (the caller decides who may receive it).
    */
-  async handle(
-    ws: ServerWebSocket<unknown>,
-    command: Command,
-    clients: Set<ServerWebSocket<unknown>>
-  ): Promise<void> {
+  async handle(ws: MessageSink, command: Command, clients: Iterable<MessageSink>): Promise<void> {
     const module = command.module as ModuleName
     const handler = this.#handlers[module]
     if (!handler) {

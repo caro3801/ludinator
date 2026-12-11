@@ -6,6 +6,7 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 5173,
     proxy: {
+      '/auth-config.json': 'http://localhost:3000',
       '/ws': {
         target: 'ws://localhost:3000',
         rewriteWsOrigin: true,

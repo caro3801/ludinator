@@ -1,0 +1,276 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { ConnectionGateway, type ConnectionData, type GatewaySocket } from './ConnectionGateway'
+import { CommandDispatcher } from './CommandDispatcher'
+import { EventStore } from './EventStore'
+import { ResetModule } from './application/usecases/ResetModule'
+import type { TokenVerifier } from './auth/ports/TokenVerifier'
+import type { ModuleName } from '../shared/types'
+
+const EXP = 2_000_000_000 // seconds
+const LATER_EXP = 2_100_000_000
+
+function claims(roles: string[], extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return { sub: `user-${roles.join('-') || 'none'}`, name: `Name ${roles.join(' ')}`, exp: EXP, realm_access: { roles }, ...extra }
+}
+
+const TOKENS: Record<string, Record<string, unknown>> = {
+  'admin-token': claims(['admin']),
+  'staff-token': claims(['staff']),
+  'staff-later': claims(['staff'], { exp: LATER_EXP }),
+  'norole-token': claims([]),
+  'nosub-token': claims(['staff'], { sub: undefined }),
+}
+
+class FakeVerifier implements TokenVerifier {
+  pending: ((v: unknown) => void) | null = null
+  async verify(token: string): Promise<unknown> {
+    if (token === 'deferred') return new Promise(resolve => { this.pending = resolve })
+    const c = TOKENS[token]
+    if (!c) throw new Error('bad signature')
+    return c
+  }
+}
+
+interface FakeWs extends GatewaySocket {
+  sent: Record<string, unknown>[]
+}
+
+function fakeWs(): FakeWs {
+  const sent: Record<string, unknown>[] = []
+  return {
+    data: { identity: null } as ConnectionData,
+    send: (m: string) => { sent.push(JSON.parse(m)) },
+    sent,
+  }
+}
+
+function cmd(id: string, module: string, action: string, payload: unknown = {}): string {
+  return JSON.stringify({ id, module, action, payload })
+}
+
+describe('ConnectionGateway', () => {
+  let store: EventStore
+  let dispatcher: CommandDispatcher
+  let verifier: FakeVerifier
+  let resetModule: (m: ModuleName) => Promise<void>
+  let clock: number
+  let gateway: ConnectionGateway
+
+  beforeEach(() => {
+    store = new EventStore(':memory:')
+    dispatcher = new CommandDispatcher(store)
+    verifier = new FakeVerifier()
+    const reset = new ResetModule(store)
+    resetModule = vi.fn((m: ModuleName) => reset.execute(m))
+    clock = EXP * 1000 - 60_000
+    gateway = new ConnectionGateway({ verifier, dispatcher, resetModule, now: () => clock })
+  })
+
+  function eventCount(): number {
+    return ['crew', 'fest', 'admin'].reduce((n, m) => n + store.replayModule(m).length, 0)
+  }
+
+  async function connect(token?: string): Promise<FakeWs> {
+    const ws = fakeWs()
+    gateway.open(ws)
+    if (token) {
+      await gateway.message(ws, JSON.stringify({ type: 'auth', token }))
+      ws.sent.length = 0
+    }
+    return ws
+  }
+
+  async function createActivityWithSlot(admin: FakeWs): Promise<{ activityId: string; slotId: string }> {
+    await gateway.message(admin, cmd('a1', 'fest', 'CreateActivity', { name: 'Quiz', location: null }))
+    const fest1 = dispatcher.snapshots().find(s => s.module === 'fest')!.data as { activities: { id: string }[] }
+    const activityId = fest1.activities[0].id
+    await gateway.message(admin, cmd('a2', 'fest', 'AddSlotToActivity', { activityId, day: 'saturday', startTime: '10:00', endTime: '12:00' }))
+    const fest2 = dispatcher.snapshots().find(s => s.module === 'fest')!.data as { activities: { slots: { id: string }[] }[] }
+    admin.sent.length = 0
+    return { activityId, slotId: fest2.activities[0].slots[0].id }
+  }
+
+  it('sends nothing on open', () => {
+    const ws = fakeWs()
+    gateway.open(ws)
+    expect(ws.sent).toEqual([])
+  })
+
+  it('refuses a command before auth', async () => {
+    const ws = await connect()
+    await gateway.message(ws, cmd('c1', 'fest', 'CreateActivity', { name: 'Quiz', location: null }))
+    expect(ws.sent).toEqual([{ id: 'c1', ok: false, error: 'unauthenticated' }])
+    expect(eventCount()).toBe(0)
+  })
+
+  it('valid staff auth answers auth ok then crew and fest state', async () => {
+    const ws = await connect()
+    await gateway.message(ws, JSON.stringify({ type: 'auth', token: 'staff-token' }))
+    expect(ws.sent[0]).toEqual({ type: 'auth', ok: true, user: { id: 'user-staff', name: 'Name staff', role: 'staff' } })
+    expect(ws.sent.slice(1).map(m => [m.type, m.module])).toEqual([['state', 'crew'], ['state', 'fest']])
+    expect(ws.data.identity?.role).toBe('staff')
+  })
+
+  it('invalid token answers invalid-token and sends no state', async () => {
+    const ws = await connect()
+    await gateway.message(ws, JSON.stringify({ type: 'auth', token: 'forged' }))
+    expect(ws.sent).toEqual([{ type: 'auth', ok: false, error: 'invalid-token' }])
+    expect(ws.data.identity).toBeNull()
+  })
+
+  it('token without role answers no-role, no identity, no state', async () => {
+    const ws = await connect()
+    await gateway.message(ws, JSON.stringify({ type: 'auth', token: 'norole-token' }))
+    expect(ws.sent).toEqual([{ type: 'auth', ok: false, error: 'no-role' }])
+    expect(ws.data.identity).toBeNull()
+  })
+
+  it('token with a role but no sub answers invalid-token', async () => {
+    const ws = await connect()
+    await gateway.message(ws, JSON.stringify({ type: 'auth', token: 'nosub-token' }))
+    expect(ws.sent).toEqual([{ type: 'auth', ok: false, error: 'invalid-token' }])
+  })
+
+  it('non-string or huge token answers invalid-token without calling the verifier', async () => {
+    const spy = vi.spyOn(verifier, 'verify')
+    const ws = await connect()
+    await gateway.message(ws, JSON.stringify({ type: 'auth', token: 42 }))
+    await gateway.message(ws, JSON.stringify({ type: 'auth', token: 'x'.repeat(16 * 1024 + 1) }))
+    expect(ws.sent).toEqual([
+      { type: 'auth', ok: false, error: 'invalid-token' },
+      { type: 'auth', ok: false, error: 'invalid-token' },
+    ])
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('staff crew/CreateVolunteer is forbidden: store unchanged, no broadcast', async () => {
+    const staff = await connect('staff-token')
+    const other = await connect('admin-token')
+    await gateway.message(staff, cmd('c1', 'crew', 'CreateVolunteer', { name: 'Alice' }))
+    expect(staff.sent).toEqual([{ id: 'c1', ok: false, error: 'forbidden' }])
+    expect(other.sent).toEqual([])
+    expect(eventCount()).toBe(0)
+  })
+
+  it('staff fest/RegisterToActivity passes and broadcasts only to authenticated connections', async () => {
+    const admin = await connect('admin-token')
+    const staff = await connect('staff-token')
+    const anonymous = await connect()
+    const { activityId, slotId } = await createActivityWithSlot(admin)
+    staff.sent.length = 0
+
+    await gateway.message(staff, cmd('r1', 'fest', 'RegisterToActivity', { activityId, slotId, personName: 'Alice' }))
+
+    expect(staff.sent[0]).toEqual({ id: 'r1', ok: true })
+    expect(staff.sent[1]).toMatchObject({ type: 'state', module: 'fest' })
+    expect(admin.sent).toEqual([expect.objectContaining({ type: 'state', module: 'fest' })])
+    expect(anonymous.sent).toEqual([])
+  })
+
+  it('expired identity is refused, then a new auth lets the same command pass', async () => {
+    const admin = await connect('admin-token')
+    const { activityId, slotId } = await createActivityWithSlot(admin)
+    const staff = await connect('staff-token')
+    clock = EXP * 1000
+    const register = cmd('r1', 'fest', 'RegisterToActivity', { activityId, slotId, personName: 'Alice' })
+
+    await gateway.message(staff, register)
+    expect(staff.sent).toEqual([{ id: 'r1', ok: false, error: 'unauthenticated' }])
+
+    await gateway.message(staff, JSON.stringify({ type: 'auth', token: 'staff-later' }))
+    staff.sent.length = 0
+    await gateway.message(staff, register)
+    expect(staff.sent[0]).toEqual({ id: 'r1', ok: true })
+  })
+
+  it('a failed auth clears the previous identity and stops broadcasts', async () => {
+    const admin = await connect('admin-token')
+    const staff = await connect('staff-token')
+    await gateway.message(staff, JSON.stringify({ type: 'auth', token: 'forged' }))
+    expect(staff.data.identity).toBeNull()
+    staff.sent.length = 0
+
+    await gateway.message(staff, cmd('c1', 'fest', 'CreateActivity', { name: 'Quiz', location: null }))
+    expect(staff.sent).toEqual([{ id: 'c1', ok: false, error: 'unauthenticated' }])
+    await gateway.message(admin, cmd('c2', 'fest', 'CreateActivity', { name: 'Quiz', location: null }))
+    expect(staff.sent).toHaveLength(1)
+  })
+
+  it('a successful re-auth replaces the identity', async () => {
+    const ws = await connect('staff-token')
+    await gateway.message(ws, JSON.stringify({ type: 'auth', token: 'admin-token' }))
+    expect(ws.data.identity?.role).toBe('admin')
+  })
+
+  it('a connection closed during verification is not authenticated afterwards', async () => {
+    const admin = await connect('admin-token')
+    const ws = await connect()
+    const pending = gateway.message(ws, JSON.stringify({ type: 'auth', token: 'deferred' }))
+    gateway.close(ws)
+    verifier.pending!(TOKENS['staff-token'])
+    await pending
+    expect(ws.sent).toEqual([])
+    await gateway.message(admin, cmd('c1', 'fest', 'CreateActivity', { name: 'Quiz', location: null }))
+    expect(ws.sent).toEqual([])
+  })
+
+  it('admin admin/ResetModule resets and broadcasts snapshots to authenticated connections', async () => {
+    const admin = await connect('admin-token')
+    const staff = await connect('staff-token')
+    const anonymous = await connect()
+    await gateway.message(admin, cmd('x1', 'admin', 'ResetModule', { module: 'fest' }))
+    expect(resetModule).toHaveBeenCalledWith('fest')
+    expect(admin.sent[0]).toEqual({ id: 'x1', ok: true })
+    expect(admin.sent.slice(1).map(m => m.module)).toEqual(['crew', 'fest'])
+    expect(staff.sent.map(m => m.module)).toEqual(['crew', 'fest'])
+    expect(anonymous.sent).toEqual([])
+  })
+
+  it('admin/ResetModule with an unknown module is a bad-request', async () => {
+    const admin = await connect('admin-token')
+    await gateway.message(admin, cmd('x1', 'admin', 'ResetModule', { module: 'admin' }))
+    await gateway.message(admin, cmd('x2', 'admin', 'ResetModule', null))
+    expect(admin.sent).toEqual([
+      { id: 'x1', ok: false, error: 'bad-request' },
+      { id: 'x2', ok: false, error: 'bad-request' },
+    ])
+    expect(resetModule).not.toHaveBeenCalled()
+  })
+
+  it('staff admin/ResetModule is forbidden', async () => {
+    const staff = await connect('staff-token')
+    await gateway.message(staff, cmd('x1', 'admin', 'ResetModule', { module: 'fest' }))
+    expect(staff.sent).toEqual([{ id: 'x1', ok: false, error: 'forbidden' }])
+    expect(resetModule).not.toHaveBeenCalled()
+  })
+
+  it('removed admin password actions are forbidden', async () => {
+    const admin = await connect('admin-token')
+    for (const action of ['CheckAdminSetup', 'Setup' + 'Admin', 'Admin' + 'Login']) {
+      await gateway.message(admin, cmd(action, 'admin', action))
+    }
+    expect(admin.sent.map(m => m.error)).toEqual(['forbidden', 'forbidden', 'forbidden'])
+  })
+
+  it('never throws on malformed input; answers bad-request when an id is readable', async () => {
+    const ws = await connect('admin-token')
+    await gateway.message(ws, 'pas du json')
+    await gateway.message(ws, 'null')
+    await gateway.message(ws, '42')
+    await gateway.message(ws, JSON.stringify({ type: 'other' }))
+    await gateway.message(ws, JSON.stringify({ id: 'b1', module: 'fest' }))
+    await gateway.message(ws, Buffer.from(JSON.stringify({ id: 'b2', action: 'X' })))
+    expect(ws.sent).toEqual([
+      { id: 'b1', ok: false, error: 'bad-request' },
+      { id: 'b2', ok: false, error: 'bad-request' },
+    ])
+  })
+
+  it('close removes the connection from broadcasts', async () => {
+    const admin = await connect('admin-token')
+    const staff = await connect('staff-token')
+    gateway.close(staff)
+    await gateway.message(admin, cmd('c1', 'fest', 'CreateActivity', { name: 'Quiz', location: null }))
+    expect(staff.sent).toEqual([])
+  })
+})
