@@ -83,6 +83,7 @@ export class WsClient {
   #sending: Set<EventId> = new Set()
   readonly #getToken: (() => Promise<string>) | undefined
   #authInFlight: boolean = false
+  #reconnect: boolean = true
   #authenticatedHandlers: ((user: AuthenticatedUser) => void)[] = []
   #authFailedHandlers: ((error: string) => void)[] = []
   #rejectedHandlers: ((rejection: CommandRejection) => void)[] = []
@@ -123,7 +124,8 @@ export class WsClient {
     this.#authInFlight = true
     getToken().then(
       (token) => {
-        if (this.#ws === ws && ws.readyState === WebSocket.OPEN) {
+        if (this.#ws !== ws) return // late token for a replaced socket: ignore
+        if (ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({ type: 'auth', token }))
         } else {
           this.#authInFlight = false
@@ -131,25 +133,27 @@ export class WsClient {
       },
       () => {
         // Session needs a re-login: send nothing, keep the queue, retry via the reconnect delay.
+        if (this.#ws !== ws) return
         this.#authInFlight = false
-        if (this.#ws === ws) ws.close()
+        ws.close()
       }
     )
   }
 
   #handleAuth(msg: AuthMessage): void {
-    const wasInFlight = this.#authInFlight
+    if (msg.error === 'expired' && this.#authInFlight) return // the pending reply settles the state
     this.#authInFlight = false
     if (msg.ok && msg.user) {
       this.#markConnected()
       for (const h of this.#authenticatedHandlers) h(msg.user)
       return
     }
-    if (msg.error === 'expired' && !wasInFlight) {
+    if (msg.error === 'expired') {
       this.#markDisconnected()
       this.#authenticate()
       return
     }
+    this.#reconnect = false // refused identity: no retry loop, the user reloads
     for (const h of this.#authFailedHandlers) h(msg.error ?? 'unknown')
     this.#ws?.close()
   }
@@ -167,11 +171,9 @@ export class WsClient {
 
     this.#ws.onclose = () => {
       this.#authInFlight = false
-      this.#connected = false
-      this.#notifyConnection()
-      this.#connectionPromise = new Promise((resolve) => {
-        this.#connectionResolve = resolve
-      })
+      // In-flight commands are replayed from the queue after the next auth; their callers keep waiting.
+      this.#sending.clear()
+      this.#markDisconnected()
       this.#scheduleReconnect()
     }
 
@@ -234,6 +236,7 @@ export class WsClient {
   }
 
   #scheduleReconnect(): void {
+    if (!this.#reconnect) return
     setTimeout(() => {
       this.#retryDelay = Math.min(this.#retryDelay * 2, 30000)
       this.#connect()
@@ -330,11 +333,8 @@ export class WsClient {
     
     // If not connected, wait for connection and then flush
     await this.#connectionPromise
-    // The flush on (re)connection may already have sent it: just wait for its ack.
-    if (this.#sending.has(cmd.id)) {
-      return new Promise((resolve, reject) => this.#awaitAck(cmd.id, resolve, reject))
-    }
-    return this.#sendNow(cmd)
+    // The flush on (re)connection sends the whole queue in order: just wait for the ack.
+    return new Promise((resolve, reject) => this.#awaitAck(cmd.id, resolve, reject))
   }
 
   onState(module: string, callback: (data: unknown) => void): void {

@@ -56,7 +56,8 @@ if (entryForm) {
       const activity = currentActivities.find((a) => a.id === activityId)
       if (!activity) throw new Error(`Activity not found: ${activityId}`)
       const event = new RegisterToActivity().execute({ activity: activity.toJSON(), slotId, personName })
-      ws.send('fest', 'RegisterToActivity', { activityId, slotId, personName })
+      // A refusal is signalled through onCommandRejected; nothing to await here.
+      ws.send('fest', 'RegisterToActivity', { activityId, slotId, personName }).catch(() => {})
       const slots = (event.payload as ActivityJSON).slots
       const slot = slots.find((s: { id: string; registrations: unknown[] }) => s.id === slotId)
       return slot?.registrations[slot.registrations.length - 1]

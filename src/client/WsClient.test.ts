@@ -349,16 +349,36 @@ describe('WsClient identified connection', () => {
     expect(readQueue().map(c => c.id)).toEqual(['q1'])
   })
 
-  it('reconnects with the existing delay after a refused auth, not immediately', async () => {
+  it('stops reconnecting after a refused auth and closes the socket', async () => {
     vi.useFakeTimers()
     try {
       const getToken = tokens()
       const client = new WsClient('ws://localhost:8080/ws', { getToken })
-      client.onAuthFailed(() => {})
+      const failed = vi.fn()
+      client.onAuthFailed(failed)
       const ws = MockWebSocket.getLast()!
       open(ws)
       await vi.advanceTimersByTimeAsync(0)
       receive(ws, { type: 'auth', ok: false, error: 'invalid-token' })
+      expect(ws.close).toHaveBeenCalled()
+      ws.onclose?.()
+      await vi.advanceTimersByTimeAsync(60000)
+      expect(MockWebSocket.getLast()).toBe(ws)
+      expect(failed).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('closes the socket and reconnects with the delay when getToken rejects', async () => {
+    vi.useFakeTimers()
+    try {
+      const getToken = vi.fn(async () => { throw new Error('login required') })
+      new WsClient('ws://localhost:8080/ws', { getToken })
+      const ws = MockWebSocket.getLast()!
+      open(ws)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(ws.close).toHaveBeenCalled()
       ws.onclose?.()
       await vi.advanceTimersByTimeAsync(500)
       expect(MockWebSocket.getLast()).toBe(ws)
@@ -411,5 +431,135 @@ describe('WsClient identified connection', () => {
     } finally {
       process.off('unhandledRejection', unhandled)
     }
+  })
+
+  it('ignores expired while an auth is already in flight, never calling onAuthFailed', async () => {
+    const { client, ws, getToken } = await connected()
+    const failed = vi.fn()
+    client.onAuthFailed(failed)
+
+    receive(ws, { type: 'auth', ok: false, error: 'expired' })
+    await flush()
+    expect(failed).not.toHaveBeenCalled()
+    expect(ws.close).not.toHaveBeenCalled()
+    expect(getToken).toHaveBeenCalledTimes(1)
+
+    receive(ws, { type: 'auth', ok: true, user })
+    await flush()
+    expect(authsSent(ws)).toHaveLength(1)
+  })
+
+  it('settles a send() waiting across a getToken rejection and reconnect', async () => {
+    vi.useFakeTimers()
+    try {
+      let calls = 0
+      const getToken = vi.fn(async () => {
+        if (++calls === 2) throw new Error('login required')
+        return `token-${calls}`
+      })
+      const client = new WsClient('ws://localhost:8080/ws', { getToken })
+      const ws = MockWebSocket.getLast()!
+      open(ws)
+      await vi.advanceTimersByTimeAsync(0)
+      receive(ws, { type: 'auth', ok: true, user })
+      receive(ws, { type: 'auth', ok: false, error: 'expired' })
+      const promise = client.send('crew', 'CreatePost', {})
+      await vi.advanceTimersByTimeAsync(0)
+      expect(ws.close).toHaveBeenCalled()
+      ws.onclose?.()
+      await vi.advanceTimersByTimeAsync(2000)
+      const ws2 = MockWebSocket.getLast()!
+      expect(ws2).not.toBe(ws)
+      open(ws2)
+      await vi.advanceTimersByTimeAsync(0)
+      receive(ws2, { type: 'auth', ok: true, user })
+      await vi.advanceTimersByTimeAsync(0)
+      const cmd = commandsSent(ws2)[0]
+      receive(ws2, { id: cmd.id, ok: true })
+      await expect(promise).resolves.toBeDefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('replays a command that was in flight when the socket closed, and settles its caller', async () => {
+    vi.useFakeTimers()
+    try {
+      const getToken = tokens()
+      const client = new WsClient('ws://localhost:8080/ws', { getToken })
+      const ws = MockWebSocket.getLast()!
+      open(ws)
+      await vi.advanceTimersByTimeAsync(0)
+      receive(ws, { type: 'auth', ok: true, user })
+      const promise = client.send('crew', 'CreatePost', {})
+      await vi.advanceTimersByTimeAsync(0)
+      const cmd = commandsSent(ws)[0]
+
+      ws.onclose?.()
+      await vi.advanceTimersByTimeAsync(2000)
+      const ws2 = MockWebSocket.getLast()!
+      open(ws2)
+      await vi.advanceTimersByTimeAsync(0)
+      receive(ws2, { type: 'auth', ok: true, user })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(commandsSent(ws2).map(c => c.id)).toEqual([cmd.id])
+
+      receive(ws2, { id: cmd.id, ok: true })
+      await expect(promise).resolves.toBeDefined()
+      expect(readQueue()).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('ignores a late getToken for a socket that has since been replaced', async () => {
+    vi.useFakeTimers()
+    try {
+      const resolvers: ((t: string) => void)[] = []
+      const getToken = vi.fn(() => new Promise<string>(r => { resolvers.push(r) }))
+      new WsClient('ws://localhost:8080/ws', { getToken })
+      const ws = MockWebSocket.getLast()!
+      open(ws)
+      ws.onclose?.()
+      await vi.advanceTimersByTimeAsync(2000)
+      const ws2 = MockWebSocket.getLast()!
+      expect(ws2).not.toBe(ws)
+      open(ws2)
+      expect(getToken).toHaveBeenCalledTimes(2)
+
+      resolvers[0]('old-token')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(ws2.send).not.toHaveBeenCalled()
+      expect(ws.send).not.toHaveBeenCalled()
+
+      // the new socket's auth is still in flight: no second getToken
+      receive(ws2, { type: 'auth', ok: false, error: 'expired' })
+      expect(getToken).toHaveBeenCalledTimes(2)
+      resolvers[1]('new-token')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(authsSent(ws2)).toEqual([{ type: 'auth', token: 'new-token' }])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('sends offline send() callers after the earlier persisted queue, in order', async () => {
+    queueCommand('q1', 'A')
+    const getToken = tokens()
+    const client = new WsClient('ws://localhost:8080/ws', { getToken })
+    const ws = MockWebSocket.getLast()!
+    client.send('crew', 'B', {}).catch(() => {})
+    client.send('crew', 'C', {}).catch(() => {})
+    open(ws)
+    await flush()
+    receive(ws, { type: 'auth', ok: true, user })
+    await flush()
+    expect(commandsSent(ws).map(c => c.action)).toEqual(['A'])
+    receive(ws, { id: 'q1', ok: true })
+    await flush()
+    expect(commandsSent(ws).map(c => c.action)).toEqual(['A', 'B'])
+    receive(ws, { id: commandsSent(ws)[1].id, ok: true })
+    await flush()
+    expect(commandsSent(ws).map(c => c.action)).toEqual(['A', 'B', 'C'])
   })
 })
