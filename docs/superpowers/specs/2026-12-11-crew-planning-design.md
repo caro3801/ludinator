@@ -132,7 +132,10 @@ DISPONIBLES (4)
 
 ### 5.6 Comptes et lien compte ↔ bénévole
 - **Inscription libre** ouverte dans le realm Keycloak, et l'admin peut aussi créer des comptes. Un compte inscrit seul n'a aucun rôle : il voit « Accès en attente » (écran de la phase 4).
-- **Page Admin de Ludinator**, section « Comptes en attente » : les comptes sans rôle, avec pour chacun « Donner l'accès staff » et, dans la foulée, le choix du bénévole à lier (liste des bénévoles non liés, avec recherche). Une section « Comptes » liste aussi les comptes staff/admin et leur bénévole lié, lien modifiable ou retirable.
+- **Page Admin de Ludinator**, section « Comptes en attente » : les comptes sans rôle, avec pour chacun « Donner l'accès staff ». Le lien au bénévole se fait dans la foulée (décision validée — certains bénévoles n'auront pas de compte, donc compte et bénévole restent distincts) :
+  - si un bénévole **non lié** porte le même nom que le compte Keycloak (nom normalisé, comme pour la liste collée), il est **présélectionné** : l'admin confirme d'un clic, ou en choisit un autre ;
+  - sinon, « Donner l'accès staff » **crée le bénévole** avec le nom Keycloak et le lie (`CreateVolunteer` puis `LinkAccount`) ; l'admin peut aussi choisir un bénévole existant dans la liste des non liés (avec recherche) ;
+  - un bénévole sans compte reste un bénévole normal (affectable, présence saisie par l'admin). Une section « Comptes » liste aussi les comptes staff/admin et leur bénévole lié, lien modifiable ou retirable.
 - Le serveur parle à Keycloak via un **compte technique** (client confidentiel `ludinator-admin` en *client credentials*, rôles `realm-management` : `view-users`, `manage-users`), derrière un port `UserDirectory` (lister les comptes, donner le rôle staff), avec un adaptateur factice pour les tests.
 - Le **lien** compte ↔ bénévole est un fait du domaine Crew, event-sourcé : `AccountLinked { accountId (sub), volunteerId }`, `AccountUnlinked`. Un bénévole a au plus un compte, un compte au plus un bénévole. Supprimer un bénévole défait son lien.
 - Le serveur résout `volunteerId` de la connexion à partir de cette projection (à chaque commande, pas seulement à l'authentification, pour qu'un lien fait en cours de session prenne effet). Le client l'obtient dans `CurrentUser.volunteerId`.
@@ -227,7 +230,7 @@ Chaque plan se termine par une démo et une relecture complète.
 - Seuil de recherche, pagination éventuelle (≈ 40–100 bénévoles : pas nécessaire a priori).
 
 ## 8. Choix faits par le concepteur (à vérifier)
-- Seul l'admin lie un compte à un bénévole ; l'auto-désignation de §4.2 est abandonnée (§5.6).
+- Seul l'admin lie un compte à un bénévole ; l'auto-désignation de §4.2 est abandonnée (§5.6). Le lien est proposé par nom identique, jamais appliqué sans confirmation de l'admin.
 - Le staff ne peut prendre ou rejoindre (par « Changer ») qu'un créneau **sous le minimum**, contrôlé par le serveur.
 - Le panneau « Affecter » se ferme seul quand le minimum est atteint.
 - « Déjà présent » dans la liste collée = nom normalisé identique (espaces, casse, accents).
