@@ -1,4 +1,8 @@
-import type { ConnectionInfo } from '../ports/ConnectionStatusSource'
+/** Connection state as seen by the shell: socket up or down, and commands not yet acknowledged. */
+export interface ConnectionInfo {
+  connected: boolean
+  queueLength: number
+}
 
 function actions(n: number): string {
   return n === 1 ? '1 action' : `${n} actions`
