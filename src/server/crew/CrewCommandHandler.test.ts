@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { CrewCommandHandler } from './CrewCommandHandler'
 import { CrewProjection } from './CrewProjection'
 import { EventStore } from '../EventStore'
+import { CURRENT_EDITION } from '../../shared/edition'
 
 describe('CrewCommandHandler', () => {
   let store: EventStore
@@ -70,6 +71,22 @@ describe('CrewCommandHandler', () => {
     const assignEvent = await handler.execute('AssignVolunteer', { volunteerId, slotId })
     expect(assignEvent.type).toBe('VolunteerAssigned')
     expect((assignEvent.payload as { assignments: unknown[] }).assignments).toHaveLength(1)
+  })
+
+  it('AssignVolunteer on an empty state creates the schedule for the current edition', async () => {
+    const postEvent = await handler.execute('CreatePost', { name: 'Accueil', minVolunteers: 1 })
+    store.append({ ...postEvent, id: '1', occurredAt: new Date().toISOString() })
+    const slotEvent = await handler.execute('AddSlotToPost', {
+      postId: projection.rebuild().posts[0].id, day: 'samedi', startTime: '09:00', endTime: '12:00',
+    })
+    store.append({ ...slotEvent, id: '2', occurredAt: new Date().toISOString() })
+    const volEvent = await handler.execute('CreateVolunteer', { name: 'Alice' })
+    store.append({ ...volEvent, id: '3', occurredAt: new Date().toISOString() })
+    const state = projection.rebuild()
+    expect(state.schedule).toBeNull()
+
+    const event = await handler.execute('AssignVolunteer', { volunteerId: state.volunteers[0].id, slotId: state.posts[0].slots[0].id })
+    expect((event.payload as { editionId: string }).editionId).toBe(CURRENT_EDITION.id)
   })
 
   it('CopySlotsToPost throws when source post not found', async () => {

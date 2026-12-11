@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { FestCommandHandler } from './FestCommandHandler'
 import { FestProjection } from './FestProjection'
 import { EventStore } from '../EventStore'
+import { CURRENT_EDITION } from '../../shared/edition'
 
 describe('FestCommandHandler', () => {
   let store: EventStore
@@ -33,6 +34,12 @@ describe('FestCommandHandler', () => {
   it('AddSlotToActivity throws when activity not found', () => {
     expect(() => handler.execute('AddSlotToActivity', { activityId: 'x', day: 'saturday', startTime: '10:00', endTime: '12:00' }))
       .toThrow('Activity not found')
+  })
+
+  it('AddSubCounter on an empty state creates the entry log for the current edition', () => {
+    expect(projection.rebuild().entryLog).toBeNull()
+    const event = handler.execute('AddSubCounter', { label: 'Samedi' })
+    expect((event.payload as { editionId: string }).editionId).toBe(CURRENT_EDITION.id)
   })
 
   it('AddSubCounter creates a new log when none exists', () => {
