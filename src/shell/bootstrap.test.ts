@@ -32,7 +32,7 @@ class FakeWs {
   onCommandRejected(cb: (r: CommandRejection) => void): void { this.rejected.push(cb) }
   onAuthFailed(cb: (error: string) => void): void { this.authFailed.push(cb) }
   onConnectionChange(cb: (info: { connected: boolean; queueLength: number }) => void): void { this.connection.push(cb) }
-  reject(): void { for (const cb of this.rejected) cb({ module: 'crew', action: 'CreatePost', error: 'forbidden' }) }
+  reject(error = 'forbidden'): void { for (const cb of this.rejected) cb({ module: 'crew', action: 'CreatePost', error }) }
   failAuth(error: string): void { for (const cb of this.authFailed) cb(error) }
 }
 
@@ -134,6 +134,62 @@ describe('startApp', () => {
         .toBe("Action refusée : vous n'avez pas les droits nécessaires.")
     })
 
+    it('says nothing about rights for a domain or internal rejection', async () => {
+      const shell = mountShell()
+      const { created, createWs } = fakeWsFactory()
+      await startApp({ start: ready(ADMIN).start, createWs, shell })
+      created[0]!.reject('Volunteer already assigned on an overlapping slot')
+      created[0]!.reject('internal')
+      expect(shell.querySelector('ds-toaster .ds-toast')).toBeNull()
+    })
+
+    it('hides forbidden elements added to the page later, and only those', async () => {
+      const root = page()
+      await startApp({ start: ready(STAFF).start, createWs: fakeWsFactory().createWs, shell: mountShell(), root })
+      const late = document.createElement('div')
+      late.innerHTML = '<button id="late-admin" data-requires-role="admin"></button><span id="late-any"></span>'
+      root.append(late)
+      const marked = document.getElementById('everyone')!
+      marked.setAttribute('data-requires-role', 'admin')
+      await Promise.resolve()
+      await new Promise(resolve => setTimeout(resolve, 0))
+      expect(hidden('late-admin')).toBe(true)
+      expect(hidden('late-any')).toBe(false)
+      expect(hidden('everyone')).toBe(true)
+    })
+
+    it('a new start replaces the previous watcher (one app per page)', async () => {
+      const root = page()
+      await startApp({ start: ready(STAFF).start, createWs: fakeWsFactory().createWs, shell: null, root })
+      await startApp({ start: ready(ADMIN).start, createWs: fakeWsFactory().createWs, shell: null, root })
+      const late = document.createElement('div')
+      late.id = 'late-admin'
+      late.setAttribute('data-requires-role', 'admin')
+      root.append(late)
+      await new Promise(resolve => setTimeout(resolve, 0))
+      expect(hidden('late-admin')).toBe(false)
+    })
+
+    it('catches a failed sign-out and logs only the error name', async () => {
+      const shell = mountShell()
+      const { session, start } = ready(STAFF)
+      const failure = new TypeError('secret detail')
+      session.logout = () => Promise.reject(failure)
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const unhandled = vi.fn()
+      process.on('unhandledRejection', unhandled)
+      try {
+        await startApp({ start, createWs: fakeWsFactory().createWs, shell })
+        shell.dispatchEvent(new CustomEvent('logout-requested', { bubbles: true, composed: true }))
+        await new Promise(resolve => setTimeout(resolve, 0))
+        expect(unhandled).not.toHaveBeenCalled()
+        expect(logged).toHaveBeenCalledWith('[auth] logout failed', 'TypeError')
+      } finally {
+        process.off('unhandledRejection', unhandled)
+        logged.mockRestore()
+      }
+    })
+
     it('shows « Accès en attente » when the role is removed mid-session, and nothing for other auth errors', async () => {
       const shell = mountShell()
       const { created, createWs } = fakeWsFactory()
@@ -192,6 +248,23 @@ describe('startApp', () => {
       expect(created).toHaveLength(0)
       shell.querySelector<HTMLButtonElement>('section.ds-notice .ds-notice__actions button')!.click()
       expect(logout).toHaveBeenCalledTimes(1)
+    })
+
+    it('catches a failed sign-out from the notice too', async () => {
+      const shell = mountShell()
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const unhandled = vi.fn()
+      process.on('unhandledRejection', unhandled)
+      try {
+        await startApp({ start: async () => ({ kind: 'no-role', logout: () => Promise.reject(new Error('x')) }), shell })
+        shell.querySelector<HTMLButtonElement>('section.ds-notice .ds-notice__actions button')!.click()
+        await new Promise(resolve => setTimeout(resolve, 0))
+        expect(unhandled).not.toHaveBeenCalled()
+        expect(logged).toHaveBeenCalledWith('[auth] logout failed', 'Error')
+      } finally {
+        process.off('unhandledRejection', unhandled)
+        logged.mockRestore()
+      }
     })
   })
 

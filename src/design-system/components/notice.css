@@ -20,3 +20,5 @@
 .ds-notice--info { background: var(--color-accent-subtle); color: var(--color-accent-subtle-text); border-color: var(--color-accent); }
 .ds-notice--warning { background: var(--color-warning-bg); color: var(--color-warning-text); border-color: var(--color-warning-text); }
 .ds-notice--danger { background: var(--color-surface); color: var(--color-danger-subtle-text); border-color: var(--color-danger); }
+/* Where a notice is inserted into a page (e.g. <app-shell>): the slot itself takes no space when empty. */
+.ds-notice-slot > .ds-notice { margin: var(--space-4); }

@@ -192,7 +192,7 @@ export class AppShell extends HTMLElement {
     this.classList.add('ds-app-bar-host')
     const active = activeModule(this.pathname)
     this.drawer = this.meDrawer()
-    this.noticeSlot = el('div')
+    this.noticeSlot = el('div', 'ds-notice-slot')
     this.replaceChildren(this.appBar(active), this.noticeSlot, this.bottomNav(active), this.drawer, this.toaster)
     this.renderBadge()
     this.renderMe()
@@ -214,6 +214,8 @@ export class AppShell extends HTMLElement {
     iconEl.classList.add('ds-notice__icon')
     const title = el('h2', 'ds-notice__title', content.title)
     title.id = this.noticeTitleId
+    // Inserted on the fly: focusing its title moves the reader there and announces it.
+    title.tabIndex = -1
     const action = el('button', 'ds-button ds-button--secondary', content.action)
     action.type = 'button'
     const problem = this.currentProblem
@@ -222,6 +224,7 @@ export class AppShell extends HTMLElement {
       iconEl, title, el('p', 'ds-notice__body', content.body), el('div', 'ds-notice__actions', action))
     section.setAttribute('aria-labelledby', title.id)
     this.noticeSlot.replaceChildren(section)
+    if (this.isConnected) title.focus()
   }
 
   /** « Moi » content: identity and links follow the user; the theme choice is kept as is. */

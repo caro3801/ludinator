@@ -495,6 +495,39 @@ describe('app-shell', () => {
       expect(reload).toHaveBeenCalledTimes(1)
     })
 
+    it('places the notice in a .ds-notice-slot (design-system gutter)', () => {
+      const shell = mount()
+      shell.problem = 'no-role'
+      expect(notice(shell)!.parentElement!.classList.contains('ds-notice-slot')).toBe(true)
+    })
+
+    it('moves focus to the notice title (tabindex -1) when a problem appears', () => {
+      const shell = mount()
+      shell.problem = 'unreachable'
+      let title = notice(shell)!.querySelector<HTMLElement>('h2')!
+      expect(title.getAttribute('tabindex')).toBe('-1')
+      expect(document.activeElement).toBe(title)
+      shell.problem = 'no-role'
+      title = notice(shell)!.querySelector<HTMLElement>('h2')!
+      expect(document.activeElement).toBe(title)
+    })
+
+    it('focuses the title of a problem set before it is connected once it renders', () => {
+      const shell = document.createElement('app-shell')
+      shell.themeStore = new MemoryThemeStore()
+      shell.problem = 'no-role'
+      document.body.append(shell)
+      expect(document.activeElement).toBe(notice(shell)!.querySelector('h2'))
+    })
+
+    it('does not move focus when the problem is cleared', () => {
+      const shell = mount()
+      shell.problem = 'no-role'
+      topMe(shell).focus()
+      shell.problem = null
+      expect(document.activeElement).toBe(topMe(shell))
+    })
+
     it('replaces the notice when the problem changes and removes it on null', () => {
       const shell = mount()
       shell.problem = 'unreachable'

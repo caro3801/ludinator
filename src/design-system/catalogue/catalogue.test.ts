@@ -297,6 +297,20 @@ describe('catalogue', () => {
     expect(readFileSync('src/design-system/index.css', 'utf8')).toContain('./components/notice.css')
   })
 
+  it('notice.css gives a notice placed in a .ds-notice-slot a token gutter, and an empty slot takes no space', () => {
+    const css = readFileSync('src/design-system/components/notice.css', 'utf8')
+    expect(css).toMatch(ruleSetting('.ds-notice-slot > .ds-notice', 'margin:\\s*var\\(--space-\\d\\)'))
+    expect(css).not.toMatch(ruleSetting('.ds-notice-slot', '(?:padding|margin)'))
+  })
+
+  it('list.css: a static .ds-list__item row (div) gets no pointer or hover, only buttons and links do', () => {
+    const css = readFileSync('src/design-system/components/list.css', 'utf8')
+    expect(css).not.toMatch(/(?:^|[,}\s])\.ds-list__item:hover/)
+    expect(css).toMatch(ruleSetting('button.ds-list__item:hover', 'background'))
+    expect(css).toMatch(ruleSetting('a.ds-list__item', 'cursor:\\s*pointer'))
+    expect(css).not.toMatch(ruleSetting('.ds-list__item', 'cursor'))
+  })
+
   it('initTheme applies the stored preference', () => {
     initTheme({ load: () => 'normal', save: () => {} })
     expect(document.documentElement.dataset.theme).toBe('normal')

@@ -114,6 +114,8 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
   ```
 - Pur CSS (aucun comportement à porter) ; couleurs : paires de contraste texte/fond et bordure/fond de chaque ton, testées dans les deux thèmes.
 - a11y : `<section>` nommée par son `h2` (`aria-labelledby`) ; actions = boutons DS.
+- **Message inséré en cours de route** (ex. `shell.problem`) : une insertion silencieuse n'est ni annoncée ni trouvée. Poser `tabindex="-1"` sur le `h2` et **y déplacer le focus** à l'apparition (le lecteur d'écran lit le titre, la suite se parcourt depuis là) ; ne pas bouger le focus quand le message disparaît.
+- **Placement dans une page** : insérer le message dans un conteneur `.ds-notice-slot` ; `.ds-notice-slot > .ds-notice` reçoit la marge `--space-4` (le message ne colle pas aux bords sous la barre d'app), et le conteneur vide ne prend aucune place. `<app-shell>` en porte un sous sa barre.
 
 ### Stepper −/+ — `<ds-stepper>`
 - Quand : saisir un petit nombre au pouce (compteur d'entrées).
@@ -128,7 +130,8 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 
 ### Liste — classes `.ds-list`
 - Markup : `<ul class="ds-list">` ; chaque `<li>` contient un `.ds-list__item` (bouton ou lien, avec `.ds-list__title` et `.ds-list__meta`) et éventuellement `.ds-list__actions` (boutons icône nommés : « Modifier Bar ») ; dernier `<li>` : `<button class="ds-list__add">` (« + Nouveau… »).
-- a11y : l'élément principal est un vrai bouton/lien ; chaque action icône nomme l'élément concerné.
+- **Ligne statique** : pour une ligne qui n'est qu'une information (ex. l'identité « Camille Admin / Admin » dans « Moi »), `.ds-list__item` se pose sur un `<div>` ; seuls `button.ds-list__item` et `a.ds-list__item` reçoivent pointeur et survol, une ligne statique n'a donc pas l'air cliquable.
+- a11y : l'élément principal est un vrai bouton/lien (ou un `<div>` pour une ligne statique, sans rôle ni focus) ; chaque action icône nomme l'élément concerné.
 
 ### Panneau latéral — `<ds-drawer>`
 - Quand : éditer un élément sélectionné (plein écran sur téléphone).
@@ -189,7 +192,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 | `tokensOnly.test.ts` — `var()` | Chaque `var(--nom)` utilisé dans ces fichiers existe dans `tokens.generated.css` (attrape les fautes de frappe, qui échoueraient silencieusement dans le navigateur). |
 | `tokensOnly.test.ts` — `[hidden]` | `base.css` force `display: none` sur `[hidden]`, même sur une brique qui fixe son `display`. |
 | `tokensOnly.test.ts` — `z-index` | Aucun `z-index` numérique en dur : uniquement `--z-raised`, `--z-overlay`, `--z-toast`. |
-| `catalogue/catalogue.test.ts` | Catalogue sans violation axe, sans attribut `style`, une pastille (et une règle CSS) par token de couleur, chaque icône et chaque variante présentes ; chaque `.ds-field` a un seul `.ds-field__error`, région live permanente reliée par `aria-describedby` ; navigation : liens nommés, un seul `aria-current="page"` par `nav`, `nav.css` contient l'état actif, le point d'arrêt 40rem, `var(--z-overlay)`, la réserve `padding-block-end`, la marge de défilement `scroll-padding-block-end` sur `html`, la hauteur minimale (jamais fixe) de la barre du bas, les toasts remontés et les actions de la barre cachées sous 40rem, et seul l'actif souligné en fort contraste ; `app-bar.css` : barre collante, opaque, `--z-overlay`, `--app-bar-height`, `scroll-padding-block-start` sur `html`, `.ds-app-bar-host` en `display: contents`. |
+| `catalogue/catalogue.test.ts` | Catalogue sans violation axe, sans attribut `style`, une pastille (et une règle CSS) par token de couleur, chaque icône et chaque variante présentes ; chaque `.ds-field` a un seul `.ds-field__error`, région live permanente reliée par `aria-describedby` ; navigation : liens nommés, un seul `aria-current="page"` par `nav`, `nav.css` contient l'état actif, le point d'arrêt 40rem, `var(--z-overlay)`, la réserve `padding-block-end`, la marge de défilement `scroll-padding-block-end` sur `html`, la hauteur minimale (jamais fixe) de la barre du bas, les toasts remontés et les actions de la barre cachées sous 40rem, et seul l'actif souligné en fort contraste ; `app-bar.css` : barre collante, opaque, `--z-overlay`, `--app-bar-height`, `scroll-padding-block-start` sur `html`, `.ds-app-bar-host` en `display: contents` ; `notice.css` : marge `--space-N` sur `.ds-notice-slot > .ds-notice`, aucune sur le conteneur ; `list.css` : pointeur et survol réservés à `button`/`a.ds-list__item` (ligne statique). |
 | Tests des briques (`components/*.test.ts`) | Rôles, noms accessibles, clavier, retour du focus, minuteries. |
 
 ## Ajouter un token
