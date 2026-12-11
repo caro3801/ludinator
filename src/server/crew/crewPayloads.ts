@@ -28,6 +28,7 @@ const SHAPES: Readonly<Record<string, Readonly<Record<string, Rule>>>> = {
   SetEditionDays: { dates: stringArray },
   TakeSlot: { slotId: nonEmptyString },
   LeaveSlot: { slotId: nonEmptyString },
+  MoveToSlot: { fromSlotId: nonEmptyString, toSlotId: nonEmptyString },
   SetVolunteerPresence: { volunteerId: nonEmptyString, day: nonEmptyString, presence },
 }
 

@@ -165,6 +165,13 @@ describe('CrewProjection', () => {
     expect(state.schedule!.assignments).toHaveLength(1)
   })
 
+  it('VolunteerMoved replaces the schedule with the snapshot carried by the event', () => {
+    const store = new EventStore(':memory:')
+    const schedule = { id: 's', editionId: 'e', assignments: [{ id: 'a1', volunteerId: 'tom', slotId: 'slot-2' }] }
+    store.append({ id: 'm1', module: 'crew', type: 'VolunteerMoved', aggregateId: 's', payload: { volunteerId: 'tom', fromSlotId: 'slot-1', toSlotId: 'slot-2', schedule }, occurredAt: new Date().toISOString() })
+    expect(new CrewProjection(store).rebuild().schedule).toEqual(schedule)
+  })
+
   it('copies slots to target post from SlotsCopiedToPost', () => {
     const store = new EventStore(':memory:')
     const sourcePost = Post.create('Source', 1)

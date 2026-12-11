@@ -17,6 +17,7 @@ import { UnlinkAccount } from '../../crew/application/usecases/UnlinkAccount'
 import { SetVolunteerPresence } from '../../crew/application/usecases/SetVolunteerPresence'
 import { TakeSlot } from '../../crew/application/usecases/TakeSlot'
 import { LeaveSlot } from '../../crew/application/usecases/LeaveSlot'
+import { MoveToSlot } from '../../crew/application/usecases/MoveToSlot'
 import { SetEditionDays } from '../../crew/application/usecases/SetEditionDays'
 import { linkedVolunteerId } from '../../crew/domain/accounts/suggestVolunteer'
 import { windowsOfPosts } from '../../crew/domain/model/overlap'
@@ -104,6 +105,7 @@ type UnlinkAccountPayload = { accountId: string }
 type SetEditionDaysPayload = { dates: string[] }
 type TakeSlotPayload = { slotId: CrewSlotId }
 type LeaveSlotPayload = { slotId: CrewSlotId }
+type MoveToSlotPayload = { fromSlotId: CrewSlotId; toSlotId: CrewSlotId }
 type SetVolunteerPresencePayload = { volunteerId: VolunteerId; day: string; presence: Presence }
 
 /**
@@ -130,6 +132,7 @@ export const CREW_ACTIONS = [
   'SetVolunteerPresence',
   'TakeSlot',
   'LeaveSlot',
+  'MoveToSlot',
   'SetEditionDays',
 ] as const
 
@@ -267,6 +270,24 @@ export class CrewCommandHandler {
         const volunteerId = this.#ownVolunteerId(state, actor)
         if (!state.schedule) throw new ValidationError('not assigned')
         return new LeaveSlot().execute({ volunteerId, slotId: p.slotId, schedule: state.schedule })
+      }
+
+      case 'MoveToSlot': {
+        const p = payload as MoveToSlotPayload
+        const volunteerId = this.#ownVolunteerId(state, actor)
+        const volunteer = state.volunteers.find((v) => v.id === volunteerId)
+        if (!volunteer) throw new ForbiddenError()
+        if (!state.schedule) throw new ValidationError('not assigned')
+        for (const post of state.posts) {
+          const slot = post.slots.find((s) => s.id === p.toSlotId)
+          if (slot) {
+            return new MoveToSlot().execute({
+              volunteer, fromSlotId: p.fromSlotId, toSlot: { id: slot.id, window: slot.window }, toPost: { minVolunteers: post.minVolunteers },
+              schedule: state.schedule, windows: windowsOfPosts(state.posts), editionId: EDITION_ID,
+            })
+          }
+        }
+        throw new Error(`Slot not found: ${p.toSlotId}`)
       }
 
       case 'CopySlotsToPost': {

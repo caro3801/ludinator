@@ -473,6 +473,65 @@ describe('CrewCommandHandler', () => {
       await expect(handler.execute('LeaveSlot', { slotId: '' }, STAFF)).rejects.toBeInstanceOf(BadRequestError)
     })
 
+    describe('MoveToSlot', () => {
+      let bar2Slot: string, otherSlot: string
+      beforeEach(async () => {
+        // slotId = Bar samedi 19:00-21:00 (min 2). Add Accueil samedi 20:00-22:00 (min 2) and Cuisine samedi 21:30-23:00.
+        await run('CreatePost', { name: 'Accueil', minVolunteers: 2 })
+        const accueilId = projection.rebuild().posts[1].id
+        await run('AddSlotToPost', { postId: accueilId, day: 'samedi', startTime: '20:00', endTime: '22:00' })
+        bar2Slot = projection.rebuild().posts[1].slots[0].id
+        await run('CreatePost', { name: 'Cuisine', minVolunteers: 1 })
+        const cuisineId = projection.rebuild().posts[2].id
+        await run('AddSlotToPost', { postId: cuisineId, day: 'samedi', startTime: '21:30', endTime: '23:00' })
+        otherSlot = projection.rebuild().posts[2].slots[0].id
+      })
+      const slotsOfTom = () => (projection.rebuild().schedule?.assignments ?? []).filter((a: { volunteerId: string }) => a.volunteerId === tomId).map((a: { slotId: string }) => a.slotId)
+
+      it('moves the volunteer linked to the account, ignoring the overlap with the slot left', async () => {
+        await run('TakeSlot', { slotId }, STAFF)
+        const event = await run('MoveToSlot', { fromSlotId: slotId, toSlotId: bar2Slot, volunteerId: leaId }, STAFF)
+        expect(event.type).toBe('VolunteerMoved')
+        expect(slotsOfTom()).toEqual([bar2Slot])
+      })
+
+      it('a full target is refused with slot-full and the volunteer stays on the origin slot after replay', async () => {
+        await run('TakeSlot', { slotId }, STAFF)
+        await run('AssignVolunteer', { volunteerId: leaId, slotId: bar2Slot })
+        await run('CreateVolunteer', { name: 'Inès' })
+        const inesId = projection.rebuild().volunteers[2].id
+        await run('AssignVolunteer', { volunteerId: inesId, slotId: bar2Slot })
+        const before = store.replayModule('crew').length
+        await expect(handler.execute('MoveToSlot', { fromSlotId: slotId, toSlotId: bar2Slot }, STAFF)).rejects.toThrow('slot-full')
+        expect(store.replayModule('crew').length).toBe(before)
+        expect(slotsOfTom()).toEqual([slotId])
+      })
+
+      it('a target overlapping a third slot of the volunteer is refused with a conflict', async () => {
+        await run('TakeSlot', { slotId }, STAFF)
+        await run('TakeSlot', { slotId: otherSlot }, STAFF)
+        // Accueil 20-22 overlaps Cuisine 21:30-23
+        await expect(handler.execute('MoveToSlot', { fromSlotId: slotId, toSlotId: bar2Slot }, STAFF)).rejects.toThrow()
+        expect(slotsOfTom().sort()).toEqual([slotId, otherSlot].sort())
+      })
+
+      it('refuses when not on the origin slot, an unknown target, an account without link and a bad payload', async () => {
+        await expect(handler.execute('MoveToSlot', { fromSlotId: slotId, toSlotId: bar2Slot }, STAFF)).rejects.toThrow('not assigned')
+        await run('TakeSlot', { slotId }, STAFF)
+        await expect(handler.execute('MoveToSlot', { fromSlotId: slotId, toSlotId: 'nope' }, STAFF)).rejects.toThrow('Slot not found')
+        await expect(handler.execute('MoveToSlot', { fromSlotId: slotId, toSlotId: bar2Slot }, { id: 'u-nobody', role: 'staff' })).rejects.toThrow('forbidden')
+        await expect(handler.execute('MoveToSlot', { fromSlotId: slotId }, STAFF)).rejects.toBeInstanceOf(BadRequestError)
+      })
+
+      it('a log containing VolunteerMoved replays; an old log without it replays too', async () => {
+        await run('TakeSlot', { slotId }, STAFF)
+        const oldState = projection.rebuild()
+        expect(oldState.schedule?.assignments).toHaveLength(1)
+        await run('MoveToSlot', { fromSlotId: slotId, toSlotId: bar2Slot }, STAFF)
+        expect(projection.rebuild().schedule?.assignments.map((a: { slotId: string }) => a.slotId)).toEqual([bar2Slot])
+      })
+    })
+
     it('SetVolunteerPresence: staff for self accepted, for another forbidden, admin for anyone accepted', async () => {
       const presence = { kind: 'allDay' }
       expect((await handler.execute('SetVolunteerPresence', { volunteerId: tomId, day: 'samedi', presence }, STAFF)).type).toBe('VolunteerPresenceSet')

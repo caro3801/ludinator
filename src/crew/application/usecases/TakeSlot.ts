@@ -2,7 +2,7 @@ import { Volunteer } from '../../domain/model/Volunteer'
 import { Schedule } from '../../domain/model/Schedule'
 import { TimeWindow } from '../../domain/model/TimeWindow'
 import { SlotWindows } from '../../domain/model/overlap'
-import { SlotFullError } from '../../domain/errors/SlotFullError'
+import { ensureSlotHasRoom } from './ensureSlotHasRoom'
 import { VolunteerAssigned } from '../../domain/events'
 import { EditionId, VolunteerId, SlotId } from '../../../shared/types'
 
@@ -20,9 +20,7 @@ export class TakeSlot {
   execute({ volunteer: volunteerData, slot, post, schedule: scheduleData, windows, editionId }: TakeSlotParams): VolunteerAssigned {
     const volunteer = Volunteer.fromJSON(volunteerData)
     const schedule = scheduleData ? Schedule.fromJSON(scheduleData) : Schedule.create(editionId)
-    const taken = schedule.getAssignmentsForSlot(slot.id)
-    // Already on the slot: let Schedule.assign report 'already assigned' rather than 'slot-full'.
-    if (taken.length >= post.minVolunteers && !taken.some(a => a.volunteerId === volunteer.id)) throw new SlotFullError()
+    ensureSlotHasRoom(schedule, slot.id, volunteer.id, post.minVolunteers)
     schedule.assign(volunteer, { id: slot.id, window: TimeWindow.fromJSON(slot.window) }, windows)
     return new VolunteerAssigned({ schedule: schedule.toJSON() })
   }

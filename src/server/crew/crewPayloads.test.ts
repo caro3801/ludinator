@@ -89,4 +89,10 @@ describe('validateCrewPayload (SetEditionDays)', () => {
       expect(() => validateCrewPayload(action, null)).toThrow(BadRequestError)
     }
   })
+
+  it('MoveToSlot requires non-empty fromSlotId and toSlotId', () => {
+    expect(() => validateCrewPayload('MoveToSlot', { fromSlotId: 'a', toSlotId: 'b' })).not.toThrow()
+    for (const payload of [{ fromSlotId: '', toSlotId: 'b' }, { fromSlotId: 'a' }, { toSlotId: 'b' }, null])
+      expect(() => validateCrewPayload('MoveToSlot', payload)).toThrow(BadRequestError)
+  })
 })

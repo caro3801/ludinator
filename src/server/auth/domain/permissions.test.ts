@@ -18,8 +18,8 @@ describe('canExecute', () => {
     expect(canExecute('staff', 'crew', 'UnlinkAccount')).toBe(false)
     expect(canExecute('admin', 'crew', 'UnlinkAccount')).toBe(true)
   })
-  it('staff can take and leave slots and set presence (the handler checks ownership)', () => {
-    for (const action of ['TakeSlot', 'LeaveSlot', 'SetVolunteerPresence']) {
+  it('staff can take, leave and move slots and set presence (the handler checks ownership)', () => {
+    for (const action of ['TakeSlot', 'LeaveSlot', 'MoveToSlot', 'SetVolunteerPresence']) {
       expect(canExecute('staff', 'crew', action)).toBe(true)
       expect(canExecute('admin', 'crew', action)).toBe(true)
     }

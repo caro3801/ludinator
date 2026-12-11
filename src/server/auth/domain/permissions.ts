@@ -22,6 +22,7 @@ export const PERMISSIONS: Readonly<Record<string, Readonly<Record<string, readon
     SetVolunteerPresence: BOTH,
     TakeSlot: BOTH,
     LeaveSlot: BOTH,
+    MoveToSlot: BOTH,
     SetEditionDays: ADMIN,
     UpdatePostLocation: ADMIN,
     UpdatePostMinVolunteers: ADMIN,
