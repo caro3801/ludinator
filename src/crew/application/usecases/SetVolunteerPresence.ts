@@ -1,6 +1,6 @@
 import { VolunteerPresenceSet } from '../../domain/events'
 import { ValidationError } from '../../domain/errors/ValidationError'
-import { assertValidPresence, type Presence } from '../../domain/model/Presence'
+import { normalizePresence, type Presence } from '../../domain/model/Presence'
 import type { VolunteerId } from '../../../shared/types'
 
 interface SetVolunteerPresenceParams {
@@ -18,7 +18,6 @@ export class SetVolunteerPresence {
     }
     const normalizedDay = day.trim().toLowerCase()
     if (normalizedDay === '') throw new ValidationError('Day is required')
-    assertValidPresence(presence)
-    return new VolunteerPresenceSet({ volunteerId, day: normalizedDay, presence })
+    return new VolunteerPresenceSet({ volunteerId, day: normalizedDay, presence: normalizePresence(presence) })
   }
 }

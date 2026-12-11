@@ -39,6 +39,44 @@ describe('CrewCommandHandler', () => {
       .rejects.toThrow('Post not found')
   })
 
+  describe('slot input validation (new input strict, old log lenient)', () => {
+    const seedLegacyPost = () => {
+      const badSlot = { id: 's-old', postId: 'p-old', window: { day: '', startTime: '', endTime: '' } }
+      store.append({ id: 'e1', module: 'crew', type: 'PostCreated', aggregateId: 'p-old', payload: { id: 'p-old', name: 'Bar', minVolunteers: 1, slots: [] }, occurredAt: '2024-01-01T10:00:00.000Z' })
+      store.append({ id: 'e2', module: 'crew', type: 'SlotAddedToPost', aggregateId: 'p-old', payload: { id: 'p-old', name: 'Bar', minVolunteers: 1, slots: [badSlot] }, occurredAt: '2024-01-01T10:00:01.000Z' })
+    }
+
+    it.each([
+      { day: '', startTime: '09:00', endTime: '12:00' },
+      { day: 'samedi', startTime: '', endTime: '12:00' },
+      { day: 'samedi', startTime: '09:00', endTime: '25:00' },
+    ])('AddSlotToPost refuses %j with a ValidationError', async input => {
+      const postEvent = await handler.execute('CreatePost', { name: 'Accueil', minVolunteers: 1 })
+      store.append({ ...postEvent, id: 'p', occurredAt: new Date().toISOString() })
+      const postId = projection.rebuild().posts[0].id
+      await expect(handler.execute('AddSlotToPost', { postId, ...input })).rejects.toBeInstanceOf(ValidationError)
+    })
+
+    it('an old log holding a malformed slot still replays and accepts new valid slots', async () => {
+      seedLegacyPost()
+      expect(projection.rebuild().posts[0].slots).toHaveLength(1)
+      const event = await handler.execute('AddSlotToPost', { postId: 'p-old', day: 'samedi', startTime: '09:00', endTime: '12:00' })
+      expect((event.payload as { slots: unknown[] }).slots).toHaveLength(2)
+    })
+
+    it('assigning to a valid slot works next to an old malformed slot', async () => {
+      seedLegacyPost()
+      const slotEvent = await handler.execute('AddSlotToPost', { postId: 'p-old', day: 'samedi', startTime: '09:00', endTime: '12:00' })
+      store.append({ ...slotEvent, id: 'e3', occurredAt: '2024-01-01T10:00:02.000Z' })
+      const volEvent = await handler.execute('CreateVolunteer', { name: 'Alice' })
+      store.append({ ...volEvent, id: 'e4', occurredAt: '2024-01-01T10:00:03.000Z' })
+      const state = projection.rebuild()
+      const slotId = state.posts[0].slots.find(s => s.id !== 's-old')!.id
+      const event = await handler.execute('AssignVolunteer', { volunteerId: state.volunteers[0].id, slotId })
+      expect(event.type).toBe('VolunteerAssigned')
+    })
+  })
+
   it('AssignVolunteer throws when volunteer not found', async () => {
     await expect(handler.execute('AssignVolunteer', { volunteerId: 'x', slotId: 'y' }))
       .rejects.toThrow('Volunteer not found')

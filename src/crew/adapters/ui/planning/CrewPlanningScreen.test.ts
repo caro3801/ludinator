@@ -282,12 +282,12 @@ describe('CrewPlanningScreen', () => {
 
     it('restores a hidden item and toasts the message when the deletion is refused', async () => {
       const { screen, send } = mount()
-      send.mockRejectedValue(new Error('Poste utilisé'))
+      send.mockRejectedValue(new Error('Post not found: bar'))
       header(screen, 'Bar').click()
       button(drawerOf(screen), 'Supprimer le poste').click()
       lastToast(screen).onClose!('dismiss')
       await new Promise(r => setTimeout(r, 0))
-      expect(toastOf(screen)).toHaveBeenLastCalledWith({ message: 'Poste utilisé' })
+      expect(toastOf(screen)).toHaveBeenLastCalledWith({ message: "Cet élément n'existe plus." })
       expect(header(screen, 'Bar')).toBeDefined()
     })
 

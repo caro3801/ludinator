@@ -77,14 +77,14 @@ describe('PostDrawer', () => {
   })
 
   it('shows the rejection of a field save in that field error', async () => {
-    const send = vi.fn().mockRejectedValue(new Error('Nom déjà pris'))
+    const send = vi.fn().mockRejectedValue(new Error('Post not found: bar'))
     const { drawer } = mount('bar', fixtureA, send)
     type(input(drawer, 'Nom'), 'Cuisine')
     blur(input(drawer, 'Nom'))
     await flush()
     const nom = input(drawer, 'Nom')
     const err = drawer.querySelector(`#${nom.getAttribute('aria-describedby')!.split(' ').pop()}`)!
-    expect(err.textContent).toContain('Nom déjà pris')
+    expect(err.textContent).toContain("Cet élément n'existe plus.")
     expect(nom.getAttribute('aria-invalid')).toBe('true')
   })
 
@@ -221,19 +221,115 @@ describe('PostDrawer', () => {
     expect(jour.getAttribute('aria-describedby')!.split(' ')).toContain(region.id)
   })
 
-  it('shows other slot errors as their message and never the word forbidden', async () => {
-    const send = vi.fn().mockRejectedValueOnce(new Error('Fin avant début')).mockRejectedValueOnce(new Error('forbidden'))
+  it('never shows the word forbidden under the slot', async () => {
+    const send = vi.fn().mockRejectedValueOnce(new Error('startTime must be before endTime')).mockRejectedValueOnce(new Error('forbidden'))
     const { drawer } = mount('bar', fixtureA, send)
     button(drawer, '+ Ajouter un créneau').click()
     type(input(drawer, 'Début'), '10:00')
-    type(input(drawer, 'Fin'), '09:00')
+    type(input(drawer, 'Fin'), '11:00')
     button(drawer, 'Ajouter').click()
     await flush()
-    expect(drawer.textContent).toContain('Fin avant début')
+    expect(drawer.textContent).toContain("L'heure de fin doit suivre l'heure de début.")
     button(drawer, 'Ajouter').click()
     await flush()
     expect(drawer.textContent).not.toContain('forbidden')
-    expect(drawer.textContent).not.toContain('Fin avant début')
+    expect(drawer.textContent).not.toContain("L'heure de fin doit suivre")
+  })
+
+  describe('field checks before sending (French messages)', () => {
+    const errorOf = (drawer: PostDrawer, label: string) =>
+      input(drawer, label).closest('.ds-field')!.querySelector('.ds-field__error')!.textContent
+    const MIN = "Le minimum doit être un nombre entier d'au moins 1."
+
+    it.each(['0', '-2', '1.5', ''])('refuses the minimum %j without sending', value => {
+      const { drawer, send } = mount('bar')
+      type(input(drawer, 'Minimum'), value)
+      blur(input(drawer, 'Minimum'))
+      expect(send).not.toHaveBeenCalled()
+      expect(errorOf(drawer, 'Minimum')).toBe(MIN)
+    })
+
+    it('does not create a post whose minimum is invalid', () => {
+      const { drawer, send } = mount(null)
+      type(input(drawer, 'Minimum'), '0')
+      type(input(drawer, 'Nom'), 'Parking')
+      blur(input(drawer, 'Nom'))
+      expect(send).not.toHaveBeenCalled()
+      expect(errorOf(drawer, 'Minimum')).toBe(MIN)
+    })
+
+    it('refuses a location longer than 120 characters without sending', () => {
+      const { drawer, send } = mount('bar')
+      type(input(drawer, 'Lieu'), 'x'.repeat(121))
+      blur(input(drawer, 'Lieu'))
+      expect(send).not.toHaveBeenCalled()
+      expect(errorOf(drawer, 'Lieu')).toBe('Le lieu ne doit pas dépasser 120 caractères.')
+    })
+
+    it('translates a server refusal of the minimum', async () => {
+      const { drawer } = mount('bar', fixtureA, vi.fn().mockRejectedValue(new Error('minVolunteers must be a positive integer')))
+      type(input(drawer, 'Minimum'), '4')
+      blur(input(drawer, 'Minimum'))
+      await flush()
+      expect(errorOf(drawer, 'Minimum')).toBe(MIN)
+    })
+  })
+
+  describe('slot form checks before sending', () => {
+    const errorOf = (drawer: PostDrawer, label: string) =>
+      input(drawer, label).closest('.ds-field')!.querySelector('.ds-field__error')!.textContent
+
+    it('asks for the missing hours under their fields, sends nothing, focuses Début', () => {
+      const { drawer, send } = mount('bar')
+      button(drawer, '+ Ajouter un créneau').click()
+      button(drawer, 'Ajouter').click()
+      expect(send).not.toHaveBeenCalled()
+      expect(errorOf(drawer, 'Début')).toBe("Indique l'heure de début.")
+      expect(errorOf(drawer, 'Fin')).toBe("Indique l'heure de fin.")
+      expect(errorOf(drawer, 'Jour')).toBe('')
+      expect(input(drawer, 'Début').getAttribute('aria-invalid')).toBe('true')
+      expect(document.activeElement).toBe(input(drawer, 'Début'))
+    })
+
+    it('asks for the day when no festival day is configured and the text is blank', () => {
+      const { drawer, send } = mount('bar', { ...fixtureA, editionDays: [] })
+      button(drawer, '+ Ajouter un créneau').click()
+      type(input(drawer, 'Jour'), '   ')
+      type(input(drawer, 'Début'), '09:00')
+      type(input(drawer, 'Fin'), '10:00')
+      button(drawer, 'Ajouter').click()
+      expect(send).not.toHaveBeenCalled()
+      expect(errorOf(drawer, 'Jour')).toBe('Indique le jour.')
+      expect(document.activeElement).toBe(input(drawer, 'Jour'))
+    })
+
+    it('refuses an end not after the start, under Fin', () => {
+      const { drawer, send } = mount('bar')
+      button(drawer, '+ Ajouter un créneau').click()
+      type(input(drawer, 'Début'), '10:00')
+      type(input(drawer, 'Fin'), '09:00')
+      button(drawer, 'Ajouter').click()
+      expect(send).not.toHaveBeenCalled()
+      expect(errorOf(drawer, 'Fin')).toBe("L'heure de fin doit suivre l'heure de début.")
+    })
+
+    it('keeps the field errors when a new view arrives', () => {
+      const { drawer } = mount('bar')
+      button(drawer, '+ Ajouter un créneau').click()
+      button(drawer, 'Ajouter').click()
+      drawer.view = { ...fixtureA }
+      expect(errorOf(drawer, 'Début')).toBe("Indique l'heure de début.")
+    })
+
+    it('sends a trimmed day', () => {
+      const { drawer, send } = mount('bar', { ...fixtureA, editionDays: [] })
+      button(drawer, '+ Ajouter un créneau').click()
+      type(input(drawer, 'Jour'), ' samedi ')
+      type(input(drawer, 'Début'), '09:00')
+      type(input(drawer, 'Fin'), '10:00')
+      button(drawer, 'Ajouter').click()
+      expect(send).toHaveBeenCalledWith('AddSlotToPost', { postId: 'bar', day: 'samedi', startTime: '09:00', endTime: '10:00' })
+    })
   })
 
   it('copies the slots of another post into this one', () => {

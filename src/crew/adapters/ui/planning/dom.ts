@@ -67,9 +67,3 @@ export function field<C extends FieldControl>(label: string, control: C, hint?: 
     },
   }
 }
-
-/** Refusal text for a field; null for « forbidden », which the shell already announces. */
-export function refusalMessage(err: unknown): string | null {
-  const message = err instanceof Error ? err.message : String(err)
-  return message === 'forbidden' ? null : message
-}

@@ -218,11 +218,11 @@ describe('AssignDrawer', () => {
   })
 
   it('toasts other refusals but never forbidden', async () => {
-    const send = vi.fn().mockRejectedValueOnce(new Error('Slot is full')).mockRejectedValueOnce(new Error('forbidden'))
+    const send = vi.fn().mockRejectedValueOnce(new Error('already assigned')).mockRejectedValueOnce(new Error('forbidden'))
     const { drawer, toast } = mount(fixtureA, send)
     button(drawer, 'Affecter Tom').click()
     await flush()
-    expect(toast).toHaveBeenCalledWith({ message: 'Slot is full' })
+    expect(toast).toHaveBeenCalledWith({ message: 'Déjà affecté·e à ce créneau.' })
     toast.mockClear()
     button(drawer, 'Affecter Tom').click()
     await flush()

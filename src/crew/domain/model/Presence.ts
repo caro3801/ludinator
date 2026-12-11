@@ -33,3 +33,17 @@ export function assertValidPresence(presence: Presence): void {
     throw new ValidationError('Presence range: from must be before to')
   }
 }
+
+/** A fresh, validated presence holding only its own fields (new input; extra properties are dropped). */
+export function normalizePresence(presence: Presence): Presence {
+  switch (presence.kind) {
+    case 'absent': return { kind: 'absent' }
+    case 'allDay': return { kind: 'allDay' }
+    case 'range': {
+      const range: Presence = { kind: 'range', from: presence.from, to: presence.to }
+      assertValidPresence(range)
+      return range
+    }
+    default: throw new ValidationError('Unknown presence kind')
+  }
+}

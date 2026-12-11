@@ -3,11 +3,30 @@ import { el, field } from './dom'
 
 export interface SlotDraft { day: string; startTime: string; endTime: string }
 
+export type SlotField = keyof SlotDraft
+/** One message per field at fault; a server refusal with no field of its own goes under Jour. */
+export type SlotErrors = Partial<Record<SlotField, string>>
+
+const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/
+
+/** Checks a slot before it is sent: required day and hours, HH:MM, end after start. */
+export function validateSlotDraft({ day, startTime, endTime }: SlotDraft): SlotErrors {
+  const errors: SlotErrors = {}
+  if (day.trim() === '') errors.day = 'Indique le jour.'
+  if (startTime === '') errors.startTime = "Indique l'heure de début."
+  else if (!HH_MM.test(startTime)) errors.startTime = 'Heure invalide.'
+  if (endTime === '') errors.endTime = "Indique l'heure de fin."
+  else if (!HH_MM.test(endTime)) errors.endTime = 'Heure invalide.'
+  if (!errors.startTime && !errors.endTime && startTime >= endTime) {
+    errors.endTime = "L'heure de fin doit suivre l'heure de début."
+  }
+  return errors
+}
+
 interface Options {
   days: readonly FestivalDay[]
   draft: SlotDraft
-  /** Refusal shown in the first field's error region (the slot's, whatever the field at fault). */
-  error: string | null
+  errors: SlotErrors
   submitLabel: 'Ajouter' | 'Enregistrer'
   onSubmit(): void
   onCancel(): void
@@ -43,12 +62,13 @@ function timeControl(value: string): HTMLInputElement {
 /** Three fields (Jour, Début, Fin) and their buttons; the draft is updated as the user types. */
 export interface SlotForm {
   root: HTMLElement
-  /** Changes the text of the existing live region (announced), and flags the Jour field. */
-  setError(message: string | null): void
+  /** Changes the text of the existing live regions (announced), and flags the fields at fault. */
+  setErrors(errors: SlotErrors): void
+  /** Focuses the first field at fault (Jour when none). */
   focusError(): void
 }
 
-export function slotForm({ days, draft, error, submitLabel, onSubmit, onCancel }: Options): SlotForm {
+export function slotForm({ days, draft, errors, submitLabel, onSubmit, onCancel }: Options): SlotForm {
   const jour = field('Jour', dayControl(days, draft))
   const debut = field('Début', timeControl(draft.startTime))
   const fin = field('Fin', timeControl(draft.endTime))
@@ -61,7 +81,11 @@ export function slotForm({ days, draft, error, submitLabel, onSubmit, onCancel }
   bind(jour.control, 'day', 'slot-field:day')
   bind(debut.control, 'startTime', 'slot-field:start')
   bind(fin.control, 'endTime', 'slot-field:end')
-  if (error) jour.setError(error)
+  const fields = { day: jour, startTime: debut, endTime: fin }
+  const order: SlotField[] = ['day', 'startTime', 'endTime']
+  const setErrors = (next: SlotErrors) => { for (const key of order) fields[key].setError(next[key] ?? null) }
+  let current = errors
+  setErrors(current)
 
   const submit = el('button', 'ds-button ds-button--primary', submitLabel)
   submit.type = 'button'
@@ -72,7 +96,7 @@ export function slotForm({ days, draft, error, submitLabel, onSubmit, onCancel }
   cancel.addEventListener('click', onCancel)
   return {
     root: el('div', undefined, jour.root, debut.root, fin.root, el('div', undefined, submit, cancel)),
-    setError: message => jour.setError(message),
-    focusError: () => jour.control.focus(),
+    setErrors: next => { current = next; setErrors(next) },
+    focusError: () => fields[order.find(key => current[key]) ?? 'day'].control.focus(),
   }
 }

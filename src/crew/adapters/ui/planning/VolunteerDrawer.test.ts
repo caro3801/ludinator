@@ -63,12 +63,12 @@ describe('VolunteerDrawer', () => {
   })
 
   it('shows the refusal in the name field error', async () => {
-    const { drawer } = mount('karim', fixtureA, vi.fn().mockRejectedValue(new Error('Nom déjà utilisé')))
+    const { drawer } = mount('karim', fixtureA, vi.fn().mockRejectedValue(new Error('Un bénévole avec le nom "X" existe déjà.')))
     const nom = input(drawer, 'Nom')
     nom.value = 'Tom'
     nom.dispatchEvent(new Event('blur'))
     await flush()
-    expect(drawer.querySelector('.ds-field__error')!.textContent).toContain('Nom déjà utilisé')
+    expect(drawer.querySelector('.ds-field__error')!.textContent).toContain('Un bénévole avec le nom "X" existe déjà.')
   })
 
   it('shows Aucun compte without any link, and Relié au compte when linked', () => {
@@ -103,10 +103,10 @@ describe('VolunteerDrawer', () => {
   })
 
   it('toasts a refusal of Retirer but not forbidden', async () => {
-    const { drawer, toast } = mount('karim', fixtureA, vi.fn().mockRejectedValue(new Error('Refusé')))
+    const { drawer, toast } = mount('karim', fixtureA, vi.fn().mockRejectedValue(new Error('internal')))
     drawer.querySelector<HTMLButtonElement>('[aria-label^="Retirer vendredi"]')!.click()
     await flush()
-    expect(toast).toHaveBeenCalledWith({ message: 'Refusé' })
+    expect(toast).toHaveBeenCalledWith({ message: 'Action impossible.' })
     toast.mockClear()
     document.body.replaceChildren()
     const f = mount('karim', fixtureA, vi.fn().mockRejectedValue(new Error('forbidden')))

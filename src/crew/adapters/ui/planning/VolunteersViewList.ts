@@ -5,7 +5,8 @@ import { formatHours } from '../../../application/planning/format'
 import { volunteersView, type VolunteerRow } from '../../../application/planning/volunteersView'
 import { BulkAddVolunteers } from './BulkAddVolunteers'
 import './BulkAddVolunteers'
-import { el, field, refusalMessage, shellToast, type Field } from './dom'
+import { el, field, shellToast, type Field } from './dom'
+import { refusalMessage } from './refusals'
 
 const NO_FILTERS: PlanningFilters = { days: new Set(), todoOnly: false, search: '' }
 

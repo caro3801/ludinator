@@ -95,7 +95,7 @@ describe('BulkAddVolunteers', () => {
   it('stops at the first failure: failed and unsent names stay, toast K sur N', async () => {
     const send = vi.fn()
       .mockResolvedValueOnce({})
-      .mockRejectedValueOnce(new Error('Nom déjà utilisé'))
+      .mockRejectedValueOnce(new Error('Un bénévole avec le nom "X" existe déjà.'))
     const { panel, toast } = mount(send)
     paste(panel, 'A\nB\nC')
     ;(submit(panel) as HTMLButtonElement).click()
@@ -103,7 +103,7 @@ describe('BulkAddVolunteers', () => {
     expect(send).toHaveBeenCalledTimes(2)
     expect(area(panel).value).toBe('B\nC')
     expect(toast).toHaveBeenCalledWith({ message: '1 sur 3 ajoutés' })
-    expect(panel.querySelector('.ds-field__error')!.textContent).toContain('Nom déjà utilisé')
+    expect(panel.querySelector('.ds-field__error')!.textContent).toContain('Un bénévole avec le nom "X" existe déjà.')
     expect(status(panel).textContent).toBe('2 nouveaux')
   })
 

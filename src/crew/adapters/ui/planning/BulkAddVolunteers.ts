@@ -1,6 +1,7 @@
 import type { ToastOptions } from '../../../../design-system/components/DsToaster'
 import { parseVolunteerList } from '../../../application/planning/bulkAdd'
-import { el, field, refusalMessage, shellToast, type Field } from './dom'
+import { el, field, shellToast, type Field } from './dom'
+import { refusalMessage } from './refusals'
 
 const addLabel = (n: number): string => `Ajouter ${n} ${n <= 1 ? 'bénévole' : 'bénévoles'}`
 

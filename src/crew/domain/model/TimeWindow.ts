@@ -1,15 +1,29 @@
 import { ValidationError } from '../errors/ValidationError'
 
+const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/
+
+function isHHMM(value: unknown): value is string {
+  return typeof value === 'string' && HH_MM.test(value)
+}
+
 export class TimeWindow {
   #day: string
   #startTime: string
   #endTime: string
 
+  /** Set only while fromJSON runs: replayed windows are trusted as stored (R33). */
+  static #replaying = false
+
+  /** Validates new input: day required (trimmed, lowercased), HH:MM times, start before end. */
   constructor(day: string, startTime: string, endTime: string) {
-    if (startTime >= endTime) {
-      throw new ValidationError('startTime must be before endTime')
+    const normalizedDay = typeof day === 'string' ? day.trim().toLowerCase() : ''
+    if (!TimeWindow.#replaying) {
+      if (normalizedDay === '') throw new ValidationError('day is required')
+      if (!isHHMM(startTime)) throw new ValidationError('startTime must be HH:MM')
+      if (!isHHMM(endTime)) throw new ValidationError('endTime must be HH:MM')
+      if (startTime >= endTime) throw new ValidationError('startTime must be before endTime')
     }
-    this.#day = day.toLowerCase()
+    this.#day = normalizedDay
     this.#startTime = startTime
     this.#endTime = endTime
   }
@@ -33,7 +47,13 @@ export class TimeWindow {
     return { day: this.#day, startTime: this.#startTime, endTime: this.#endTime }
   }
 
+  /** Rebuilds a stored window without validating it, so an old log always replays. */
   static fromJSON(data: { day: string, startTime: string, endTime: string }): TimeWindow {
-    return new TimeWindow(data.day, data.startTime, data.endTime)
+    TimeWindow.#replaying = true
+    try {
+      return new TimeWindow(data.day, data.startTime, data.endTime)
+    } finally {
+      TimeWindow.#replaying = false
+    }
   }
 }

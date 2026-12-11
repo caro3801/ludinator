@@ -124,12 +124,12 @@ describe('VolunteersViewList', () => {
     })
 
     it('puts the name back and shows the refusal in the field error', async () => {
-      const { list } = mount(fixtureA, false, NONE, vi.fn().mockRejectedValue(new Error('Nom déjà utilisé')))
+      const { list } = mount(fixtureA, false, NONE, vi.fn().mockRejectedValue(new Error('Un bénévole avec le nom "X" existe déjà.')))
       typeIn(field(list), 'Léa')
       enter(field(list))
       await flush()
       expect(field(list).value).toBe('Léa')
-      expect(list.querySelector('.ds-field__error')!.textContent).toContain('Nom déjà utilisé')
+      expect(list.querySelector('.ds-field__error')!.textContent).toContain('Un bénévole avec le nom "X" existe déjà.')
       expect(field(list).getAttribute('aria-invalid')).toBe('true')
     })
 

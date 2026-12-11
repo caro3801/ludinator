@@ -1,7 +1,7 @@
 import type { ToastOptions } from '../../../../design-system/components/DsToaster'
 import type { CrewView } from '../../../application/planning/CrewView'
 import { conflictingVolunteerId } from '../../../domain/errors/ConflictError'
-import { refusalMessage } from './dom'
+import { rawRefusal, refusalMessage } from './refusals'
 
 export interface AssignmentDeps {
   send(action: string, payload: unknown): Promise<unknown>
@@ -11,8 +11,7 @@ export interface AssignmentDeps {
 
 /** Toasts why an assignment command was refused (never « forbidden », which the shell announces). */
 export function refuseAssignment(deps: AssignmentDeps, err: unknown, name: string): void {
-  const message = err instanceof Error ? err.message : String(err)
-  const conflicting = conflictingVolunteerId(message)
+  const conflicting = conflictingVolunteerId(rawRefusal(err))
   if (conflicting !== null) {
     const who = deps.view()?.volunteers.find(v => v.id === conflicting)?.name ?? name
     deps.toast({ message: `${who} est déjà pris sur un créneau qui chevauche.` })

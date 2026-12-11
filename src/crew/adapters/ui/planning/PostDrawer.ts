@@ -2,12 +2,16 @@ import type { ToastOptions } from '../../../../design-system/components/DsToaste
 import type { CrewView, PostView, SlotView } from '../../../application/planning/CrewView'
 import { conflictingVolunteerId } from '../../../domain/errors/ConflictError'
 import { festivalDays } from '../../../domain/edition/editionDays'
-import { el, field, refusalMessage, shellToast, type Field } from './dom'
+import { el, field, shellToast, type Field } from './dom'
+import { rawRefusal, refusalMessage } from './refusals'
 import type { DeletionRequester } from './pendingDeletions'
-import { slotForm, type SlotDraft, type SlotForm } from './slotForm'
+import { slotForm, validateSlotDraft, type SlotDraft, type SlotErrors, type SlotForm } from './slotForm'
 
 /** Fired when the drawer heading changes: detail { heading }. */
 export const HEADING_CHANGE = 'heading-change'
+
+/** Same bound as the Post aggregate. */
+const MAX_LOCATION = 120
 
 type Editing = { kind: 'new' } | { kind: 'slot'; slotId: string }
 
@@ -29,7 +33,7 @@ export class PostDrawer extends HTMLElement {
   private adopting: { name: string; known: ReadonlySet<string> } | null = null
   private editing: Editing | null = null
   private draft: SlotDraft = { day: '', startTime: '', endTime: '' }
-  private slotError: string | null = null
+  private slotErrors: SlotErrors = {}
   private openForm: SlotForm | null = null
   private lastDay = ''
 
@@ -50,7 +54,7 @@ export class PostDrawer extends HTMLElement {
     this.currentId = id
     this.adopting = null
     this.editing = null
-    this.slotError = null
+    this.slotErrors = {}
     this.lastDay = ''
     this.build()
     this.refresh()
@@ -137,10 +141,23 @@ export class PostDrawer extends HTMLElement {
     }
   }
 
+  /** The minimum typed, or null (and the field flagged) when it is not an integer ≥ 1. */
+  private readMin(): number | null {
+    const raw = this.min.control.value.trim()
+    const value = Number(raw)
+    if (raw === '' || !Number.isInteger(value) || value < 1) {
+      this.min.setError("Le minimum doit être un nombre entier d'au moins 1.")
+      return null
+    }
+    return value
+  }
+
   private create(name: string): void {
-    const minVolunteers = Number.parseInt(this.min.control.value, 10)
+    const minVolunteers = this.readMin()
+    if (minVolunteers === null) return
+    this.min.setError(null)
     this.adopting = { name, known: new Set((this.currentView?.posts ?? []).map(p => p.id)) }
-    void this.run(this.name, this.send('CreatePost', { name, minVolunteers: Number.isFinite(minVolunteers) ? minVolunteers : 1 }))
+    void this.run(this.name, this.send('CreatePost', { name, minVolunteers }))
       .then(ok => { if (!ok) this.adopting = null; else this.checkAdoption(); this.refresh() })
   }
 
@@ -157,8 +174,8 @@ export class PostDrawer extends HTMLElement {
   private saveMin(): void {
     const post = this.post
     if (!post) return
-    const value = Number.parseInt(this.min.control.value, 10)
-    if (!Number.isFinite(value)) return this.min.setError('Indique un nombre entier.')
+    const value = this.readMin()
+    if (value === null) return
     if (value === post.minVolunteers) return this.min.setError(null)
     void this.run(this.min, this.send('UpdatePostMinVolunteers', { postId: post.id, minVolunteers: value }))
   }
@@ -167,6 +184,7 @@ export class PostDrawer extends HTMLElement {
     const post = this.post
     const location = this.location.control.value.trim()
     if (!post || location === post.location) return
+    if (location.length > MAX_LOCATION) return this.location.setError('Le lieu ne doit pas dépasser 120 caractères.')
     void this.run(this.location, this.send('UpdatePostLocation', { postId: post.id, location }))
   }
 
@@ -179,7 +197,7 @@ export class PostDrawer extends HTMLElement {
   private startEditing(editing: Editing): void {
     const slot = editing.kind === 'slot' ? this.post?.slots.find(s => s.id === editing.slotId) : undefined
     this.editing = editing
-    this.slotError = null
+    this.slotErrors = {}
     this.draft = slot
       ? { day: slot.window.day, startTime: slot.window.startTime, endTime: slot.window.endTime }
       : { day: this.lastDay, startTime: '', endTime: '' }
@@ -189,7 +207,7 @@ export class PostDrawer extends HTMLElement {
 
   private stopEditing(focusKey: string): void {
     this.editing = null
-    this.slotError = null
+    this.slotErrors = {}
     this.renderSlots(focusKey)
   }
 
@@ -197,29 +215,34 @@ export class PostDrawer extends HTMLElement {
     const post = this.post
     const editing = this.editing
     if (!post || !editing) return
-    const { day, startTime, endTime } = this.draft
+    const day = this.draft.day.trim()
+    const { startTime, endTime } = this.draft
+    const invalid = validateSlotDraft({ day, startTime, endTime })
+    if (Object.keys(invalid).length > 0) return this.showSlotErrors(invalid)
     const command = editing.kind === 'new'
       ? this.send('AddSlotToPost', { postId: post.id, day, startTime, endTime })
       : this.send('UpdateSlotInPost', { postId: post.id, slotId: editing.slotId, day, startTime, endTime })
     try {
       await command
     } catch (err) {
-      // Keep the form node: the permanent live region changes text in place, so it is announced.
-      this.slotError = this.slotRefusal(err)
-      this.openForm?.setError(this.slotError)
-      this.openForm?.focusError()
-      return
+      const message = this.slotRefusal(err)
+      return this.showSlotErrors(message === null ? {} : { day: message })
     }
     if (editing.kind === 'new') this.lastDay = day
     this.stopEditing(editing.kind === 'new' ? 'slot-add' : `slot-edit:${editing.slotId}`)
   }
 
+  /** Keeps the form node: the permanent live regions change text in place, so they are announced. */
+  private showSlotErrors(errors: SlotErrors): void {
+    this.slotErrors = errors
+    this.openForm?.setErrors(errors)
+    this.openForm?.focusError()
+  }
+
   private slotRefusal(err: unknown): string | null {
-    const message = refusalMessage(err)
-    if (message === null) return null
-    const volunteerId = conflictingVolunteerId(message)
+    const volunteerId = conflictingVolunteerId(rawRefusal(err))
     const name = this.currentView?.volunteers.find(v => v.id === volunteerId)?.name
-    return name ? `${name} serait sur deux créneaux en même temps.` : message
+    return name ? `${name} serait sur deux créneaux en même temps.` : refusalMessage(err)
   }
 
   private renderSlots(focusKey?: string): void {
@@ -243,7 +266,7 @@ export class PostDrawer extends HTMLElement {
     const form = slotForm({
       days: this.days,
       draft: this.draft,
-      error: this.slotError,
+      errors: this.slotErrors,
       submitLabel,
       onSubmit: () => void this.submitSlot(),
       onCancel: () => this.stopEditing(this.editing?.kind === 'slot' ? `slot-edit:${this.editing.slotId}` : 'slot-add'),

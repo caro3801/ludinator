@@ -1,6 +1,6 @@
 import type { ToastOptions } from '../../../../design-system/components/DsToaster'
 import type { PendingIds } from '../../../application/planning/withoutPending'
-import { refusalMessage } from './dom'
+import { refusalMessage } from './refusals'
 
 export type DeletionItem =
   | { kind: 'post'; id: string }
