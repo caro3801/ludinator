@@ -39,7 +39,10 @@ export class PostsViewList extends HTMLElement {
     if (!this.isConnected || !this.currentView) return
     const blocks = postsView(this.currentView, this.currentFilters)
     const children: Node[] = []
-    if (blocks.length === 0) children.push(el('p', undefined, "Aucun poste pour l'instant."))
+    if (blocks.length === 0) {
+      children.push(el('p', undefined,
+        this.currentView.posts.length === 0 ? "Aucun poste pour l'instant." : 'Aucun créneau ne correspond aux filtres.'))
+    }
     for (const block of blocks) children.push(this.postBlock(block))
     if (!this.isReadonly) children.push(this.addList())
     this.replaceChildren(...children)

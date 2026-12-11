@@ -147,6 +147,26 @@ describe('CrewPlanningScreen', () => {
     expect(button(screen, '+ Nouveau poste')).toBeTruthy()
   })
 
+  it('says no slot matches (not no post) when filters hide every post', () => {
+    const complete: CrewView = {
+      ...fixtureA,
+      posts: [{ id: 'p', name: 'Bar', minVolunteers: 1, location: '', slots: [{ id: 's', postId: 'p', window: { day: 'samedi', startTime: '10:00', endTime: '12:00' } }] }],
+      schedule: { id: 'sc', editionId: 'e', assignments: [{ id: 'a', volunteerId: 'lea', slotId: 's' }] },
+    }
+    const { screen } = mount(complete)
+    expect(screen.textContent).toContain('Aucun créneau ne correspond aux filtres.')
+    expect(screen.textContent).not.toContain('Aucun poste pour l\'instant.')
+    expect(button(screen, '+ Nouveau poste')).toBeTruthy()
+    document.body.replaceChildren()
+    const ro = mount(fixtureA, true).screen
+    const input = ro.querySelector<HTMLInputElement>('input[type="search"]')!
+    input.value = 'zzzz'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(ro.textContent).toContain('Aucun créneau ne correspond aux filtres.')
+    expect(ro.textContent).not.toContain('Aucun poste pour l\'instant.')
+    expect([...ro.querySelectorAll('button')].map(b => b.textContent?.trim())).not.toContain('+ Nouveau poste')
+  })
+
   it('shows a conflict status', () => {
     const view: CrewView = {
       ...fixtureA,
