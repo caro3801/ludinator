@@ -177,3 +177,239 @@ describe('WsClient queue persistence', () => {
     expect(sentIds.some(id => queuedIds.includes(id))).toBe(true)
   }, 1000)
 })
+
+describe('WsClient identified connection', () => {
+  const user = { id: 'u1', name: 'Camille Admin', role: 'admin' as const }
+  const flush = () => new Promise<void>(resolve => setTimeout(resolve, 0))
+
+  function sentMessages(ws: MockWebSocket): any[] {
+    return ws.send.mock.calls.map(c => JSON.parse(c[0] as string))
+  }
+  function commandsSent(ws: MockWebSocket): any[] {
+    return sentMessages(ws).filter(m => m.type !== 'auth')
+  }
+  function authsSent(ws: MockWebSocket): any[] {
+    return sentMessages(ws).filter(m => m.type === 'auth')
+  }
+  function receive(ws: MockWebSocket, message: unknown): void {
+    ws.onmessage?.({ data: JSON.stringify(message) } as MessageEvent)
+  }
+  function open(ws: MockWebSocket): void {
+    ws.readyState = WebSocket.OPEN
+    ws.onopen?.()
+  }
+  function readQueue(): any[] {
+    return JSON.parse(localStorage.getItem('ludinator:queue') || '[]')
+  }
+  function tokens(): () => Promise<string> {
+    let n = 0
+    return vi.fn(async () => `token-${++n}`)
+  }
+  function queueCommand(id: string, action = 'CreatePost'): void {
+    const queue = readQueue()
+    queue.push({ id, module: 'crew', action, payload: {}, timestamp: Date.now(), retries: 0 })
+    localStorage.setItem('ludinator:queue', JSON.stringify(queue))
+  }
+
+  async function connected(getToken = tokens()) {
+    const client = new WsClient('ws://localhost:8080/ws', { getToken })
+    const ws = MockWebSocket.getLast()!
+    open(ws)
+    await flush()
+    return { client, ws, getToken }
+  }
+
+  it('sends auth on open and no command before auth ok', async () => {
+    const { client, ws } = await connected()
+    client.send('crew', 'CreatePost', {}).catch(() => {})
+    await flush()
+
+    expect(authsSent(ws)).toEqual([{ type: 'auth', token: 'token-1' }])
+    expect(commandsSent(ws)).toEqual([])
+
+    receive(ws, { type: 'auth', ok: true, user })
+    await flush()
+    expect(commandsSent(ws)).toHaveLength(1)
+  })
+
+  it('notifies onAuthenticated with the user', async () => {
+    const { client, ws } = await connected()
+    const cb = vi.fn()
+    client.onAuthenticated(cb)
+    receive(ws, { type: 'auth', ok: true, user })
+    expect(cb).toHaveBeenCalledWith(user)
+  })
+
+  it('only reports connected after auth ok', async () => {
+    const getToken = tokens()
+    const client = new WsClient('ws://localhost:8080/ws', { getToken })
+    const infos: boolean[] = []
+    client.onConnectionChange(i => infos.push(i.connected))
+    const ws = MockWebSocket.getLast()!
+    open(ws)
+    await flush()
+    expect(infos).not.toContain(true)
+    receive(ws, { type: 'auth', ok: true, user })
+    expect(infos).toContain(true)
+  })
+
+  it('replays offline queued commands in order after auth ok', async () => {
+    queueCommand('q1', 'A')
+    queueCommand('q2', 'B')
+    const { ws } = await connected()
+    expect(commandsSent(ws)).toEqual([])
+
+    receive(ws, { type: 'auth', ok: true, user })
+    await flush()
+    expect(commandsSent(ws).map(c => c.id)).toEqual(['q1'])
+    receive(ws, { id: 'q1', ok: true })
+    await flush()
+    expect(commandsSent(ws).map(c => c.id)).toEqual(['q1', 'q2'])
+  })
+
+  it('keeps the command and re-authenticates with a fresh token on unauthenticated', async () => {
+    const { client, ws } = await connected()
+    receive(ws, { type: 'auth', ok: true, user })
+    const promise = client.send('crew', 'CreatePost', {})
+    await flush()
+    const cmd = commandsSent(ws)[0]
+
+    receive(ws, { id: cmd.id, ok: false, error: 'unauthenticated' })
+    await flush()
+    expect(readQueue().map(c => c.id)).toEqual([cmd.id])
+    expect(authsSent(ws).map(a => a.token)).toEqual(['token-1', 'token-2'])
+    expect(commandsSent(ws)).toHaveLength(1)
+
+    receive(ws, { type: 'auth', ok: true, user })
+    await flush()
+    expect(commandsSent(ws).map(c => c.id)).toEqual([cmd.id, cmd.id])
+
+    receive(ws, { id: cmd.id, ok: true })
+    await expect(promise).resolves.toBeDefined()
+    expect(readQueue()).toEqual([])
+  })
+
+  it('re-authenticates only once when several unauthenticated acks arrive', async () => {
+    const { client, ws, getToken } = await connected()
+    receive(ws, { type: 'auth', ok: true, user })
+    client.send('crew', 'A', {}).catch(() => {})
+    client.send('crew', 'B', {}).catch(() => {})
+    await flush()
+    const [a, b] = commandsSent(ws)
+
+    receive(ws, { id: a.id, ok: false, error: 'unauthenticated' })
+    receive(ws, { id: b.id, ok: false, error: 'unauthenticated' })
+    await flush()
+
+    expect(authsSent(ws)).toHaveLength(2)
+    expect(getToken).toHaveBeenCalledTimes(2)
+  })
+
+  it('removes a forbidden command, rejects the caller and notifies onCommandRejected', async () => {
+    const { client, ws } = await connected()
+    const rejected = vi.fn()
+    client.onCommandRejected(rejected)
+    receive(ws, { type: 'auth', ok: true, user })
+    const promise = client.send('crew', 'DeletePost', {})
+    const caught = promise.catch((e: Error) => e)
+    await flush()
+    const cmd = commandsSent(ws)[0]
+
+    receive(ws, { id: cmd.id, ok: false, error: 'forbidden' })
+    expect((await caught as Error).message).toBe('forbidden')
+    expect(readQueue()).toEqual([])
+    expect(rejected).toHaveBeenCalledWith({ module: 'crew', action: 'DeletePost', error: 'forbidden' })
+  })
+
+  it('notifies onCommandRejected for a replayed command without a caller', async () => {
+    queueCommand('q1', 'DeletePost')
+    const { client, ws } = await connected()
+    const rejected = vi.fn()
+    client.onCommandRejected(rejected)
+    receive(ws, { type: 'auth', ok: true, user })
+    await flush()
+
+    receive(ws, { id: 'q1', ok: false, error: 'forbidden' })
+    await flush()
+    expect(rejected).toHaveBeenCalledTimes(1)
+    expect(rejected).toHaveBeenCalledWith({ module: 'crew', action: 'DeletePost', error: 'forbidden' })
+    expect(readQueue()).toEqual([])
+  })
+
+  it('notifies onAuthFailed, keeps the queue and sends nothing when auth is refused', async () => {
+    queueCommand('q1')
+    const { client, ws } = await connected()
+    const failed = vi.fn()
+    client.onAuthFailed(failed)
+
+    receive(ws, { type: 'auth', ok: false, error: 'no-role' })
+    await flush()
+    expect(failed).toHaveBeenCalledWith('no-role')
+    expect(commandsSent(ws)).toEqual([])
+    expect(readQueue().map(c => c.id)).toEqual(['q1'])
+  })
+
+  it('reconnects with the existing delay after a refused auth, not immediately', async () => {
+    vi.useFakeTimers()
+    try {
+      const getToken = tokens()
+      const client = new WsClient('ws://localhost:8080/ws', { getToken })
+      client.onAuthFailed(() => {})
+      const ws = MockWebSocket.getLast()!
+      open(ws)
+      await vi.advanceTimersByTimeAsync(0)
+      receive(ws, { type: 'auth', ok: false, error: 'invalid-token' })
+      ws.onclose?.()
+      await vi.advanceTimersByTimeAsync(500)
+      expect(MockWebSocket.getLast()).toBe(ws)
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(MockWebSocket.getLast()).not.toBe(ws)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('re-authenticates on the same socket on expired, without onAuthFailed, then replays', async () => {
+    const { client, ws } = await connected()
+    const failed = vi.fn()
+    client.onAuthFailed(failed)
+    receive(ws, { type: 'auth', ok: true, user })
+
+    receive(ws, { type: 'auth', ok: false, error: 'expired' })
+    await flush()
+    expect(failed).not.toHaveBeenCalled()
+    expect(authsSent(ws).map(a => a.token)).toEqual(['token-1', 'token-2'])
+
+    client.send('crew', 'CreatePost', {}).catch(() => {})
+    await flush()
+    expect(commandsSent(ws)).toEqual([])
+    expect(readQueue()).toHaveLength(1)
+
+    receive(ws, { type: 'auth', ok: true, user })
+    await flush()
+    expect(commandsSent(ws)).toHaveLength(1)
+  })
+
+  it('sends nothing and keeps the queue when getToken rejects', async () => {
+    queueCommand('q1')
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    try {
+      const getToken = vi.fn(async () => { throw new Error('login required') })
+      const failed = vi.fn()
+      const client = new WsClient('ws://localhost:8080/ws', { getToken })
+      client.onAuthFailed(failed)
+      const ws = MockWebSocket.getLast()!
+      open(ws)
+      await flush()
+      await flush()
+
+      expect(ws.send).not.toHaveBeenCalled()
+      expect(failed).not.toHaveBeenCalled()
+      expect(readQueue().map(c => c.id)).toEqual(['q1'])
+      expect(unhandled).not.toHaveBeenCalled()
+    } finally {
+      process.off('unhandledRejection', unhandled)
+    }
+  })
+})

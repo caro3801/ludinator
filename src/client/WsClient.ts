@@ -1,7 +1,9 @@
 import { generateId } from '../shared/generateId'
 import { EventId } from '../shared/types'
+import type { Role } from '../shared/auth/role'
 
 const QUEUE_KEY = 'ludinator:queue'
+const NOT_CONNECTED = 'WebSocket not connected'
 
 interface QueueCommand {
   id: EventId
@@ -24,7 +26,30 @@ interface AckMessage {
   error?: string
 }
 
-type IncomingMessage = StateMessage | AckMessage
+interface AuthMessage {
+  type: 'auth'
+  ok: boolean
+  user?: AuthenticatedUser
+  error?: string
+}
+
+type IncomingMessage = StateMessage | AckMessage | AuthMessage
+
+export interface AuthenticatedUser {
+  id: string
+  name: string
+  role: Role
+}
+
+export interface CommandRejection {
+  module: string
+  action: string
+  error: string
+}
+
+export interface WsClientOptions {
+  getToken?: () => Promise<string>
+}
 
 interface ConnectionInfo {
   connected: boolean
@@ -56,28 +81,92 @@ export class WsClient {
   #connectionPromise: Promise<void> | null = null
   #connectionResolve: (() => void) | null = null
   #sending: Set<EventId> = new Set()
+  readonly #getToken: (() => Promise<string>) | undefined
+  #authInFlight: boolean = false
+  #authenticatedHandlers: ((user: AuthenticatedUser) => void)[] = []
+  #authFailedHandlers: ((error: string) => void)[] = []
+  #rejectedHandlers: ((rejection: CommandRejection) => void)[] = []
 
-  constructor(url: string) {
+  constructor(url: string, options: WsClientOptions = {}) {
     this.#url = url
+    this.#getToken = options.getToken
     this.#connectionPromise = new Promise((resolve) => {
       this.#connectionResolve = resolve
     })
     this.#connect()
   }
 
+  #markConnected(): void {
+    this.#connected = true
+    this.#retryDelay = 1000
+    this.#notifyConnection()
+    this.#connectionResolve?.()
+    this.#connectionResolve = null
+    this.#flushQueue()
+  }
+
+  #markDisconnected(): void {
+    this.#connected = false
+    if (!this.#connectionResolve) {
+      this.#connectionPromise = new Promise((resolve) => {
+        this.#connectionResolve = resolve
+      })
+    }
+    this.#notifyConnection()
+  }
+
+  /** Single-flight: at most one auth message awaiting its reply at any time. */
+  #authenticate(): void {
+    const getToken = this.#getToken
+    const ws = this.#ws
+    if (!getToken || !ws || this.#authInFlight) return
+    this.#authInFlight = true
+    getToken().then(
+      (token) => {
+        if (this.#ws === ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'auth', token }))
+        } else {
+          this.#authInFlight = false
+        }
+      },
+      () => {
+        // Session needs a re-login: send nothing, keep the queue, retry via the reconnect delay.
+        this.#authInFlight = false
+        if (this.#ws === ws) ws.close()
+      }
+    )
+  }
+
+  #handleAuth(msg: AuthMessage): void {
+    const wasInFlight = this.#authInFlight
+    this.#authInFlight = false
+    if (msg.ok && msg.user) {
+      this.#markConnected()
+      for (const h of this.#authenticatedHandlers) h(msg.user)
+      return
+    }
+    if (msg.error === 'expired' && !wasInFlight) {
+      this.#markDisconnected()
+      this.#authenticate()
+      return
+    }
+    for (const h of this.#authFailedHandlers) h(msg.error ?? 'unknown')
+    this.#ws?.close()
+  }
+
   #connect(): void {
     this.#ws = new WebSocket(this.#url)
 
     this.#ws.onopen = () => {
-      this.#connected = true
-      this.#retryDelay = 1000
-      this.#notifyConnection()
-      this.#connectionResolve?.()
-      this.#connectionResolve = null
-      this.#flushQueue()
+      if (this.#getToken) {
+        this.#authenticate()
+        return
+      }
+      this.#markConnected()
     }
 
     this.#ws.onclose = () => {
+      this.#authInFlight = false
       this.#connected = false
       this.#notifyConnection()
       this.#connectionPromise = new Promise((resolve) => {
@@ -99,11 +188,26 @@ export class WsClient {
         for (const h of handlers) h(msg.data)
         return
       }
+      if ('type' in msg && msg.type === 'auth') {
+        this.#handleAuth(msg)
+        return
+      }
       if ('id' in msg) {
         const ackMsg = msg as AckMessage
         this.#sending.delete(ackMsg.id)
+        if (!ackMsg.ok && ackMsg.error === 'unauthenticated' && this.#getToken) {
+          // Token expired: the command stays queued and is replayed after re-authentication.
+          this.#markDisconnected()
+          this.#authenticate()
+          return
+        }
+        const queued = loadQueue().find(c => c.id === ackMsg.id)
         this.#removeFromQueue(ackMsg.id)
         this.#notifyConnection()
+        if (!ackMsg.ok && queued) {
+          const rejection = { module: queued.module, action: queued.action, error: ackMsg.error ?? 'Unknown error' }
+          for (const h of this.#rejectedHandlers) h(rejection)
+        }
         
         // Gérer les ACK standard (ok/error)
         const ackCallbacks = this.#pendingAcks.get(ackMsg.id)
@@ -155,14 +259,23 @@ export class WsClient {
     saveQueue(updated)
   }
 
+  /** Registers a waiter on an ack; a replayed command keeps its original caller waiting on the same ack. */
+  #awaitAck(id: EventId, resolve: (data: unknown) => void, reject: (err: Error) => void): void {
+    const previous = this.#pendingResponses.get(id)
+    this.#pendingResponses.set(id, {
+      resolve: (data) => { previous?.resolve(data); resolve(data) },
+      reject: (err) => { previous?.reject(err); reject(err) },
+    })
+  }
+
   async #sendNow(cmd: QueueCommand): Promise<unknown> {
     return new Promise((resolve, reject) => {
-      this.#pendingResponses.set(cmd.id, { resolve, reject })
+      this.#awaitAck(cmd.id, resolve, reject)
       this.#sending.add(cmd.id)
       if (this.#ws && this.#ws.readyState === WebSocket.OPEN) {
         this.#ws.send(JSON.stringify(cmd))
       } else {
-        reject(new Error('WebSocket not connected'))
+        reject(new Error(NOT_CONNECTED))
       }
     })
   }
@@ -173,6 +286,7 @@ export class WsClient {
 
     for (const cmd of queue) {
       if (this.#sending.has(cmd.id)) continue
+      if (!loadQueue().some(c => c.id === cmd.id)) continue
         
       try {
         this.#sending.add(cmd.id)
@@ -205,8 +319,9 @@ export class WsClient {
     if (this.#connected) {
       try {
         return await this.#sendNow(cmd)
-      } catch {
-        // Will be retried in flushQueue
+      } catch (err) {
+        // An ack rejection is final; only a failed send is retried in flushQueue
+        if (!(err instanceof Error) || err.message !== NOT_CONNECTED) throw err
         return new Promise((resolve, reject) => {
           this.#pendingResponses.set(cmd.id, { resolve, reject })
         })
@@ -215,6 +330,10 @@ export class WsClient {
     
     // If not connected, wait for connection and then flush
     await this.#connectionPromise
+    // The flush on (re)connection may already have sent it: just wait for its ack.
+    if (this.#sending.has(cmd.id)) {
+      return new Promise((resolve, reject) => this.#awaitAck(cmd.id, resolve, reject))
+    }
     return this.#sendNow(cmd)
   }
 
@@ -223,6 +342,18 @@ export class WsClient {
       this.#stateHandlers[module] = []
     }
     this.#stateHandlers[module].push(callback)
+  }
+
+  onAuthenticated(callback: (user: AuthenticatedUser) => void): void {
+    this.#authenticatedHandlers.push(callback)
+  }
+
+  onAuthFailed(callback: (error: string) => void): void {
+    this.#authFailedHandlers.push(callback)
+  }
+
+  onCommandRejected(callback: (rejection: CommandRejection) => void): void {
+    this.#rejectedHandlers.push(callback)
   }
 
   onConnectionChange(callback: (info: ConnectionInfo) => void): void {
