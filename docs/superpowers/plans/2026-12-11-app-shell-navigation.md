@@ -28,7 +28,7 @@
 2. **Bureau** : le même panneau « Moi » s'ouvre depuis un bouton icône `user-circle` en haut à droite.
 3. **Hors ligne** : le bandeau orange fixe est remplacé par un badge `ds-status tone="warning"` dans la barre du haut : « Hors ligne — N action(s) en attente » ; rien quand connecté et file vide ; « Synchronisation — N action(s) » quand connecté avec une file non vide.
 4. **Page admin** : reçoit le shell sans indicateur de connexion (l'`AdminPanel` garde sa propre connexion ; le plan Keycloak le remplace).
-5. **Changement d'identifiant d'édition** `edition-2024` → `edition-2026` : les affectations existantes deviennent invisibles ; conforme à la décision « repartir de zéro » (spec §4.10).
+5. **Changement d'identifiant d'édition** `edition-2024` → `edition-2026` : les événements et projections existants **ne sont pas touchés** (le log est en ajout seul, les projections ne filtrent pas par édition) ; le planning (`Schedule`) et le registre d'entrées (`EntryLog`) actuels **gardent `editionId: 'edition-2024'`** — et les nouveaux événements qui les modifient continuent de le porter — jusqu'à ce que Crew et Fest soient réinitialisés depuis `/admin.html` (événement `ModuleResetInitiated`). Après cette réinitialisation, les nouveaux agrégats sont créés avec `edition-2026` (les gestionnaires de commandes Crew et Fest ne passent l'édition qu'à la création). Cette réinitialisation est **une étape de déploiement** exigée par la spec §4.10 (« repartir de zéro ») ; elle est rappelée au CHECKPOINT de la Task 6.
 
 ## Review Focus
 
@@ -143,4 +143,5 @@ expect(connectionLabel({ connected: true, queueLength: 2 })).toBe('Synchronisati
 
 - [ ] `make dev` ; montrer `/`, `/update.html`, `/fest.html`, `/admin.html` en largeur bureau et téléphone, dans les deux thèmes, au clavier : onglet actif, édition, panneau « Moi » (bascule de thème persistante après rechargement), badge hors ligne (couper le serveur Bun).
 - [ ] Relecture finale de branche multi-angles (spec/archi, accessibilité, composants, design system, intégration pages).
+- [ ] Rappeler l'étape de déploiement (décision 5) : tant que Crew et Fest n'ont pas été réinitialisés depuis `/admin.html`, les données stockées gardent `edition-2024` alors que l'en-tête affiche « Édition 2026 ».
 - [ ] Attendre la validation avant le plan suivant (Keycloak et rôles).
