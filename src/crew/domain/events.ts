@@ -185,3 +185,38 @@ export class SlotsCopiedToPost {
     this.occurredAt = occurredAt
   }
 }
+
+interface AccountLinkedPayload {
+  accountId: string
+  volunteerId: VolunteerId
+  /** Present only when the volunteer was created by this link: creation and link are one event. */
+  newVolunteer?: VolunteerJSON
+}
+
+export class AccountLinked {
+  readonly type = 'AccountLinked'
+  readonly module = 'crew'
+  readonly aggregateId: string
+  readonly payload: AccountLinkedPayload
+  readonly occurredAt: string
+
+  constructor({ accountId, volunteerId, newVolunteer, occurredAt = new Date().toISOString() }: AccountLinkedPayload & { occurredAt?: string }) {
+    this.aggregateId = accountId
+    this.payload = newVolunteer ? { accountId, volunteerId, newVolunteer } : { accountId, volunteerId }
+    this.occurredAt = occurredAt
+  }
+}
+
+export class AccountUnlinked {
+  readonly type = 'AccountUnlinked'
+  readonly module = 'crew'
+  readonly aggregateId: string
+  readonly payload: { accountId: string }
+  readonly occurredAt: string
+
+  constructor({ accountId, occurredAt = new Date().toISOString() }: { accountId: string; occurredAt?: string }) {
+    this.aggregateId = accountId
+    this.payload = { accountId }
+    this.occurredAt = occurredAt
+  }
+}

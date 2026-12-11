@@ -1,5 +1,6 @@
 import { EventStore } from '../EventStore'
 import { VolunteerId, PostId, ScheduleId, SlotId, EditionId } from '../../shared/types'
+import type { AccountLink } from '../../crew/domain/accounts/AccountLink'
 
 interface Volunteer {
   id: VolunteerId
@@ -41,9 +42,11 @@ interface CrewState {
   volunteers: Volunteer[]
   posts: Post[]
   schedule: Schedule | null
+  /** Only { accountId, volunteerId } pairs: no account data is broadcast. */
+  accountLinks: AccountLink[]
 }
 
-const INITIAL_STATE: CrewState = { volunteers: [], posts: [], schedule: null }
+const INITIAL_STATE: CrewState = { volunteers: [], posts: [], schedule: null, accountLinks: [] }
 
 // Event payload types for type-safe event handling
 type VolunteerCreatedEvent = { type: 'VolunteerCreated'; payload: Volunteer }
@@ -59,6 +62,8 @@ type VolunteerAssignedEvent = { type: 'VolunteerAssigned'; payload: Schedule }
 type VolunteerUnassignedEvent = { type: 'VolunteerUnassigned'; payload: Schedule }
 
 type SlotsCopiedToPostEvent = { type: 'SlotsCopiedToPost'; payload: { sourcePost: Post; targetPost: Post; copiedSlotCount: number } }
+type AccountLinkedEvent = { type: 'AccountLinked'; payload: { accountId: string; volunteerId: VolunteerId; newVolunteer?: Volunteer } }
+type AccountUnlinkedEvent = { type: 'AccountUnlinked'; payload: { accountId: string } }
 
 type CrewEvent =
   | VolunteerCreatedEvent
@@ -73,6 +78,8 @@ type CrewEvent =
   | VolunteerAssignedEvent
   | VolunteerUnassignedEvent
   | SlotsCopiedToPostEvent
+  | AccountLinkedEvent
+  | AccountUnlinkedEvent
 
 function applyEvent(state: CrewState, event: CrewEvent): CrewState {
   switch (event.type) {
@@ -101,6 +108,9 @@ function applyEvent(state: CrewState, event: CrewEvent): CrewState {
               ),
             }
           : null,
+        accountLinks: state.accountLinks.filter(
+          (l) => l.volunteerId !== event.payload.volunteerId
+        ),
       }
 
     case 'PostCreated':
@@ -160,6 +170,24 @@ function applyEvent(state: CrewState, event: CrewEvent): CrewState {
           p.id === event.payload.targetPost.id ? event.payload.targetPost :
           p.id === event.payload.sourcePost.id ? event.payload.sourcePost : p
         ),
+      }
+
+    case 'AccountLinked': {
+      const { accountId, volunteerId, newVolunteer } = event.payload
+      return {
+        ...state,
+        volunteers: newVolunteer ? [...state.volunteers, newVolunteer] : state.volunteers,
+        accountLinks: [
+          ...state.accountLinks.filter((l) => l.accountId !== accountId),
+          { accountId, volunteerId },
+        ],
+      }
+    }
+
+    case 'AccountUnlinked':
+      return {
+        ...state,
+        accountLinks: state.accountLinks.filter((l) => l.accountId !== event.payload.accountId),
       }
 
     default:

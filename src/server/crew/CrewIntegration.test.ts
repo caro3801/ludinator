@@ -134,4 +134,28 @@ describe('Crew integration', () => {
     expect(ack.ok).toBe(false)
     expect(ack.error).toBeDefined()
   })
+  it('LinkAccount then UnlinkAccount go through the handler and are broadcast', async () => {
+    const waitForLinks = (predicate: (links: { accountId: string; volunteerId: string }[]) => boolean) =>
+      new Promise<{ accountLinks: { accountId: string; volunteerId: string }[]; volunteers: { id: string; name: string }[] }>(resolve => {
+        const listener = ({ data }: MessageEvent) => {
+          const msg = JSON.parse(data as string)
+          if (msg.type === 'state' && msg.module === 'crew' && predicate(msg.data.accountLinks)) {
+            ws2.removeEventListener('message', listener)
+            resolve(msg.data)
+          }
+        }
+        ws2.addEventListener('message', listener)
+      })
+
+    const linkedPromise = waitForLinks(links => links.length > 0)
+    ws1.send(JSON.stringify({ id: 'cmd-link', module: 'crew', action: 'LinkAccount', payload: { accountId: 'kc-1', accountName: 'Léa Martin' } }))
+    const linked = await linkedPromise
+    const lea = linked.volunteers.find(v => v.name === 'Léa Martin')!
+    expect(linked.accountLinks).toEqual([{ accountId: 'kc-1', volunteerId: lea.id }])
+
+    const unlinkedPromise = waitForLinks(links => links.length === 0)
+    ws1.send(JSON.stringify({ id: 'cmd-unlink', module: 'crew', action: 'UnlinkAccount', payload: { accountId: 'kc-1' } }))
+    const unlinked = await unlinkedPromise
+    expect(unlinked.accountLinks).toEqual([])
+  })
 })

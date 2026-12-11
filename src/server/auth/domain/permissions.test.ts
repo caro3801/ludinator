@@ -12,6 +12,12 @@ describe('canExecute', () => {
     expect(canExecute('staff', 'admin', 'ResetModule')).toBe(false)
     expect(canExecute('admin', 'admin', 'ResetModule')).toBe(true)
   })
+  it('account links are admin only', () => {
+    expect(canExecute('staff', 'crew', 'LinkAccount')).toBe(false)
+    expect(canExecute('admin', 'crew', 'LinkAccount')).toBe(true)
+    expect(canExecute('staff', 'crew', 'UnlinkAccount')).toBe(false)
+    expect(canExecute('admin', 'crew', 'UnlinkAccount')).toBe(true)
+  })
   it('denies unknown actions and prototype keys', () => {
     expect(canExecute('admin', 'crew', 'Inconnue')).toBe(false)
     expect(canExecute('admin', 'constructor', 'toString')).toBe(false)

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { CrewProjection } from './CrewProjection'
 import { EventStore } from '../EventStore'
+import { ResetModule } from '../application/usecases/ResetModule'
 import { Volunteer } from '../../crew/domain/model/Volunteer'
 import { Post } from '../../crew/domain/model/Post'
 import { Schedule } from '../../crew/domain/model/Schedule'
@@ -114,5 +115,66 @@ describe('CrewProjection', () => {
     const updatedTargetPost = state.posts.find(p => p.id === targetPost.id)
     expect(updatedTargetPost?.slots).toHaveLength(1)
     expect(updatedTargetPost?.slots[0].window.day).toBe('samedi')
+  })
+  describe('account links', () => {
+    const at = (n: number) => `2024-01-01T10:00:0${n}.000Z`
+    const created = (id: string, v: { id: string; name: string }, n: number) =>
+      ({ id, module: 'crew', type: 'VolunteerCreated', aggregateId: v.id, payload: v, occurredAt: at(n) })
+    const linked = (id: string, payload: object, n: number) =>
+      ({ id, module: 'crew', type: 'AccountLinked', aggregateId: 'kc-1', payload, occurredAt: at(n) })
+
+    it('a log without any link event projects accountLinks: []', () => {
+      const store = new EventStore(':memory:')
+      store.append(created('1', { id: 'v1', name: 'Léa' }, 0))
+      expect(new CrewProjection(store).rebuild().accountLinks).toEqual([])
+    })
+
+    it('VolunteerCreated then AccountLinked projects the link', () => {
+      const store = new EventStore(':memory:')
+      store.append(created('1', { id: 'v1', name: 'Léa' }, 0))
+      store.append(linked('2', { accountId: 'kc-1', volunteerId: 'v1' }, 1))
+      expect(new CrewProjection(store).rebuild().accountLinks).toEqual([{ accountId: 'kc-1', volunteerId: 'v1' }])
+    })
+
+    it('AccountLinked with newVolunteer adds the volunteer', () => {
+      const store = new EventStore(':memory:')
+      store.append(linked('1', { accountId: 'kc-1', volunteerId: 'v9', newVolunteer: { id: 'v9', name: 'Léa Martin' } }, 0))
+      const state = new CrewProjection(store).rebuild()
+      expect(state.volunteers).toEqual([{ id: 'v9', name: 'Léa Martin' }])
+      expect(state.accountLinks).toEqual([{ accountId: 'kc-1', volunteerId: 'v9' }])
+    })
+
+    it('a second AccountLinked for the same account moves the link', () => {
+      const store = new EventStore(':memory:')
+      store.append(created('1', { id: 'v1', name: 'Léa' }, 0))
+      store.append(created('2', { id: 'v2', name: 'Paul' }, 1))
+      store.append(linked('3', { accountId: 'kc-1', volunteerId: 'v1' }, 2))
+      store.append(linked('4', { accountId: 'kc-1', volunteerId: 'v2' }, 3))
+      expect(new CrewProjection(store).rebuild().accountLinks).toEqual([{ accountId: 'kc-1', volunteerId: 'v2' }])
+    })
+
+    it('VolunteerDeleted removes the link of that volunteer', () => {
+      const store = new EventStore(':memory:')
+      store.append(created('1', { id: 'v1', name: 'Léa' }, 0))
+      store.append(linked('2', { accountId: 'kc-1', volunteerId: 'v1' }, 1))
+      store.append({ id: '3', module: 'crew', type: 'VolunteerDeleted', aggregateId: 'v1', payload: { volunteerId: 'v1' }, occurredAt: at(2) })
+      expect(new CrewProjection(store).rebuild().accountLinks).toEqual([])
+    })
+
+    it('AccountUnlinked removes the link', () => {
+      const store = new EventStore(':memory:')
+      store.append(created('1', { id: 'v1', name: 'Léa' }, 0))
+      store.append(linked('2', { accountId: 'kc-1', volunteerId: 'v1' }, 1))
+      store.append({ id: '3', module: 'crew', type: 'AccountUnlinked', aggregateId: 'kc-1', payload: { accountId: 'kc-1' }, occurredAt: at(2) })
+      expect(new CrewProjection(store).rebuild().accountLinks).toEqual([])
+    })
+
+    it('a crew reset clears the links', async () => {
+      const store = new EventStore(':memory:')
+      store.append(created('1', { id: 'v1', name: 'Léa' }, 0))
+      store.append(linked('2', { accountId: 'kc-1', volunteerId: 'v1' }, 1))
+      await new ResetModule(store).execute('crew')
+      expect(new CrewProjection(store).rebuild().accountLinks).toEqual([])
+    })
   })
 })

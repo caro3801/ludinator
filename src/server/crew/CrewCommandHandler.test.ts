@@ -3,6 +3,8 @@ import { CrewCommandHandler } from './CrewCommandHandler'
 import { CrewProjection } from './CrewProjection'
 import { EventStore } from '../EventStore'
 import { CURRENT_EDITION } from '../../shared/edition'
+import { ValidationError } from '../../crew/domain/errors/ValidationError'
+import { BadRequestError } from '../BadRequestError'
 
 describe('CrewCommandHandler', () => {
   let store: EventStore
@@ -132,5 +134,48 @@ describe('CrewCommandHandler', () => {
 
   it('throws on unknown action', () => {
     expect(() => handler.execute('UnknownAction', {})).toThrow('Unknown action')
+  })
+  describe('account links', () => {
+    const appendEvent = (event: { type: string; module: string; aggregateId: string | null; payload: unknown; occurredAt: string }, id: string) =>
+      store.append({ ...event, id })
+
+    it('LinkAccount without volunteerId creates the volunteer and the link', async () => {
+      const event = await handler.execute('LinkAccount', { accountId: 'kc-1', accountName: 'Léa Martin' })
+      expect(event.type).toBe('AccountLinked')
+      appendEvent(event, '1')
+      const state = projection.rebuild()
+      expect(state.volunteers.map(v => v.name)).toEqual(['Léa Martin'])
+      expect(state.accountLinks).toEqual([{ accountId: 'kc-1', volunteerId: state.volunteers[0].id }])
+    })
+
+    it('LinkAccount with volunteerId links an existing volunteer, UnlinkAccount removes it', async () => {
+      appendEvent(await handler.execute('CreateVolunteer', { name: 'Alice' }), '1')
+      const volunteerId = projection.rebuild().volunteers[0].id
+      appendEvent(await handler.execute('LinkAccount', { accountId: 'kc-1', accountName: 'Alice', volunteerId }), '2')
+      expect(projection.rebuild().accountLinks).toEqual([{ accountId: 'kc-1', volunteerId }])
+
+      const unlinked = await handler.execute('UnlinkAccount', { accountId: 'kc-1' })
+      expect(unlinked.type).toBe('AccountUnlinked')
+      appendEvent(unlinked, '3')
+      expect(projection.rebuild().accountLinks).toEqual([])
+    })
+
+    it('LinkAccount refuses a volunteer linked to another account', async () => {
+      appendEvent(await handler.execute('LinkAccount', { accountId: 'kc-1', accountName: 'Léa' }), '1')
+      const volunteerId = projection.rebuild().volunteers[0].id
+      await expect(handler.execute('LinkAccount', { accountId: 'kc-2', accountName: 'Léa', volunteerId }))
+        .rejects.toBeInstanceOf(ValidationError)
+    })
+
+    it('UnlinkAccount refuses an account that is not linked', async () => {
+      await expect(handler.execute('UnlinkAccount', { accountId: 'kc-1' })).rejects.toBeInstanceOf(ValidationError)
+    })
+
+    it('rejects malformed account payloads with BadRequestError', async () => {
+      await expect(handler.execute('LinkAccount', { accountId: '', accountName: 'Léa' })).rejects.toBeInstanceOf(BadRequestError)
+      await expect(handler.execute('LinkAccount', { accountId: 'kc-1', accountName: 42 })).rejects.toBeInstanceOf(BadRequestError)
+      await expect(handler.execute('LinkAccount', { accountId: 'kc-1', accountName: 'Léa', volunteerId: 7 })).rejects.toBeInstanceOf(BadRequestError)
+      await expect(handler.execute('UnlinkAccount', null)).rejects.toBeInstanceOf(BadRequestError)
+    })
   })
 })

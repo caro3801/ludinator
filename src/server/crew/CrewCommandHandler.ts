@@ -10,6 +10,10 @@ import { UpdateSlotInPost } from '../../crew/application/usecases/UpdateSlotInPo
 import { AssignVolunteer } from '../../crew/application/usecases/AssignVolunteer'
 import { UnassignVolunteer } from '../../crew/application/usecases/UnassignVolunteer'
 import { CopySlotsToPost } from '../../crew/application/usecases/CopySlotsToPost'
+import { LinkAccount } from '../../crew/application/usecases/LinkAccount'
+import { UnlinkAccount } from '../../crew/application/usecases/UnlinkAccount'
+import type { AccountLink } from '../../crew/domain/accounts/AccountLink'
+import { validateCrewPayload } from './crewPayloads'
 import { CrewProjection } from './CrewProjection'
 import { CURRENT_EDITION } from '../../shared/edition'
 import { VolunteerId, PostId, CrewSlotId, EditionId, ScheduleId } from '../../shared/types'
@@ -56,6 +60,7 @@ interface CrewState {
   volunteers: Volunteer[]
   posts: Post[]
   schedule: Schedule | null
+  accountLinks: AccountLink[]
 }
 
 type CrewDomainEvent = {
@@ -78,6 +83,8 @@ type UpdateSlotInPostPayload = { postId: PostId; slotId: CrewSlotId; day: string
 type AssignVolunteerPayload = { volunteerId: VolunteerId; slotId: CrewSlotId }
 type UnassignVolunteerPayload = { assignmentId: string }
 type CopySlotsToPostPayload = { sourcePostId: PostId; targetPostId: PostId }
+type LinkAccountPayload = { accountId: string; accountName: string; volunteerId?: VolunteerId }
+type UnlinkAccountPayload = { accountId: string }
 
 /**
  * Handles commands for the Crew module
@@ -96,6 +103,8 @@ export const CREW_ACTIONS = [
   'AssignVolunteer',
   'UnassignVolunteer',
   'CopySlotsToPost',
+  'LinkAccount',
+  'UnlinkAccount',
 ] as const
 
 export class CrewCommandHandler {
@@ -109,6 +118,7 @@ export class CrewCommandHandler {
    * Execute a command and return the domain event
    */
   async execute(action: string, payload: unknown): Promise<CrewDomainEvent> {
+    validateCrewPayload(action, payload)
     const state = this.#projection.rebuild() as CrewState
 
     // Simple in-memory repository implementations based on current state
@@ -195,6 +205,19 @@ export class CrewCommandHandler {
         if (!sourcePost) throw new Error(`Source post not found: ${p.sourcePostId}`)
         if (!targetPost) throw new Error(`Target post not found: ${p.targetPostId}`)
         return new CopySlotsToPost().execute({ sourcePost, targetPost })
+      }
+
+      case 'LinkAccount': {
+        const p = payload as LinkAccountPayload
+        return new LinkAccount().execute({
+          accountId: p.accountId, accountName: p.accountName, volunteerId: p.volunteerId,
+          volunteers: state.volunteers, accountLinks: state.accountLinks,
+        })
+      }
+
+      case 'UnlinkAccount': {
+        const p = payload as UnlinkAccountPayload
+        return new UnlinkAccount().execute({ accountId: p.accountId, accountLinks: state.accountLinks })
       }
 
       default:
