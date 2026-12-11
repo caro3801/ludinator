@@ -87,6 +87,51 @@ describe('CrewProjection', () => {
     expect(p.slots[0].window.startTime).toBe('10:00')
   })
 
+  describe('legacy logs without location', () => {
+    const slot = { id: 's1', postId: 'p1', window: { day: 'samedi', startTime: '09:00', endTime: '12:00' } }
+    const legacy = (slots: unknown[] = [], name = 'Bar', id = 'p1') => ({ id, name, minVolunteers: 1, slots })
+    const replay = (events: { type: string; payload: unknown }[]) => {
+      const store = new EventStore(':memory:')
+      events.forEach((e, i) => store.append({ id: String(i), module: 'crew', type: e.type, aggregateId: 'p1', payload: e.payload, occurredAt: `2024-01-01T10:00:0${i}.000Z` }))
+      return new CrewProjection(store).rebuild().posts
+    }
+
+    it('PostCreated, SlotAddedToPost, PostNameUpdated all replay as an empty location', () => {
+      const posts = replay([
+        { type: 'PostCreated', payload: legacy() },
+        { type: 'SlotAddedToPost', payload: legacy([slot]) },
+        { type: 'PostNameUpdated', payload: legacy([slot], 'Buvette') },
+      ])
+      expect(posts[0].name).toBe('Buvette')
+      expect(posts[0].location).toBe('')
+    })
+
+    it('SlotUpdatedInPost replays as an empty location', () => {
+      const posts = replay([
+        { type: 'PostCreated', payload: legacy([slot]) },
+        { type: 'SlotUpdatedInPost', payload: legacy([slot]) },
+      ])
+      expect(posts[0].location).toBe('')
+    })
+
+    it('SlotRemovedFromPost replays as an empty location', () => {
+      const posts = replay([
+        { type: 'PostCreated', payload: legacy([slot]) },
+        { type: 'SlotRemovedFromPost', payload: { post: legacy([]), slotId: 's1' } },
+      ])
+      expect(posts[0].location).toBe('')
+    })
+
+    it('SlotsCopiedToPost replays both posts with an empty location', () => {
+      const posts = replay([
+        { type: 'PostCreated', payload: legacy([slot]) },
+        { type: 'PostCreated', payload: legacy([], 'Cible', 'p2') },
+        { type: 'SlotsCopiedToPost', payload: { sourcePost: legacy([slot]), targetPost: legacy([slot], 'Cible', 'p2'), copiedSlotCount: 1 } },
+      ])
+      expect(posts.map(p => p.location)).toEqual(['', ''])
+    })
+  })
+
   it('removes post from PostDeleted and cascades slot assignments', () => {
     const store = new EventStore(':memory:')
     const volunteer = Volunteer.create('Alice')

@@ -53,22 +53,29 @@ interface CrewState {
 
 const INITIAL_STATE: CrewState = { volunteers: [], posts: [], schedule: null, accountLinks: [], presences: {} }
 
+/** A post as carried by events: logs written before the location existed have none. */
+type LegacyPost = Omit<Post, 'location'> & { location?: string }
+
+function withLocation(p: LegacyPost): Post {
+  return { ...p, location: p.location ?? '' }
+}
+
 // Event payload types for type-safe event handling
 type VolunteerCreatedEvent = { type: 'VolunteerCreated'; payload: Volunteer }
 type VolunteerNameUpdatedEvent = { type: 'VolunteerNameUpdated'; payload: Volunteer }
 type VolunteerDeletedEvent = { type: 'VolunteerDeleted'; payload: { volunteerId: VolunteerId } }
-type PostCreatedEvent = { type: 'PostCreated'; payload: Omit<Post, 'location'> & { location?: string } }
+type PostCreatedEvent = { type: 'PostCreated'; payload: LegacyPost }
 type PostLocationUpdatedEvent = { type: 'PostLocationUpdated'; payload: { postId: PostId; location: string } }
 type PostMinVolunteersUpdatedEvent = { type: 'PostMinVolunteersUpdated'; payload: { postId: PostId; minVolunteers: number } }
-type PostNameUpdatedEvent = { type: 'PostNameUpdated'; payload: Post }
-type SlotAddedToPostEvent = { type: 'SlotAddedToPost'; payload: Post }
-type SlotUpdatedInPostEvent = { type: 'SlotUpdatedInPost'; payload: Post }
+type PostNameUpdatedEvent = { type: 'PostNameUpdated'; payload: LegacyPost }
+type SlotAddedToPostEvent = { type: 'SlotAddedToPost'; payload: LegacyPost }
+type SlotUpdatedInPostEvent = { type: 'SlotUpdatedInPost'; payload: LegacyPost }
 type PostDeletedEvent = { type: 'PostDeleted'; payload: { postId: PostId } }
-type SlotRemovedFromPostEvent = { type: 'SlotRemovedFromPost'; payload: { post: Post; slotId: SlotId } }
+type SlotRemovedFromPostEvent = { type: 'SlotRemovedFromPost'; payload: { post: LegacyPost; slotId: SlotId } }
 type VolunteerAssignedEvent = { type: 'VolunteerAssigned'; payload: Schedule }
 type VolunteerUnassignedEvent = { type: 'VolunteerUnassigned'; payload: Schedule }
 
-type SlotsCopiedToPostEvent = { type: 'SlotsCopiedToPost'; payload: { sourcePost: Post; targetPost: Post; copiedSlotCount: number } }
+type SlotsCopiedToPostEvent = { type: 'SlotsCopiedToPost'; payload: { sourcePost: LegacyPost; targetPost: LegacyPost; copiedSlotCount: number } }
 type AccountLinkedEvent = { type: 'AccountLinked'; payload: { accountId: string; volunteerId: VolunteerId; newVolunteer?: Volunteer } }
 type AccountUnlinkedEvent = { type: 'AccountUnlinked'; payload: { accountId: string } }
 
@@ -129,7 +136,7 @@ function applyEvent(state: CrewState, event: CrewEvent): CrewState {
       }
 
     case 'PostCreated':
-      return { ...state, posts: [...state.posts, { ...event.payload, location: event.payload.location ?? '' }] }
+      return { ...state, posts: [...state.posts, withLocation(event.payload)] }
 
     case 'PostNameUpdated':
     case 'SlotAddedToPost':
@@ -137,7 +144,7 @@ function applyEvent(state: CrewState, event: CrewEvent): CrewState {
       return {
         ...state,
         posts: state.posts.map((p) =>
-          p.id === event.payload.id ? event.payload : p
+          p.id === event.payload.id ? withLocation(event.payload) : p
         ),
       }
 
@@ -178,7 +185,7 @@ function applyEvent(state: CrewState, event: CrewEvent): CrewState {
       return {
         ...state,
         posts: state.posts.map((p) =>
-          p.id === event.payload.post.id ? event.payload.post : p
+          p.id === event.payload.post.id ? withLocation(event.payload.post) : p
         ),
         schedule: state.schedule
           ? {
@@ -198,8 +205,8 @@ function applyEvent(state: CrewState, event: CrewEvent): CrewState {
       return {
         ...state,
         posts: state.posts.map((p) =>
-          p.id === event.payload.targetPost.id ? event.payload.targetPost :
-          p.id === event.payload.sourcePost.id ? event.payload.sourcePost : p
+          p.id === event.payload.targetPost.id ? withLocation(event.payload.targetPost) :
+          p.id === event.payload.sourcePost.id ? withLocation(event.payload.sourcePost) : p
         ),
       }
 
