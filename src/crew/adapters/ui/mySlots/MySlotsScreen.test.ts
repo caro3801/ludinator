@@ -97,6 +97,25 @@ describe('MySlotsScreen', () => {
     expect(screen.querySelector('.ds-card h3')!.textContent).toBe('En cours · jusqu\'à 20:00')
   })
 
+  it('keeps keyboard focus on the same button across a refresh tick', () => {
+    const screen = mount()
+    const before = screen.querySelector<HTMLButtonElement>('button[data-action="leave"]')!
+    before.focus()
+    expect(document.activeElement).toBe(before)
+    vi.advanceTimersByTime(60_000)
+    const active = document.activeElement as HTMLElement
+    expect(active.dataset.action).toBe('leave')
+    expect(active.dataset.slotId).toBe(before.dataset.slotId)
+    expect(screen.contains(active)).toBe(true)
+  })
+
+  it('keeps focus on the open-slots button when the online state changes', () => {
+    const screen = mount()
+    screen.querySelector<HTMLButtonElement>('button[data-action="open-slots"]')!.focus()
+    screen.online = true
+    expect((document.activeElement as HTMLElement).dataset.action).toBe('open-slots')
+  })
+
   it('removes the timer when detached', () => {
     const screen = mount()
     expect(vi.getTimerCount()).toBe(1)

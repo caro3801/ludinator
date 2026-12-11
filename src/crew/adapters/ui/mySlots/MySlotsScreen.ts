@@ -96,7 +96,22 @@ export class MySlotsScreen extends HTMLElement {
           el('div', 'ds-list__actions', actionButton('Modifier', 'edit-presence', 'ghost', this.isOnline)))),
       )
     }
+    const focused = this.focusedAction()
     this.replaceChildren(...children)
+    if (focused) this.restoreFocus(focused)
+  }
+
+  /** The action button holding focus, identified by `data-action` (+ `data-slot-id`), so a re-render can restore it. */
+  private focusedAction(): { action: string; slotId?: string } | null {
+    const active = document.activeElement
+    if (!(active instanceof HTMLElement) || !this.contains(active) || !active.dataset.action) return null
+    return { action: active.dataset.action, slotId: active.dataset.slotId }
+  }
+
+  private restoreFocus({ action, slotId }: { action: string; slotId?: string }): void {
+    const candidates = [...this.querySelectorAll<HTMLElement>('button[data-action]')]
+    const target = candidates.find(b => b.dataset.action === action && b.dataset.slotId === slotId && !(b as HTMLButtonElement).disabled)
+    target?.focus()
   }
 
   private unlinkedNotice(): HTMLElement {
