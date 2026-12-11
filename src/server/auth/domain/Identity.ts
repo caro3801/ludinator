@@ -1,4 +1,5 @@
 import { roleFromClaims, type Role } from '../../../shared/auth/role'
+import { displayNameFromClaims } from '../../../shared/auth/displayName'
 
 export interface Identity {
   id: string
@@ -14,8 +15,5 @@ export function identityFromClaims(claims: unknown): Identity | null {
   const c = claims as { sub?: unknown; name?: unknown; preferred_username?: unknown; exp?: unknown }
   if (typeof c.sub !== 'string' || c.sub === '') return null
   if (typeof c.exp !== 'number' || !Number.isFinite(c.exp)) return null
-  const name = typeof c.name === 'string' && c.name !== ''
-    ? c.name
-    : typeof c.preferred_username === 'string' ? c.preferred_username : c.sub
-  return { id: c.sub, name, role, expiresAt: c.exp * 1000 }
+  return { id: c.sub, name: displayNameFromClaims({ ...c, sub: c.sub }), role, expiresAt: c.exp * 1000 }
 }
