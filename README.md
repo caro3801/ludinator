@@ -34,12 +34,27 @@ make install
 
 ```bash
 make dev          # Lance Vite (frontend) + serveur Bun (WebSocket) en parallèle
-make keycloak     # Lance Keycloak de dev (Docker) sur http://localhost:8080
+make keycloak     # Lance Keycloak de dev (Docker) sur http://localhost:${KEYCLOAK_PORT:-8080}
 make test         # Lance les tests une fois
 make test-watch   # Lance les tests en mode watch
 make build        # Génère le build de production dans dist/
 make deploy       # Build + envoi vers le serveur + redémarrage Bun
 ```
+
+### Identification (Keycloak)
+
+L'identification passe par Keycloak (rôles de realm `admin` et `staff`). `make keycloak` lance un Keycloak **de dev uniquement** qui importe `keycloak/realm-ludinator.json` — ne jamais importer ce realm en production.
+
+| Variable | Défaut | Rôle |
+|----------|--------|------|
+| `KEYCLOAK_PORT` | `8080` | Port de l'hôte publié par `docker-compose.yml` |
+| `KEYCLOAK_URL` | `http://localhost:8080` | URL **publique, celle que le navigateur atteint** (c'est aussi l'émetteur des jetons) ; à changer avec `KEYCLOAK_PORT` |
+| `KEYCLOAK_REALM` | `ludinator` | Realm |
+| `KEYCLOAK_CLIENT_ID` | `ludinator-web` | Client public (PKCE) |
+
+Comptes de dev, **dev uniquement** (mot de passe = identifiant) : `admin` (rôle admin), `staff` (rôle staff), `visiteur` (aucun rôle). Console Keycloak : `admin` / `admin`.
+
+Flux d'une commande : message `auth` (jeton) → `ConnectionGateway` (`canExecute`, refus par défaut d'une action absente de `PERMISSIONS`) → `CommandDispatcher`. Les commandes irréversibles (réinitialisation) passent par `WsClient.sendNow` et ne sont jamais mises en file hors ligne.
 
 ### Déploiement
 

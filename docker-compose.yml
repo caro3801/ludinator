@@ -1,3 +1,7 @@
+# Keycloak for local development — dev only — never import this realm in production
+# (fixed dev accounts and passwords, admin/admin console).
+# Host port: KEYCLOAK_PORT (default 8080). The Ludinator server's KEYCLOAK_URL must be the
+# public URL the browser reaches, e.g. http://localhost:${KEYCLOAK_PORT}.
 services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.2
@@ -6,6 +10,6 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
     ports:
-      - "8080:8080"
+      - "${KEYCLOAK_PORT:-8080}:8080"
     volumes:
       - ./keycloak/realm-ludinator.json:/opt/keycloak/data/import/realm-ludinator.json:ro

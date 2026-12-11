@@ -44,10 +44,11 @@ src/
 
 Every module is CQRS + Event Sourcing, end to end:
 
-- **Commands** (writes): the client sends `{ id, module, action, payload }` over the WebSocket (`src/client/WsClient.ts`, with an offline queue). The server's `CommandDispatcher` routes it to the module's command handler (`src/server/<module>/<Module>CommandHandler.ts`), which validates against the domain and returns a **domain event**. The command `id` becomes the event id, so replays are idempotent.
+- **Commands** (writes): the client sends `{ id, module, action, payload }` over the WebSocket (`src/client/WsClient.ts`, with an offline queue kept per user under `ludinator:queue:<sub>`). Server-side flow: the connection first identifies with an `{ type: 'auth', token }` message → `ConnectionGateway` (`src/server/ConnectionGateway.ts`) checks the role on every command with `canExecute` (`src/server/auth/domain/permissions.ts`, **default deny**: an action missing from `PERMISSIONS` is refused) → `CommandDispatcher` routes it to the module's command handler (`src/server/<module>/<Module>CommandHandler.ts`), which validates the payload and the domain and returns a **domain event**. The command `id` becomes the event id, so replays are idempotent.
+- **Irreversible commands** (e.g. `admin/ResetModule`) go through `WsClient.sendNow`: sent only over an identified connection, never queued, never replayed (the offline queue never replays `admin` commands).
 - **Events** are the source of truth: they are appended to the SQLite `EventStore` (`src/server/EventStore.ts`) and never updated or deleted. Resetting a module is itself an event (`ModuleResetInitiated`).
 - **Queries** (reads): state comes only from **projections** (`src/server/<module>/<Module>Projection.ts`), rebuilt by replaying events and broadcast to every client as `{ type: 'state', module, data }`. The UI reads the projected state, never the event log.
-- New features add a command, its event(s), the handler case and the projection case — each with tests first. Never write state directly or mutate past events.
+- New features add a command, its `PERMISSIONS` entry, its event(s), the handler case and the projection case — each with tests first. Never write state directly or mutate past events.
 
 ### Key invariant
 
@@ -84,11 +85,11 @@ Design-system catalogue (dev only): `/design-system.html` on the dev server.
 
 ## Identification (Keycloak)
 
-Identification is OIDC against Keycloak, with realm roles `admin` and `staff`. The dev Keycloak (`make keycloak`, `docker-compose.yml`) imports `keycloak/realm-ludinator.json`:
+Identification is OIDC against Keycloak, with realm roles `admin` and `staff`. The dev Keycloak (`make keycloak`, `docker-compose.yml`) imports `keycloak/realm-ludinator.json` — **dev only, never import this realm in production**:
 
-- URL `http://localhost:8080` (console: `admin` / `admin`), realm `ludinator`, public PKCE client `ludinator-web`.
-- Dev accounts (password = username): `admin` (role admin), `staff` (role staff), `visiteur` (no role).
-- The server reads `KEYCLOAK_URL` (default `http://localhost:8080`), `KEYCLOAK_REALM` (`ludinator`) and `KEYCLOAK_CLIENT_ID` (`ludinator-web`) and publishes them at `GET /auth-config.json`; this code arrives in a later task.
+- Host port `KEYCLOAK_PORT` (default `8080`), so URL `http://localhost:${KEYCLOAK_PORT}` (console: `admin` / `admin`), realm `ludinator`, public PKCE client `ludinator-web`.
+- Dev accounts, **dev only** (password = username): `admin` (role admin), `staff` (role staff), `visiteur` (no role).
+- The server reads `KEYCLOAK_URL` (default `http://localhost:8080`), `KEYCLOAK_REALM` (`ludinator`) and `KEYCLOAK_CLIENT_ID` (`ludinator-web`) and publishes them at `GET /auth-config.json`. `KEYCLOAK_URL` must be the **public URL the browser reaches** (it is also the token issuer): change it together with `KEYCLOAK_PORT`.
 
 ## Design system
 

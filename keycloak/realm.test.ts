@@ -93,6 +93,14 @@ describe('docker-compose.yml', () => {
     expect(compose).toContain('quay.io/keycloak/keycloak:26.2')
     expect(compose).toContain('--import-realm')
     expect(compose).toContain('./keycloak/realm-ludinator.json:/opt/keycloak/data/import/realm-ludinator.json:ro')
-    expect(compose).toContain('8080:8080')
+  })
+
+  it('publishes the host port from KEYCLOAK_PORT (default 8080), container port 8080', () => {
+    expect(compose).toContain('"${KEYCLOAK_PORT:-8080}:8080"')
+    expect(compose).not.toContain('"8080:8080"')
+  })
+
+  it('says the realm is for dev only', () => {
+    expect(compose).toMatch(/dev only.*never import this realm in production/i)
   })
 })
