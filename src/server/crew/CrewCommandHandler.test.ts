@@ -15,6 +15,8 @@ describe('CrewCommandHandler', () => {
     store = new EventStore(':memory:')
     projection = new CrewProjection(store)
     handler = new CrewCommandHandler(projection)
+    // Slots only sit on festival days: 2026-07-04 is a samedi.
+    store.append({ id: 'days', module: 'crew', type: 'EditionDaysSet', aggregateId: null, payload: { dates: ['2026-07-04'] }, occurredAt: '2024-01-01T00:00:00.000Z' })
   })
 
   it('CreateVolunteer returns VolunteerCreated', async () => {
@@ -239,6 +241,63 @@ describe('CrewCommandHandler', () => {
       await expect(handler.execute('SetEditionDays', { dates: ['2026-02-30'] })).rejects.toBeInstanceOf(ValidationError)
       await expect(handler.execute('SetEditionDays', { dates: ['2026-07-04', '2026-07-11'] })).rejects.toBeInstanceOf(ValidationError)
       await expect(handler.execute('SetEditionDays', { dates: 'x' })).rejects.toBeInstanceOf(BadRequestError)
+    })
+  })
+
+  describe('festival days only', () => {
+    let n = 0
+    const apply = async (action: string, payload: unknown) => {
+      const event = await handler.execute(action, payload)
+      store.append({ ...event, id: `fd-${++n}`, occurredAt: new Date().toISOString() })
+    }
+    const postWithSlot = async () => {
+      await apply('CreatePost', { name: 'Bar', minVolunteers: 1 })
+      const postId = projection.rebuild().posts[0].id
+      await apply('AddSlotToPost', { postId, day: 'samedi', startTime: '10:00', endTime: '12:00' })
+      return postId
+    }
+
+    it('AddSlotToPost refuses a day outside the festival', async () => {
+      await apply('CreatePost', { name: 'Bar', minVolunteers: 1 })
+      const postId = projection.rebuild().posts[0].id
+      await expect(handler.execute('AddSlotToPost', { postId, day: 'dimanche', startTime: '10:00', endTime: '12:00' }))
+        .rejects.toThrow(new ValidationError('Ce jour ne fait pas partie du festival.'))
+    })
+
+    it('AddSlotToPost asks for the festival days when none is configured', async () => {
+      const bareStore = new EventStore(':memory:')
+      const bareProjection = new CrewProjection(bareStore)
+      const bareHandler = new CrewCommandHandler(bareProjection)
+      const created = await bareHandler.execute('CreatePost', { name: 'Bar', minVolunteers: 1 })
+      bareStore.append({ ...created, id: 'b1', occurredAt: new Date().toISOString() })
+      await expect(bareHandler.execute('AddSlotToPost', { postId: bareProjection.rebuild().posts[0].id, day: 'samedi', startTime: '10:00', endTime: '12:00' }))
+        .rejects.toThrow(new ValidationError("Indique d'abord les jours du festival."))
+    })
+
+    it('UpdateSlotInPost refuses moving a slot outside the festival', async () => {
+      const postId = await postWithSlot()
+      const slotId = projection.rebuild().posts[0].slots[0].id
+      await expect(handler.execute('UpdateSlotInPost', { postId, slotId, day: 'lundi', startTime: '10:00', endTime: '12:00' }))
+        .rejects.toThrow(new ValidationError('Ce jour ne fait pas partie du festival.'))
+    })
+
+    it('SetEditionDays refuses removing a day that still has slots, then accepts once the slot is gone', async () => {
+      const postId = await postWithSlot()
+      await expect(handler.execute('SetEditionDays', { dates: ['2026-07-05'] }))
+        .rejects.toThrow(new ValidationError("Ce jour a encore 1 créneau : supprime-les ou déplace-les d'abord."))
+      const slotId = projection.rebuild().posts[0].slots[0].id
+      await apply('RemoveSlotFromPost', { postId, slotId })
+      expect((await handler.execute('SetEditionDays', { dates: ['2026-07-05'] })).type).toBe('EditionDaysSet')
+    })
+
+    it('CopySlotsToPost refuses legacy slots outside the festival, and replay stays lenient', async () => {
+      store.append({ id: 'l1', module: 'crew', type: 'PostCreated', aggregateId: 'p-old', payload: { id: 'p-old', name: 'Old', minVolunteers: 1, slots: [] }, occurredAt: '2024-01-01T10:00:00.000Z' })
+      store.append({ id: 'l2', module: 'crew', type: 'SlotAddedToPost', aggregateId: 'p-old', payload: { id: 'p-old', name: 'Old', minVolunteers: 1, slots: [{ id: 's-old', postId: 'p-old', window: { day: 'lundi', startTime: '09:00', endTime: '10:00' } }] }, occurredAt: '2024-01-01T10:00:01.000Z' })
+      await apply('CreatePost', { name: 'New', minVolunteers: 1 })
+      const target = projection.rebuild().posts.find(p => p.name === 'New')!.id
+      expect(projection.rebuild().posts.find(p => p.id === 'p-old')!.slots).toHaveLength(1)
+      await expect(handler.execute('CopySlotsToPost', { sourcePostId: 'p-old', targetPostId: target }))
+        .rejects.toThrow(new ValidationError('Ce jour ne fait pas partie du festival.'))
     })
   })
 

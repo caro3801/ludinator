@@ -5,14 +5,18 @@ import { Volunteer } from '../../domain/model/Volunteer'
 import { Post } from '../../domain/model/Post'
 import { TimeWindow } from '../../domain/model/TimeWindow'
 import { Schedule } from '../../domain/model/Schedule'
+import { ValidationError } from '../../domain/errors/ValidationError'
 import { ConflictError } from '../../domain/errors/ConflictError'
+
+// 2026-07-04 is a samedi, 2026-07-05 a dimanche.
+const DAYS = ['2026-07-04', '2026-07-05']
 
 describe('UpdateSlotInPost', () => {
   it('emits SlotUpdatedInPost with updated window', () => {
     const p = Post.create('Accueil', 2)
     p.addSlot(new TimeWindow('samedi', '09:00', '12:00'))
     const slotId = p.slots[0].id
-    const event = new UpdateSlotInPost().execute({ post: p.toJSON(), slotId, day: 'dimanche', startTime: '10:00', endTime: '14:00', schedule: null, posts: [p.toJSON()] })
+    const event = new UpdateSlotInPost().execute({ post: p.toJSON(), slotId, day: 'dimanche', startTime: '10:00', endTime: '14:00', schedule: null, posts: [p.toJSON()], editionDays: DAYS })
     expect(event).toBeInstanceOf(SlotUpdatedInPost)
     expect(event.payload.slots[0].window.day).toBe('dimanche')
     expect(event.payload.slots[0].window.startTime).toBe('10:00')
@@ -20,7 +24,7 @@ describe('UpdateSlotInPost', () => {
 
   it('throws when slotId not found', () => {
     const post = Post.create('Accueil', 2).toJSON()
-    expect(() => new UpdateSlotInPost().execute({ post, slotId: 'unknown', day: 'samedi', startTime: '09:00', endTime: '12:00', schedule: null, posts: [post] })).toThrow()
+    expect(() => new UpdateSlotInPost().execute({ post, slotId: 'unknown', day: 'samedi', startTime: '09:00', endTime: '12:00', schedule: null, posts: [post], editionDays: DAYS })).toThrow()
   })
 
   describe('non-overlap', () => {
@@ -45,7 +49,7 @@ describe('UpdateSlotInPost', () => {
       try {
         new UpdateSlotInPost().execute({
           post: bar.toJSON(), slotId: bar.slots[0].id, day: 'samedi', startTime: '19:00', endTime: '21:00',
-          schedule: schedule.toJSON() as never, posts: [bar.toJSON(), accueil.toJSON()],
+          schedule: schedule.toJSON() as never, posts: [bar.toJSON(), accueil.toJSON()], editionDays: DAYS,
         })
       } catch (e) { error = e }
       expect(error).toBeInstanceOf(ConflictError)
@@ -56,9 +60,29 @@ describe('UpdateSlotInPost', () => {
       const { bar, accueil, schedule } = setup()
       const event = new UpdateSlotInPost().execute({
         post: bar.toJSON(), slotId: bar.slots[0].id, day: 'samedi', startTime: '11:00', endTime: '13:00',
-        schedule: schedule.toJSON() as never, posts: [bar.toJSON(), accueil.toJSON()],
+        schedule: schedule.toJSON() as never, posts: [bar.toJSON(), accueil.toJSON()], editionDays: DAYS,
       })
       expect(event.payload.slots[0].window.startTime).toBe('11:00')
+    })
+  })
+
+  describe('festival days only', () => {
+    const setup = () => {
+      const p = Post.create('Accueil', 2)
+      p.addSlot(new TimeWindow('samedi', '09:00', '12:00'))
+      return p
+    }
+
+    it('refuses moving a slot to a day outside the festival', () => {
+      const p = setup()
+      expect(() => new UpdateSlotInPost().execute({ post: p.toJSON(), slotId: p.slots[0].id, day: 'lundi', startTime: '09:00', endTime: '12:00', schedule: null, posts: [p.toJSON()], editionDays: DAYS }))
+        .toThrow(new ValidationError('Ce jour ne fait pas partie du festival.'))
+    })
+
+    it('asks for the festival days first when none is configured', () => {
+      const p = setup()
+      expect(() => new UpdateSlotInPost().execute({ post: p.toJSON(), slotId: p.slots[0].id, day: 'samedi', startTime: '09:00', endTime: '12:00', schedule: null, posts: [p.toJSON()], editionDays: [] }))
+        .toThrow(new ValidationError("Indique d'abord les jours du festival."))
     })
   })
 })

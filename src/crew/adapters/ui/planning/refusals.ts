@@ -24,6 +24,9 @@ const FRENCH: readonly RegExp[] = [
   /^Un bénévole avec le nom .* existe déjà\.$/,
   /^Date invalide$/,
   /^Deux jours portent le même nom$/,
+  /^Ce jour ne fait pas partie du festival\.$/,
+  /^Indique d'abord les jours du festival\.$/,
+  /^Ce jour a encore \d+ créneaux? : supprime-les ou déplace-les d'abord\.$/,
 ]
 
 /** The raw refusal text (the server's error code or domain message). */

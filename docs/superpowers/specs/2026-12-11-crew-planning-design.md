@@ -119,8 +119,13 @@ DISPONIBLES (4)
   - Saisie : page Admin, section « Édition » (liste de dates, ajout / retrait). Commande `SetEditionDays { dates: string[] }` (dates ISO `AAAA-MM-JJ`), événement `EditionDaysSet`, admin uniquement.
   - *Choix du concepteur* : les créneaux gardent leur `day` texte (le nom du jour en minuscules, « samedi »), dérivé de la date choisie ; l'édition fait la correspondance nom → date. Le champ jour d'un créneau devient un choix parmi les jours configurés (plus de saisie libre). Aucune conversion des créneaux existants.
   - Ordre des jours (puces, Déroulé) = ordre des dates.
-  - Tant qu'aucun jour n'est configuré : les jours sont ceux des créneaux existants ; « Mes créneaux » montre la liste sans « Dans… » ni « En cours », et l'admin voit un `ds-notice` « Indique les jours du festival » avec un lien vers la section Édition.
-  - Un créneau dont le jour ne correspond à aucun jour configuré reste visible, signalé « jour hors festival ».
+  - Tant qu'aucun jour n'est configuré : les jours affichés sont ceux des créneaux existants (données anciennes) ; « Mes créneaux » montre la liste sans « Dans… » ni « En cours », et l'admin voit un `ds-notice` « Indique les jours du festival » avec un lien vers la section Édition.
+  - **Invariant (décision validée par l'utilisateur, 2026-12-11) : les jours du festival sont obligatoires pour les créneaux ; il n'y a plus de créneau hors festival.** Le signalement « jour hors festival » est remplacé par cet invariant, appliqué côté serveur dans les cas d'usage :
+    - `AddSlotToPost` et `UpdateSlotInPost` refusent un jour qui n'est pas le nom d'un jour configuré (« Ce jour ne fait pas partie du festival. »), et tout créneau tant qu'aucun jour n'est configuré (« Indique d'abord les jours du festival. ») ;
+    - `CopySlotsToPost` refuse, sans rien copier, si un créneau copié est sur un jour hors festival (données anciennes) ;
+    - `SetEditionDays` refuse de retirer un jour qui porte encore des créneaux (« Ce jour a encore N créneaux : supprime-les ou déplace-les d'abord. ») ;
+    - le rejeu des événements reste tolérant (un événement passé n'est jamais modifié) : un créneau ancien hors festival reste lisible ;
+    - dans le panneau Poste, « Jour » est toujours une liste des jours du festival ; sans jour configuré, un `ds-notice--info` avec le lien « Configurer l'édition » remplace le formulaire de créneau.
 - Pour chaque bénévole et chaque jour : **absent**, **toute la journée** (défaut), ou **une plage** `de HH:MM à HH:MM` (début < fin).
 - Un jour sans saisie = **toute la journée**. Un nouveau jour de festival hérite donc du défaut.
 - La présence est une **indication** : elle classe et avertit, elle ne bloque jamais une affectation.

@@ -1,4 +1,5 @@
 import { compareDays } from '../utils/dayOrder'
+import { ValidationError } from '../errors/ValidationError'
 
 export interface FestivalDay {
   name: string
@@ -53,4 +54,13 @@ export function festivalDays(editionDates: readonly string[], slotDays: readonly
 
 export function dateOfDay(days: readonly FestivalDay[], dayName: string): string | null {
   return days.find((d) => d.name === dayName)?.date ?? null
+}
+
+/**
+ * Slots may only sit on a festival day: `day` (already normalised) must be the weekday name of one
+ * of the edition dates. Used for new input only; replay never calls it (legacy slots stay readable).
+ */
+export function assertFestivalDay(editionDays: readonly string[], day: string): void {
+  if (editionDays.length === 0) throw new ValidationError("Indique d'abord les jours du festival.")
+  if (!editionDays.some(date => dayNameOf(date) === day)) throw new ValidationError('Ce jour ne fait pas partie du festival.')
 }

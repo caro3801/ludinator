@@ -12,6 +12,8 @@ describe('Crew integration', () => {
 
   beforeAll(async () => {
     store = new EventStore(':memory:')
+    // Slots only sit on festival days: 2026-07-04 is a samedi.
+    store.append({ id: 'days', module: 'crew', type: 'EditionDaysSet', aggregateId: null, payload: { dates: ['2026-07-04'] }, occurredAt: '2024-01-01T00:00:00.000Z' })
     dispatcher = new CommandDispatcher(store)
     const clients = new Set<ServerWebSocket<unknown>>()
 

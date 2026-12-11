@@ -44,6 +44,7 @@ export class PostDrawer extends HTMLElement {
   private addButton!: HTMLButtonElement
   private deleteButton!: HTMLButtonElement
   private slotsEl!: HTMLElement
+  private noDays!: HTMLElement
   private missing!: HTMLElement
   private content!: HTMLElement
 
@@ -90,6 +91,7 @@ export class PostDrawer extends HTMLElement {
     this.min.control.addEventListener('blur', () => this.saveMin())
 
     this.slotsEl = el('div')
+    this.noDays = this.daysNotice()
     this.addButton = el('button', 'ds-button ds-button--secondary', '+ Ajouter un créneau')
     this.addButton.type = 'button'
     this.addButton.dataset.key = 'slot-add'
@@ -109,7 +111,7 @@ export class PostDrawer extends HTMLElement {
     this.missing = el('p', undefined, "Ce poste n'existe plus.")
     this.content = el('div', undefined,
       this.name.root, this.min.root, this.location.root,
-      el('h3', undefined, 'Créneaux'), this.slotsEl, this.addButton,
+      el('h3', undefined, 'Créneaux'), this.slotsEl, this.noDays, this.addButton,
       this.copy.root, this.copyButton,
       this.deleteButton)
     this.replaceChildren(this.missing, this.content)
@@ -193,6 +195,21 @@ export class PostDrawer extends HTMLElement {
     return festivalDays(this.currentView?.editionDays ?? [], [])
   }
 
+  /** Slots only sit on festival days: without any, the slot form gives way to this notice. */
+  private get noFestivalDays(): boolean {
+    return (this.currentView?.editionDays ?? []).length === 0
+  }
+
+  private daysNotice(): HTMLElement {
+    const link = el('a', 'ds-button ds-button--secondary', "Configurer l'édition")
+    link.href = '/admin.html#edition'
+    const notice = el('section', 'ds-notice ds-notice--info',
+      el('p', 'ds-notice__body', "Indique d'abord les jours du festival."),
+      el('div', 'ds-notice__actions', link))
+    notice.hidden = true
+    return notice
+  }
+
   private startEditing(editing: Editing): void {
     const slot = editing.kind === 'slot' ? this.post?.slots.find(s => s.id === editing.slotId) : undefined
     this.editing = editing
@@ -251,10 +268,12 @@ export class PostDrawer extends HTMLElement {
     if (this.editing?.kind === 'slot' && !post?.slots.some(s => s.id === (this.editing as { slotId: string }).slotId)) {
       this.editing = null
     }
+    if (this.noFestivalDays) this.editing = null
     const rows = (post?.slots ?? []).map(slot => this.slotRow(slot))
     const form = this.editing?.kind === 'new' ? el('li', undefined, this.form('Ajouter')) : null
     this.slotsEl.replaceChildren(el('ul', 'ds-list', ...(rows.length || form ? [...rows, ...(form ? [form] : [])] : [el('li', undefined, el('div', 'ds-list__item', 'Aucun créneau'))])))
-    this.addButton.hidden = this.editing?.kind === 'new'
+    this.noDays.hidden = !this.noFestivalDays
+    this.addButton.hidden = this.editing?.kind === 'new' || this.noFestivalDays
     const before = this.renderedSlots
     this.renderedSlots = (post?.slots ?? []).map(s => s.id)
     if (keep) {
@@ -304,7 +323,7 @@ export class PostDrawer extends HTMLElement {
     del.setAttribute('aria-label', `Supprimer le créneau ${label}`)
     del.addEventListener('click', () =>
       this.deletions?.request({ kind: 'slot', postId: slot.postId, id: slot.id }, 'Créneau supprimé'))
-    return el('li', undefined, el('div', 'ds-list__item', el('span', 'ds-list__title', label)), edit, del)
+    return el('li', undefined, el('div', 'ds-list__item', el('span', 'ds-list__title', label)), ...(this.noFestivalDays ? [] : [edit]), del)
   }
 
   // --- copy ---------------------------------------------------------------------------------

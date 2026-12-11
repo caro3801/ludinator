@@ -32,22 +32,22 @@ interface Options {
   onCancel(): void
 }
 
-function dayControl(days: readonly FestivalDay[], draft: SlotDraft): HTMLInputElement | HTMLSelectElement {
-  if (days.length === 0) {
-    const input = el('input')
-    input.type = 'text'
-    input.value = draft.day
-    return input
-  }
+/** Always a select of the festival days; a new slot starts on the first day, a legacy slot on another day selects nothing. */
+function dayControl(days: readonly FestivalDay[], draft: SlotDraft): HTMLSelectElement {
   const select = el('select')
   const names = days.map(d => d.name)
-  if (draft.day && !names.includes(draft.day)) names.push(draft.day)
+  const legacy = draft.day !== '' && !names.includes(draft.day)
+  if (legacy) {
+    const placeholder = el('option', undefined, 'Choisir un jour')
+    placeholder.value = ''
+    select.append(placeholder)
+  }
   for (const name of names) {
     const option = el('option', undefined, name)
     option.value = name
     select.append(option)
   }
-  if (draft.day) select.value = draft.day
+  if (!legacy && draft.day) select.value = draft.day
   draft.day = select.value
   return select
 }

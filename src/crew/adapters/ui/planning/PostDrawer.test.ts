@@ -42,6 +42,10 @@ function blur(el: HTMLElement) {
   el.dispatchEvent(new Event('blur'))
 }
 
+function errorOf(drawer: PostDrawer, label: string) {
+  return input(drawer, label).closest('.ds-field')!.querySelector('.ds-field__error')!.textContent
+}
+
 afterEach(() => document.body.replaceChildren())
 
 describe('PostDrawer', () => {
@@ -129,17 +133,60 @@ describe('PostDrawer', () => {
     expect(send).toHaveBeenLastCalledWith('UpdatePostLocation', { postId: 'parking-2', location: 'Nord' })
   })
 
-  it('Jour is a select of the festival days when configured, a text input otherwise', () => {
+  it('Jour is always a select of the festival days', () => {
     const { drawer } = mount('bar')
     button(drawer, '+ Ajouter un créneau').click()
     const jour = input(drawer, 'Jour')
     expect(jour.tagName).toBe('SELECT')
     expect(jour.classList.contains('ds-field__input')).toBe(true)
     expect([...(jour as unknown as HTMLSelectElement).options].map(o => o.value)).toEqual(['vendredi', 'samedi', 'dimanche'])
-    document.body.replaceChildren()
-    const free = mount('bar', { ...fixtureA, editionDays: [] }).drawer
-    button(free, '+ Ajouter un créneau').click()
-    expect(input(free, 'Jour').tagName).toBe('INPUT')
+  })
+
+  it('without festival days: an info notice with a link to the edition replaces the slot form and button', () => {
+    const { drawer } = mount('bar', { ...fixtureA, editionDays: [] })
+    expect(drawer.querySelector<HTMLElement>('[data-key="slot-add"]')!.hidden).toBe(true)
+    const notice = drawer.querySelector<HTMLElement>('.ds-notice--info')!
+    expect(notice.hidden).toBe(false)
+    expect(notice.textContent).toContain("Indique d'abord les jours du festival.")
+    const link = notice.querySelector('a')!
+    expect(link.textContent).toBe("Configurer l'édition")
+    expect(link.getAttribute('href')).toBe('/admin.html#edition')
+    expect(drawer.querySelector('select[data-key="slot-field:day"]')).toBeNull()
+  })
+
+  it('with festival days there is no notice', () => {
+    const { drawer } = mount('bar')
+    expect(drawer.querySelector<HTMLElement>('.ds-notice')!.hidden).toBe(true)
+    expect(drawer.querySelector<HTMLElement>('[data-key="slot-add"]')!.hidden).toBe(false)
+  })
+
+  it('editing a legacy slot on a non-festival day preselects nothing and asks for the day', () => {
+    const legacy: CrewView = {
+      ...fixtureA,
+      posts: fixtureA.posts.map(p => p.id === 'bar'
+        ? { ...p, slots: [{ ...p.slots[0], window: { ...p.slots[0].window, day: 'lundi' } }, ...p.slots.slice(1)] }
+        : p),
+    }
+    const { drawer, send } = mount('bar', legacy)
+    const slotId = legacy.posts.find(p => p.id === 'bar')!.slots[0].id
+    drawer.querySelector<HTMLElement>(`[data-key="slot-edit:${slotId}"]`)!.click()
+    const jour = input(drawer, 'Jour') as unknown as HTMLSelectElement
+    expect(jour.value).toBe('')
+    expect([...jour.options].map(o => o.value)).not.toContain('lundi')
+    button(drawer, 'Enregistrer').click()
+    expect(send).not.toHaveBeenCalled()
+    expect(errorOf(drawer, 'Jour')).toBe('Indique le jour.')
+  })
+
+  it('shows a server refusal about the day in French under Jour', async () => {
+    const send = vi.fn().mockRejectedValue(new Error('Ce jour ne fait pas partie du festival.'))
+    const { drawer } = mount('bar', fixtureA, send)
+    button(drawer, '+ Ajouter un créneau').click()
+    type(input(drawer, 'Début'), '09:00')
+    type(input(drawer, 'Fin'), '10:00')
+    button(drawer, 'Ajouter').click()
+    await flush()
+    expect(errorOf(drawer, 'Jour')).toBe('Ce jour ne fait pas partie du festival.')
   })
 
   it('adds a slot and preselects the last added day next time', async () => {
@@ -236,8 +283,6 @@ describe('PostDrawer', () => {
   })
 
   describe('field checks before sending (French messages)', () => {
-    const errorOf = (drawer: PostDrawer, label: string) =>
-      input(drawer, label).closest('.ds-field')!.querySelector('.ds-field__error')!.textContent
     const MIN = "Le minimum doit être un nombre entier d'au moins 1."
 
     it.each(['0', '-2', '1.5', ''])('refuses the minimum %j without sending', value => {
@@ -275,8 +320,6 @@ describe('PostDrawer', () => {
   })
 
   describe('slot form checks before sending', () => {
-    const errorOf = (drawer: PostDrawer, label: string) =>
-      input(drawer, label).closest('.ds-field')!.querySelector('.ds-field__error')!.textContent
 
     it('asks for the missing hours under their fields, sends nothing, focuses Début', () => {
       const { drawer, send } = mount('bar')
@@ -288,18 +331,6 @@ describe('PostDrawer', () => {
       expect(errorOf(drawer, 'Jour')).toBe('')
       expect(input(drawer, 'Début').getAttribute('aria-invalid')).toBe('true')
       expect(document.activeElement).toBe(input(drawer, 'Début'))
-    })
-
-    it('asks for the day when no festival day is configured and the text is blank', () => {
-      const { drawer, send } = mount('bar', { ...fixtureA, editionDays: [] })
-      button(drawer, '+ Ajouter un créneau').click()
-      type(input(drawer, 'Jour'), '   ')
-      type(input(drawer, 'Début'), '09:00')
-      type(input(drawer, 'Fin'), '10:00')
-      button(drawer, 'Ajouter').click()
-      expect(send).not.toHaveBeenCalled()
-      expect(errorOf(drawer, 'Jour')).toBe('Indique le jour.')
-      expect(document.activeElement).toBe(input(drawer, 'Jour'))
     })
 
     it('refuses an end not after the start, under Fin', () => {
@@ -318,16 +349,6 @@ describe('PostDrawer', () => {
       button(drawer, 'Ajouter').click()
       drawer.view = { ...fixtureA }
       expect(errorOf(drawer, 'Début')).toBe("Indique l'heure de début.")
-    })
-
-    it('sends a trimmed day', () => {
-      const { drawer, send } = mount('bar', { ...fixtureA, editionDays: [] })
-      button(drawer, '+ Ajouter un créneau').click()
-      type(input(drawer, 'Jour'), ' samedi ')
-      type(input(drawer, 'Début'), '09:00')
-      type(input(drawer, 'Fin'), '10:00')
-      button(drawer, 'Ajouter').click()
-      expect(send).toHaveBeenCalledWith('AddSlotToPost', { postId: 'bar', day: 'samedi', startTime: '09:00', endTime: '10:00' })
     })
   })
 

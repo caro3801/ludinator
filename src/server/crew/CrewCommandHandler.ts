@@ -191,7 +191,7 @@ export class CrewCommandHandler {
         const p = payload as AddSlotToPostPayload
         const post = state.posts.find((p2) => p2.id === p.postId)
         if (!post) throw new Error(`Post not found: ${p.postId}`)
-        return new AddSlotToPost().execute({ post, day: p.day, startTime: p.startTime, endTime: p.endTime })
+        return new AddSlotToPost().execute({ post, day: p.day, startTime: p.startTime, endTime: p.endTime, editionDays: state.editionDays })
       }
 
       case 'RemoveSlotFromPost': {
@@ -205,7 +205,7 @@ export class CrewCommandHandler {
         const p = payload as UpdateSlotInPostPayload
         const post = state.posts.find((p2) => p2.id === p.postId)
         if (!post) throw new Error(`Post not found: ${p.postId}`)
-        return new UpdateSlotInPost().execute({ post, slotId: p.slotId, day: p.day, startTime: p.startTime, endTime: p.endTime, schedule: state.schedule, posts: state.posts })
+        return new UpdateSlotInPost().execute({ post, slotId: p.slotId, day: p.day, startTime: p.startTime, endTime: p.endTime, schedule: state.schedule, posts: state.posts, editionDays: state.editionDays })
       }
 
       case 'AssignVolunteer': {
@@ -233,7 +233,7 @@ export class CrewCommandHandler {
         const targetPost = state.posts.find((post) => post.id === p.targetPostId)
         if (!sourcePost) throw new Error(`Source post not found: ${p.sourcePostId}`)
         if (!targetPost) throw new Error(`Target post not found: ${p.targetPostId}`)
-        return new CopySlotsToPost().execute({ sourcePost, targetPost })
+        return new CopySlotsToPost().execute({ sourcePost, targetPost, editionDays: state.editionDays })
       }
 
       case 'LinkAccount': {
@@ -256,7 +256,7 @@ export class CrewCommandHandler {
 
       case 'SetEditionDays': {
         const p = payload as SetEditionDaysPayload
-        return new SetEditionDays().execute({ dates: p.dates })
+        return new SetEditionDays().execute({ dates: p.dates, posts: state.posts })
       }
 
       default:

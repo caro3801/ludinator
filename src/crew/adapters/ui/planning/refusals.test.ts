@@ -35,6 +35,15 @@ describe('refusalMessage', () => {
     expect(refusalMessage(new Error('Un bénévole avec le nom "Léa" existe déjà.'))).toBe('Un bénévole avec le nom "Léa" existe déjà.')
   })
 
+  it.each([
+    'Ce jour ne fait pas partie du festival.',
+    "Indique d'abord les jours du festival.",
+    "Ce jour a encore 3 créneaux : supprime-les ou déplace-les d'abord.",
+    "Ce jour a encore 1 créneau : supprime-les ou déplace-les d'abord.",
+  ])('keeps the festival-day refusal %j as it is', raw => {
+    expect(refusalMessage(new Error(raw))).toBe(raw)
+  })
+
   it('says the connection was lost', () => {
     expect(refusalMessage(new Error('connection-lost'))).toBe('Connexion perdue, réessaie.')
   })

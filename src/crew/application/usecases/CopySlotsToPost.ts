@@ -1,17 +1,21 @@
 import { Post } from '../../domain/model/Post'
 import { TimeWindow } from '../../domain/model/TimeWindow'
 import { SlotsCopiedToPost } from '../../domain/events'
+import { assertFestivalDay } from '../../domain/edition/editionDays'
 import { PostId, SlotId } from '../../../shared/types'
 
 interface CopySlotsToPostParams {
   sourcePost: { id: PostId, name: string, minVolunteers: number, slots: { id: SlotId, postId: PostId, window: { day: string, startTime: string, endTime: string } }[] }
   targetPost: { id: PostId, name: string, minVolunteers: number, slots: { id: SlotId, postId: PostId, window: { day: string, startTime: string, endTime: string } }[] }
+  editionDays: readonly string[]
 }
 
 export class CopySlotsToPost {
-  execute({ sourcePost: sourcePostData, targetPost: targetPostData }: CopySlotsToPostParams): SlotsCopiedToPost {
+  execute({ sourcePost: sourcePostData, targetPost: targetPostData, editionDays }: CopySlotsToPostParams): SlotsCopiedToPost {
     const sourcePost = Post.fromJSON(sourcePostData)
     const targetPost = Post.fromJSON(targetPostData)
+
+    for (const slot of sourcePost.slots) assertFestivalDay(editionDays, slot.window.day)
 
     let copiedSlotCount = 0
 

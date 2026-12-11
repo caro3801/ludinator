@@ -1,6 +1,7 @@
 import { Post } from '../../domain/model/Post'
 import { TimeWindow } from '../../domain/model/TimeWindow'
 import { findOverlap, windowsOfPosts } from '../../domain/model/overlap'
+import { assertFestivalDay } from '../../domain/edition/editionDays'
 import { ConflictError } from '../../domain/errors/ConflictError'
 import { SlotUpdatedInPost } from '../../domain/events'
 import { PostId, SlotId, VolunteerId } from '../../../shared/types'
@@ -14,13 +15,15 @@ interface UpdateSlotInPostParams {
   startTime: string
   endTime: string
   schedule: { assignments: { volunteerId: VolunteerId, slotId: SlotId }[] } | null
+  editionDays: readonly string[]
   posts: { slots: { id: SlotId, window: { day: string, startTime: string, endTime: string } }[] }[]
 }
 
 export class UpdateSlotInPost {
-  execute({ post: postData, slotId, day, startTime, endTime, schedule, posts }: UpdateSlotInPostParams): SlotUpdatedInPost {
+  execute({ post: postData, slotId, day, startTime, endTime, schedule, posts, editionDays }: UpdateSlotInPostParams): SlotUpdatedInPost {
     const post = Post.fromJSON(postData)
     const newWindow = new TimeWindow(day, startTime, endTime)
+    assertFestivalDay(editionDays, newWindow.day)
     post.updateSlotWindow(slotId, newWindow)
 
     const assignments = schedule?.assignments ?? []

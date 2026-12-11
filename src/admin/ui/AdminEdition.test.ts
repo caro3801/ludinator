@@ -92,6 +92,17 @@ describe('AdminEdition', () => {
     expect(notify).not.toHaveBeenCalled()
   })
 
+  it('shows a refused removal (day still holding slots) verbatim, keeps the day listed and does not toast', async () => {
+    const message = "Ce jour a encore 2 créneaux : supprime-les ou déplace-les d'abord."
+    const send = vi.fn().mockRejectedValue(new Error(message))
+    const { view, notify } = mount(['2026-07-04', '2026-07-05'], send)
+    ;(view.querySelector('button[aria-label="Retirer samedi 4 juillet 2026"]') as HTMLButtonElement).click()
+    await flush()
+    expect(view.querySelector('.ds-field__error')!.textContent).toContain(message)
+    expect(view.querySelector('button[aria-label="Retirer samedi 4 juillet 2026"]')).not.toBeNull()
+    expect(notify).not.toHaveBeenCalled()
+  })
+
   it('never shows forbidden in the field', async () => {
     const send = vi.fn().mockRejectedValue(new Error('forbidden'))
     const { view } = mount([], send)
