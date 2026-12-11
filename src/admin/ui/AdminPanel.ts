@@ -1,257 +1,154 @@
-import { WsClient } from '../../client/WsClient'
-import { EventId } from '../../shared/types'
+import type { CurrentUser } from '../../auth/domain/CurrentUser'
+import { isAllowed } from '../../shell/domain/roleVisibility'
 
-interface SetupResponse {
-  status: 'needs_setup' | 'ready'
+/** What the panel needs from the page's WsClient (port). */
+export interface AdminCommands {
+  send(module: string, action: string, payload?: unknown): Promise<unknown>
 }
 
-interface SetupAdminResponse {
-  status: 'ok'
+interface ResettableModule {
+  readonly id: 'crew' | 'fest'
+  readonly label: string
 }
 
-interface LoginResponse {
-  status: 'ok' | 'invalid'
+const RESETTABLE_MODULES: ReadonlyArray<ResettableModule> = [
+  { id: 'crew', label: 'Crew' },
+  { id: 'fest', label: 'Fest' },
+]
+
+let panelIds = 0
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className?: string,
+  ...children: Array<Node | string>
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag)
+  if (className) node.className = className
+  node.append(...children)
+  return node
 }
 
-interface ResetResponse {
-  status: 'ok' | 'invalid_password'
+function dsButton(variant: 'danger' | 'secondary', label: string, onClick: () => void): HTMLButtonElement {
+  const button = el('button', `ds-button ds-button--${variant}`, label)
+  button.type = 'button'
+  button.addEventListener('click', onClick)
+  return button
 }
 
-type ToastType = 'success' | 'error'
+function dsIcon(name: string): HTMLElement {
+  const icon = document.createElement('ds-icon')
+  icon.setAttribute('name', name)
+  icon.classList.add('ds-notice__icon')
+  return icon
+}
 
+/** The page's single toaster lives in the shell. */
+function shellNotify(message: string): void {
+  document.querySelector('app-shell')?.notify(message)
+}
+
+/**
+ * Administration page content. Staff: « Réservé aux admins » notice.
+ * Admin: one row per module with « Réinitialiser <Module> », confirmed inline (irreversible).
+ * The reset is a `ResetModule` command; the resulting `state` broadcast re-renders the module pages.
+ */
 export class AdminPanel extends HTMLElement {
-  #authenticated = false
-  #needsSetup = true
-  #ws: WsClient
-  #storageKey = 'admin_authenticated'
-  #passwordStorageKey = 'admin_password'
+  /** The page's WsClient, set by src/admin/admin.ts. */
+  ws: AdminCommands | null = null
+  /** Passing messages; defaults to the shell's toaster. */
+  notify: (message: string) => void = shellNotify
 
-  constructor() {
-    super()
-    const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-    this.#ws = new WsClient(`${wsProtocol}//${window.location.host}/ws`)
-    this.#authenticated = localStorage.getItem(this.#storageKey) === 'true'
+  private currentUser: CurrentUser | null = null
+  private confirmSlot?: HTMLElement
+  private readonly ids = `admin-panel-${++panelIds}`
+
+  get user(): CurrentUser | null {
+    return this.currentUser
   }
 
-  connectedCallback() {
-    this.innerHTML = this.#render()
-    this.#setupEventListeners()
-    this.#checkAdminSetup()
+  set user(user: CurrentUser | null) {
+    this.currentUser = user
+    if (this.isConnected) this.render()
   }
 
-  #render(): string {
-    if (this.#needsSetup) return this.#renderSetup()
-    if (!this.#authenticated) return this.#renderLogin()
-    return this.#renderActions()
+  connectedCallback(): void {
+    this.render()
   }
 
-  #renderSetup(): string {
-    return `
-      <div class="card mt-4">
-        <div class="card-header bg-warning">Configuration Admin</div>
-        <div class="card-body">
-          <p>Première configuration du panneau admin.</p>
-          <form id="admin-setup-form">
-            <div class="mb-3">
-              <label class="form-label">Mot de passe admin</label>
-              <input type="password" class="form-control" id="admin-password" required>
-            </div>
-            <div class="mb-3">
-              <label class="form-label">Confirmation</label>
-              <input type="password" class="form-control" id="admin-confirm" required>
-            </div>
-            <button type="submit" class="btn btn-primary">Configurer</button>
-          </form>
-        </div>
-      </div>
-    `
-  }
-
-  #renderLogin(): string {
-    return `
-      <div class="card mt-4">
-        <div class="card-header bg-primary text-white">Connexion Admin</div>
-        <div class="card-body">
-          <form id="admin-login-form">
-            <div class="mb-3">
-              <label class="form-label">Mot de passe</label>
-              <input type="password" class="form-control" id="admin-login-password" required>
-            </div>
-            <button type="submit" class="btn btn-primary">Se connecter</button>
-          </form>
-        </div>
-      </div>
-    `
-  }
-
-  #renderActions(): string {
-    return `
-      <div class="card mt-4">
-        <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
-          <span>Panneau Admin</span>
-          <button id="logout-btn" class="btn btn-sm btn-light">Déconnexion</button>
-        </div>
-        <div class="card-body">
-          <p>Réinitialiser un module :</p>
-          <div class="mb-3">
-            <select class="form-select" id="reset-module">
-              <option value="crew">Crew (Bénévoles)</option>
-              <option value="fest">Fest (Activités)</option>
-            </select>
-          </div>
-          <div class="d-flex gap-2">
-            <button id="reset-btn" class="btn btn-danger">
-              Réinitialiser ce module
-            </button>
-            <button id="reset-and-go-btn" class="btn btn-primary">
-              Réinitialiser et aller au module
-            </button>
-          </div>
-        </div>
-      </div>
-    `
-  }
-
-  #setupEventListeners() {
-    const setupForm = this.querySelector('#admin-setup-form')
-    setupForm?.addEventListener('submit', (e) => {
-      e.preventDefault()
-      const password = (this.querySelector('#admin-password') as HTMLInputElement)?.value || ''
-      const confirm = (this.querySelector('#admin-confirm') as HTMLInputElement)?.value || ''
-      this.#handleSetup(password, confirm)
-    })
-
-    const loginForm = this.querySelector('#admin-login-form')
-    loginForm?.addEventListener('submit', (e) => {
-      e.preventDefault()
-      const password = (this.querySelector('#admin-login-password') as HTMLInputElement)?.value || ''
-      this.#handleLogin(password)
-    })
-
-    const resetBtn = this.querySelector('#reset-btn')
-    resetBtn?.addEventListener('click', () => {
-      const module = (this.querySelector('#reset-module') as HTMLSelectElement)?.value
-      if (module) this.#handleReset(module)
-    })
-
-    const resetAndGoBtn = this.querySelector('#reset-and-go-btn')
-    resetAndGoBtn?.addEventListener('click', () => {
-      const module = (this.querySelector('#reset-module') as HTMLSelectElement)?.value
-      if (module) this.#handleResetAndGo(module)
-    })
-
-    const logoutBtn = this.querySelector('#logout-btn')
-    logoutBtn?.addEventListener('click', () => this.#handleLogout())
-  }
-
-  #handleLogout() {
-    this.#authenticated = false
-    localStorage.removeItem(this.#storageKey)
-    localStorage.removeItem(this.#passwordStorageKey)
-    this.innerHTML = this.#render()
-    this.#setupEventListeners()
-  }
-
-  async #checkAdminSetup() {
-    try {
-      const resp = await this.#ws.send('admin', 'CheckAdminSetup', {}) as SetupResponse
-      this.#needsSetup = resp.status === 'needs_setup'
-      this.innerHTML = this.#render()
-      this.#setupEventListeners()
-    } catch (err) {
-      console.error('Admin setup check failed:', err)
-    }
-  }
-
-  async #handleSetup(password: string, confirm: string) {
-    if (password !== confirm) {
-      this.#showToast('Les mots de passe ne correspondent pas', 'error')
+  private render(): void {
+    const user = this.currentUser
+    if (!user) {
+      this.replaceChildren()
       return
     }
-    if (password.length < 4) {
-      this.#showToast('Mot de passe trop court (min 4 caractères)', 'error')
+    if (!isAllowed('admin', user.role)) {
+      this.renderAdminsOnly()
       return
     }
-
-    try {
-      const resp = await this.#ws.send('admin', 'SetupAdmin', { password }) as SetupAdminResponse
-      if (resp.status === 'ok') {
-        this.#needsSetup = false
-        this.#showToast('Configuration admin terminée', 'success')
-        this.innerHTML = this.#render()
-        this.#setupEventListeners()
-      }
-    } catch (err) {
-      this.#showToast('Erreur lors de la configuration', 'error')
-    }
+    this.confirmSlot = el('div', 'ds-notice-slot')
+    const rows = RESETTABLE_MODULES.map(module => this.moduleRow(module))
+    this.replaceChildren(el('h1', undefined, 'Administration'), el('ul', 'ds-list', ...rows), this.confirmSlot)
   }
 
-  async #handleLogin(password: string) {
-    try {
-      const resp = await this.#ws.send('admin', 'AdminLogin', { password }) as LoginResponse
-      if (resp.status === 'ok') {
-        this.#authenticated = true
-        localStorage.setItem(this.#storageKey, 'true')
-        localStorage.setItem(this.#passwordStorageKey, password)
-        this.innerHTML = this.#render()
-        this.#setupEventListeners()
-      } else {
-        this.#showToast('Mot de passe incorrect', 'error')
-      }
-    } catch (err) {
-      this.#showToast('Erreur de connexion', 'error')
-    }
+  private renderAdminsOnly(): void {
+    const title = el('h2', 'ds-notice__title', 'Réservé aux admins')
+    title.id = `${this.ids}-restricted`
+    // Inserted once the user is known: focusing the title announces it (design system rule).
+    title.tabIndex = -1
+    const notice = el('section', 'ds-notice ds-notice--warning',
+      dsIcon('warning'), title,
+      el('p', 'ds-notice__body', "L'administration de Ludinator est réservée aux comptes admin."))
+    notice.setAttribute('aria-labelledby', title.id)
+    this.replaceChildren(notice)
+    title.focus()
   }
 
-  async #handleReset(module: string) {
-    const password = localStorage.getItem(this.#passwordStorageKey) || ''
-
-    try {
-      const resp = await this.#ws.send('admin', 'ResetModule', { module, password }) as ResetResponse
-      if (resp.status === 'ok') {
-        this.#showToast(`Module ${module} réinitialisé`, 'success')
-      } else {
-        this.#showToast('Mot de passe incorrect', 'error')
-      }
-    } catch (err) {
-      this.#showToast('Erreur lors du reset', 'error')
-    }
+  private moduleRow(module: ResettableModule): HTMLLIElement {
+    const reset = dsButton('danger', `Réinitialiser ${module.label}`, () => this.askConfirmation(module, reset))
+    return el('li', undefined,
+      el('div', 'ds-list__item', el('span', 'ds-list__title', module.label)),
+      el('div', 'ds-list__actions', reset))
   }
 
-  async #handleResetAndGo(module: string) {
-    const password = localStorage.getItem(this.#passwordStorageKey) || ''
-
-    try {
-      const resp = await this.#ws.send('admin', 'ResetModule', { module, password }) as ResetResponse
-      if (resp.status === 'ok') {
-        this.#showToast(`Module ${module} réinitialisé`, 'success')
-        window.location.href = `/${module}/`
-      } else {
-        this.#showToast('Mot de passe incorrect', 'error')
-      }
-    } catch (err) {
-      this.#showToast('Erreur lors du reset', 'error')
+  /** Inline confirmation (no native confirm(), no delayed send): the action is irreversible. */
+  private askConfirmation(module: ResettableModule, opener: HTMLButtonElement): void {
+    if (!this.confirmSlot) return
+    const close = (): void => {
+      this.confirmSlot?.replaceChildren()
+      opener.focus()
     }
+    const confirm = dsButton('danger', 'Confirmer la réinitialisation', () => {
+      close()
+      void this.reset(module)
+    })
+    const cancel = dsButton('secondary', 'Annuler', close)
+    const title = el('h2', 'ds-notice__title', `Réinitialiser ${module.label} ?`)
+    title.id = `${this.ids}-confirm`
+    const notice = el('section', 'ds-notice ds-notice--warning',
+      dsIcon('warning'), title,
+      el('p', 'ds-notice__body', `Toutes les données ${module.label} seront effacées. Cette action est irréversible.`),
+      el('div', 'ds-notice__actions', confirm, cancel))
+    notice.setAttribute('aria-labelledby', title.id)
+    this.confirmSlot.replaceChildren(notice)
+    confirm.focus()
   }
 
-  #showToast(message: string, type: ToastType = 'success') {
-    const toast = document.createElement('div')
-    toast.className = `toast align-items-center text-white bg-${type === 'success' ? 'success' : 'danger'} border-0`
-    toast.style.position = 'fixed'
-    toast.style.top = '20px'
-    toast.style.right = '20px'
-    toast.style.zIndex = '9999'
-    toast.innerHTML = `
-      <div class="d-flex">
-        <div class="toast-body">${message}</div>
-        <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
-      </div>
-    `
-    document.body.appendChild(toast)
-    const bsToast = new (window as unknown as { bootstrap: { Toast: new (el: Element, opts: unknown) => { show: () => void } } }).bootstrap.Toast(toast, { autohide: true, delay: 3000 })
-    bsToast.show()
-    setTimeout(() => toast.remove(), 4000)
+  private async reset(module: ResettableModule): Promise<void> {
+    try {
+      if (!this.ws) throw new Error('not connected')
+      await this.ws.send('admin', 'ResetModule', { module: module.id })
+      this.notify(`${module.label} réinitialisé`)
+    } catch {
+      this.notify(`La réinitialisation de ${module.label} a échoué.`)
+    }
   }
 }
 
-customElements.define('admin-panel', AdminPanel)
+if (!customElements.get('admin-panel')) customElements.define('admin-panel', AdminPanel)
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'admin-panel': AdminPanel
+  }
+}

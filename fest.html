@@ -20,7 +20,7 @@
       <li class="nav-item">
         <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-activities">Activités</button>
       </li>
-      <li class="nav-item">
+      <li class="nav-item" data-requires-role="admin">
         <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-slots">Créneaux</button>
       </li>
       <li class="nav-item">
@@ -53,7 +53,7 @@
 
       <div id="tab-activities" class="tab-pane fade">
         <div class="row g-4">
-          <div class="col-md-4">
+          <div class="col-md-4" data-requires-role="admin">
             <div class="card">
               <div class="card-header">Créer une activité</div>
               <div class="card-body">
@@ -72,7 +72,7 @@
         </div>
       </div>
 
-      <div id="tab-slots" class="tab-pane fade">
+      <div id="tab-slots" class="tab-pane fade" data-requires-role="admin">
         <div class="row g-4">
           <div class="col-md-5">
             <div class="card">

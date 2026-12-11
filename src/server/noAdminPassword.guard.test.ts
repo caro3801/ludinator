@@ -2,9 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
-// Scope: src/server/** only. The client AdminPanel (src/admin/ui) still uses the
-// old password flow until a later task rewrites it around the Keycloak admin role,
-// so it is deliberately out of this guard for now.
+// Scope: src/server/** only. The client side (src/admin) has its own guard in
+// src/admin/ui/AdminPanel.test.ts.
 const FORBIDDEN = ['admin' + '_password', 'Admin' + 'Login', 'Setup' + 'Admin', 'validate' + 'Password']
 
 function files(dir: string): string[] {

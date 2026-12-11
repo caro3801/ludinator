@@ -303,6 +303,14 @@ describe('catalogue', () => {
     expect(css).not.toMatch(ruleSetting('.ds-notice-slot', '(?:padding|margin)'))
   })
 
+  it('page.css: .ds-page is a centred, token-padded column capped at --page-max-width, imported by index.css', () => {
+    const css = readFileSync('src/design-system/components/page.css', 'utf8')
+    expect(css).toMatch(ruleSetting('.ds-page', 'max-inline-size:\\s*var\\(--page-max-width\\)'))
+    expect(css).toMatch(ruleSetting('.ds-page', 'margin-inline:\\s*auto'))
+    expect(css).toMatch(ruleSetting('.ds-page', 'padding:\\s*var\\(--space-\\d\\)'))
+    expect(readFileSync('src/design-system/index.css', 'utf8')).toContain('./components/page.css')
+  })
+
   it('list.css: a static .ds-list__item row (div) gets no pointer or hover, only buttons and links do', () => {
     const css = readFileSync('src/design-system/components/list.css', 'utf8')
     expect(css).not.toMatch(/(?:^|[,}\s])\.ds-list__item:hover/)

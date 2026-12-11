@@ -78,6 +78,10 @@ describe('tokens', () => {
     expect(tokens.scale['app-bar-height']).toBe('64px')
   })
 
+  it('defines the page max width (the readable column of a .ds-page)', () => {
+    expect(tokens.scale['page-max-width']).toBe('60rem')
+  })
+
   it('sets border-width per theme', () => {
     expect(tokens.themes.normal['border-width']).toBe('1px')
     expect(tokens.themes.contrast['border-width']).toBe('2px')

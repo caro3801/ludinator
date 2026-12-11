@@ -27,6 +27,7 @@
   --target-large: 52px;
   --bottom-nav-height: 64px;
   --app-bar-height: 64px;
+  --page-max-width: 60rem;
   --focus-ring-width: 3px;
   --focus-ring-halo: 6px;
   --duration: 150ms;

@@ -556,6 +556,14 @@ describe('app-shell', () => {
       .toBe('Action refusée : vous n\'avez pas les droits nécessaires.')
   })
 
+  it('raises a screen message on its single toaster', () => {
+    const shell = mount()
+    shell.notify('Crew réinitialisé')
+    const toasters = shell.querySelectorAll('ds-toaster')
+    expect(toasters).toHaveLength(1)
+    expect(toasters[0]!.querySelector('.ds-toast__message')!.textContent).toBe('Crew réinitialisé')
+  })
+
   it('renders once even when re-attached', () => {
     const shell = mount()
     document.body.append(shell)

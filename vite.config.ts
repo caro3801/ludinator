@@ -28,7 +28,6 @@ export default defineConfig({
     rollupOptions: {
       input: {
         index: resolve(__dirname, 'index.html'),
-        update: resolve(__dirname, 'update.html'),
         fest: resolve(__dirname, 'fest.html'),
         admin: resolve(__dirname, 'admin.html'),
       },

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
-const PAGES = ['index.html', 'update.html', 'fest.html', 'admin.html']
+const PAGES = ['index.html', 'fest.html', 'admin.html']
 const read = (file: string): string => readFileSync(file, 'utf8')
 
 function sourceFiles(dir: string): string[] {
@@ -63,10 +63,16 @@ describe('fixed elements anchored to the bottom clear the phone bottom nav', () 
 
 describe('page modules', () => {
   for (const module of ['src/crew/crew.ts', 'src/fest/fest.ts']) {
-    it(`${module} no longer drives the offline banner and hands the connection to the shell`, () => {
+    it(`${module} no longer drives the offline banner`, () => {
+      expect(read(module)).not.toContain('offline-banner')
+    })
+
+    it(`${module} starts through startApp (which hands the connection to the shell) and creates no WsClient`, () => {
       const source = read(module)
-      expect(source).not.toContain('offline-banner')
-      expect(source).toMatch(/\.connection = ws/)
+      expect(source).toMatch(/import \{ startApp\b[^}]*\} from '[./]+shell\/bootstrap'/)
+      expect(source).toMatch(/const app = await startApp\(\)/)
+      expect(source).not.toContain('new WsClient')
+      expect(source).not.toMatch(/\.connection = ws/)
     })
 
     it(`${module} uses the single edition constant`, () => {
@@ -79,5 +85,65 @@ describe('single edition constant', () => {
   it('no production file under src/ hard-codes edition-2024', () => {
     const offenders = sourceFiles('src').filter(file => read(file).includes('edition-2024'))
     expect(offenders).toEqual([])
+  })
+})
+
+describe('Crew edition is a mode of /, not a separate page', () => {
+  it('update.html is gone', () => {
+    expect(existsSync('update.html')).toBe(false)
+  })
+
+  it('neither the Vite build nor the Docker image refers to update.html', () => {
+    expect(read('vite.config.ts')).not.toContain('update')
+    expect(read('Dockerfile')).not.toContain('update.html')
+  })
+
+  it('crew.ts derives read-only from the role, not from the URL', () => {
+    const source = read('src/crew/crew.ts')
+    expect(source).toContain("const IS_READONLY = app.user.role !== 'admin'")
+    expect(source).not.toContain('window.location.pathname')
+  })
+})
+
+describe('fest.html hides its configuration zones from staff', () => {
+  // Text checks: this file also runs under the root `bun test`, which has no DOM.
+  const html = read('fest.html')
+
+  it('the « Créer une activité » card is admin only (its column carries the gate)', () => {
+    expect(html).toMatch(/<div class="col-md-4" data-requires-role="admin">\s*<div class="card">\s*<div class="card-header">Créer une activité<\/div>\s*<div class="card-body">\s*<fest-activity-form>/)
+  })
+
+  it('the « Créneaux » tab and its panel are admin only', () => {
+    expect(html).toMatch(/<li class="nav-item" data-requires-role="admin">\s*<button[^>]*data-bs-target="#tab-slots"[^>]*>Créneaux<\/button>/)
+    expect(html).toMatch(/<div id="tab-slots" class="tab-pane fade" data-requires-role="admin">/)
+  })
+
+  it('nothing else is gated: entries, the activity list and the programme stay visible to staff', () => {
+    expect(html.match(/data-requires-role=/g) ?? []).toHaveLength(3)
+  })
+})
+
+describe('admin.html', () => {
+  const html = read('admin.html')
+
+  it('no longer loads Bootstrap (CSS or JS)', () => {
+    expect(html.toLowerCase()).not.toContain('bootstrap')
+  })
+
+  it('has a design-system <main class="ds-page"> holding <admin-panel>, and no style attribute', () => {
+    expect(html).toMatch(/<main class="ds-page">\s*<admin-panel><\/admin-panel>\s*<\/main>/)
+    expect(html).not.toMatch(/\sstyle=/)
+  })
+
+  it('loads the admin page entry instead of the panel module', () => {
+    expect(html).toContain('<script type="module" src="/src/admin/admin.ts"></script>')
+    expect(html).not.toContain('AdminPanel.ts')
+  })
+
+  it('src/admin/admin.ts starts through startApp', () => {
+    const source = read('src/admin/admin.ts')
+    expect(source).toMatch(/import \{ startApp\b[^}]*\} from '[./]+shell\/bootstrap'/)
+    expect(source).toMatch(/await startApp\(\)/)
+    expect(source).not.toContain('new WsClient')
   })
 })

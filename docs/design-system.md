@@ -46,6 +46,7 @@ Source unique : `src/design-system/tokens/tokens.ts`. Le CSS `tokens/tokens.gene
 - Typo `--font-family`, `--font-size-xs` … `--font-size-2xl`, `--font-weight-regular|semibold|bold`, `--line-height`.
 - Cibles `--target-min` (44 px), `--target-large` (52 px).
 - Barre du bas `--bottom-nav-height` (64 px) : hauteur minimale de `.ds-bottom-nav`, réservée en bas de page (`padding-block-end` du `body`, `scroll-padding-block-end` de `html`) sous 40rem.
+- Colonne de page `--page-max-width` (60rem) : largeur maximale de `.ds-page`.
 - Barre d'app `--app-bar-height` (64 px) : hauteur minimale de `.ds-app-bar` (collante) et marge de défilement gardée sous elle (`scroll-padding-block-start` de `html`).
 - Focus `--focus-ring-width` (3 px, épaisseur du contour), `--focus-ring-halo` (6 px, étendue du halo).
 - Durée `--duration` (mise à 0 sous `prefers-reduced-motion`).
@@ -101,7 +102,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 - a11y : le texte porte l'information ; la couleur n'est qu'un renfort.
 
 ### Message — classes `.ds-notice`
-- Quand : l'**état bloquant d'une page** (« Accès en attente », « Service d'identification injoignable », « Réservé aux admins »). Pas pour une confirmation passagère : c'est un toast.
+- Quand : l'**état bloquant d'une page** (« Accès en attente », « Service d'identification injoignable », « Réservé aux admins »), ou la **confirmation en ligne d'une action irréversible** (ton `--warning`, titre « Réinitialiser Crew ? », actions « Confirmer la réinitialisation » en `ds-button--danger` et « Annuler » ; le focus va sur « Confirmer » à l'ouverture et revient au bouton d'origine à la fermeture). Pas pour une confirmation passagère (« Crew réinitialisé ») : c'est un toast.
 - Tons : `--info` (accent subtil, icône `info`), `--warning` (icône `warning`), `--danger` (icône `close`) ; icônes alignées sur `<ds-status>`. L'information passe par l'icône **et** le titre, jamais la couleur seule.
 - Markup :
   ```html
@@ -116,6 +117,11 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 - a11y : `<section>` nommée par son `h2` (`aria-labelledby`) ; actions = boutons DS.
 - **Message inséré en cours de route** (ex. `shell.problem`) : une insertion silencieuse n'est ni annoncée ni trouvée. Poser `tabindex="-1"` sur le `h2` et **y déplacer le focus** à l'apparition (le lecteur d'écran lit le titre, la suite se parcourt depuis là) ; ne pas bouger le focus quand le message disparaît.
 - **Placement dans une page** : insérer le message dans un conteneur `.ds-notice-slot` ; `.ds-notice-slot > .ds-notice` reçoit la marge `--space-4` (le message ne colle pas aux bords sous la barre d'app), et le conteneur vide ne prend aucune place. `<app-shell>` en porte un sous sa barre.
+
+### Page — classe `.ds-page`
+- Quand : le contenu principal d'un écran migré (`<main class="ds-page">`, ex. `admin.html`).
+- Colonne centrée (`margin-inline: auto`), largeur maximale `--page-max-width`, marge intérieure `--space-4`. Pur CSS (`components/page.css`).
+- a11y : un seul `<main>` par page ; tout le contenu de l'écran y est (règle axe `region`).
 
 ### Stepper −/+ — `<ds-stepper>`
 - Quand : saisir un petit nombre au pouce (compteur d'entrées).
@@ -143,7 +149,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 ### Toast — `<ds-toaster>`
 - Quand : confirmer une action et proposer « Annuler » (au lieu de `confirm()`).
 - Markup : un seul `<ds-toaster>` par page ; `toaster.show({ message, actionLabel?, onAction?, durationMs?, onClose? })`.
-- **Dans l'app** : `<app-shell>` porte le `<ds-toaster>` de la page (il annonce notamment « Action refusée » via `shell.notifyRejected()`) ; un écran n'en ajoute pas un second.
+- **Dans l'app** : `<app-shell>` porte le `<ds-toaster>` de la page (il annonce notamment « Action refusée » via `shell.notifyRejected()`) ; un écran n'en ajoute pas un second et passe par `shell.notify(message)` (ex. « Crew réinitialisé »).
 - **Durée (WCAG 2.2.1)** : un toast **avec action** (« Annuler ») ne disparaît **jamais** tout seul ; il reste jusqu'à ce que l'action soit utilisée, qu'il soit fermé (bouton « Fermer » ou Échap quand le focus est dans le toast) ou remplacé par un autre `show()`. Un toast **sans action** disparaît après `durationMs` (5 s par défaut), minuterie en pause au survol et au focus.
 - **Fin du toast** : `onClose(reason)` est appelé une seule fois, avec `reason` = `'action'` (après `onAction`), `'dismiss'`, `'replaced'`, `'timeout'` ou `'disconnect'`. Suppression avec « Annuler » : la couche application garde la commande de suppression en attente et l'**envoie quand le toast se ferme pour une autre raison que `'action'`** (fermé, remplacé, retiré) ; sur `'action'`, elle l'abandonne. Pas de délai fixe.
 - **Avec un panneau ouvert** : un `<dialog>` modal rend le reste de la page inerte, et aucun `z-index` ne passe au-dessus de la *top layer*. Tant qu'un dialog modal est ouvert (`<ds-drawer>`), le toaster déplace sa région live **dans ce dialog** (au dernier ouvert s'il y en a plusieurs) et la ramène dans `<ds-toaster>` à sa fermeture ; un toast déjà affiché suit le même chemin. Rien à faire côté écran.
@@ -192,7 +198,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 | `tokensOnly.test.ts` — `var()` | Chaque `var(--nom)` utilisé dans ces fichiers existe dans `tokens.generated.css` (attrape les fautes de frappe, qui échoueraient silencieusement dans le navigateur). |
 | `tokensOnly.test.ts` — `[hidden]` | `base.css` force `display: none` sur `[hidden]`, même sur une brique qui fixe son `display`. |
 | `tokensOnly.test.ts` — `z-index` | Aucun `z-index` numérique en dur : uniquement `--z-raised`, `--z-overlay`, `--z-toast`. |
-| `catalogue/catalogue.test.ts` | Catalogue sans violation axe, sans attribut `style`, une pastille (et une règle CSS) par token de couleur, chaque icône et chaque variante présentes ; chaque `.ds-field` a un seul `.ds-field__error`, région live permanente reliée par `aria-describedby` ; navigation : liens nommés, un seul `aria-current="page"` par `nav`, `nav.css` contient l'état actif, le point d'arrêt 40rem, `var(--z-overlay)`, la réserve `padding-block-end`, la marge de défilement `scroll-padding-block-end` sur `html`, la hauteur minimale (jamais fixe) de la barre du bas, les toasts remontés et les actions de la barre cachées sous 40rem, et seul l'actif souligné en fort contraste ; `app-bar.css` : barre collante, opaque, `--z-overlay`, `--app-bar-height`, `scroll-padding-block-start` sur `html`, `.ds-app-bar-host` en `display: contents` ; `notice.css` : marge `--space-N` sur `.ds-notice-slot > .ds-notice`, aucune sur le conteneur ; `list.css` : pointeur et survol réservés à `button`/`a.ds-list__item` (ligne statique). |
+| `catalogue/catalogue.test.ts` | Catalogue sans violation axe, sans attribut `style`, une pastille (et une règle CSS) par token de couleur, chaque icône et chaque variante présentes ; chaque `.ds-field` a un seul `.ds-field__error`, région live permanente reliée par `aria-describedby` ; navigation : liens nommés, un seul `aria-current="page"` par `nav`, `nav.css` contient l'état actif, le point d'arrêt 40rem, `var(--z-overlay)`, la réserve `padding-block-end`, la marge de défilement `scroll-padding-block-end` sur `html`, la hauteur minimale (jamais fixe) de la barre du bas, les toasts remontés et les actions de la barre cachées sous 40rem, et seul l'actif souligné en fort contraste ; `app-bar.css` : barre collante, opaque, `--z-overlay`, `--app-bar-height`, `scroll-padding-block-start` sur `html`, `.ds-app-bar-host` en `display: contents` ; `notice.css` : marge `--space-N` sur `.ds-notice-slot > .ds-notice`, aucune sur le conteneur ; `page.css` : `.ds-page` centrée, `--page-max-width`, marge intérieure en token ; `list.css` : pointeur et survol réservés à `button`/`a.ds-list__item` (ligne statique). |
 | Tests des briques (`components/*.test.ts`) | Rôles, noms accessibles, clavier, retour du focus, minuteries. |
 
 ## Ajouter un token

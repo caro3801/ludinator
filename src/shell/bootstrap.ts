@@ -5,6 +5,12 @@ import type { CurrentUser } from '../auth/domain/CurrentUser'
 import { isAllowed } from './domain/roleVisibility'
 import { LOGOUT_REQUESTED, type AppShell } from './adapters/ui/AppShell'
 
+/** What a page gets once the user is identified: who they are and **the** page's connection. */
+export interface StartedApp {
+  user: CurrentUser
+  ws: WsClient
+}
+
 export interface StartAppDeps {
   start?: () => Promise<AuthStart>
   createWs?: (getToken: () => Promise<string>) => WsClient
@@ -65,7 +71,7 @@ function logout(run: () => Promise<void>): void {
  * Returns null when the app cannot start (no role, identification service unreachable);
  * the shell then shows the blocking notice.
  */
-export async function startApp(deps: StartAppDeps = {}): Promise<{ user: CurrentUser; ws: WsClient } | null> {
+export async function startApp(deps: StartAppDeps = {}): Promise<StartedApp | null> {
   const start = deps.start ?? startKeycloakSession
   const createWs = deps.createWs ?? pageWsClient
   const shell = deps.shell === undefined ? document.querySelector('app-shell') : deps.shell

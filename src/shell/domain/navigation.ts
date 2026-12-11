@@ -15,7 +15,6 @@ export const NAV_ITEMS: ReadonlyArray<NavItem> = [
 const MODULE_BY_PATH: Readonly<Record<string, ModuleId>> = {
   '/': 'crew',
   '/index.html': 'crew',
-  '/update.html': 'crew',
   '/fest.html': 'fest',
 }
 

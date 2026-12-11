@@ -1,0 +1,6 @@
+/* Page content column (e.g. <main class="ds-page">): centred, readable width, token gutter. */
+.ds-page {
+  max-inline-size: var(--page-max-width);
+  margin-inline: auto;
+  padding: var(--space-4);
+}

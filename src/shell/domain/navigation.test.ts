@@ -14,7 +14,7 @@ describe('activeModule', () => {
   it.each([
     ['/', 'crew'],
     ['/index.html', 'crew'],
-    ['/update.html', 'crew'],
+    ['/update.html', null],
     ['/fest.html', 'fest'],
     ['/admin.html', null],
     ['/inconnu', null],

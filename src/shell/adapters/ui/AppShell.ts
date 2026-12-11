@@ -123,7 +123,12 @@ export class AppShell extends HTMLElement {
 
   /** The server refused a command (role): say so, never lose it silently. */
   notifyRejected(): void {
-    this.toaster.show({ message: REJECTED_MESSAGE })
+    this.notify(REJECTED_MESSAGE)
+  }
+
+  /** A passing message from a screen (« Crew réinitialisé »), on the page's single toaster. */
+  notify(message: string): void {
+    this.toaster.show({ message })
   }
 
   /** Theme persistence port; defaults to localStorage. Set before connection to inject. */
