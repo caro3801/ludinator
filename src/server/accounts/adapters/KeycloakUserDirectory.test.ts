@@ -16,6 +16,8 @@ function fakeKeycloak(opts: {
   users?: KcUser[]
   roles?: { admin?: string[]; staff?: string[] }
   status?: (method: string, path: string) => number | undefined
+  /** Replaces the whole response for a request when it returns one. */
+  respond?: (method: string, path: string) => Response | undefined
   expiresIn?: number
 } = {}) {
   const users = opts.users ?? []
@@ -37,6 +39,8 @@ function fakeKeycloak(opts: {
     const u = new URL(url)
     const forced = opts.status?.(method, u.pathname)
     if (forced !== undefined) return new Response('boom', { status: forced })
+    const replaced = opts.respond?.(method, u.pathname)
+    if (replaced) return replaced
     if (url === TOKEN_URL && method === 'POST') {
       tokens++
       return json({ access_token: `tok-${tokens}`, expires_in: opts.expiresIn ?? 300, token_type: 'Bearer' })
@@ -201,5 +205,62 @@ describe('KeycloakUserDirectory', () => {
     expect(err.message).not.toContain('tok-1')
     expect(err.message).not.toContain('boom')
     expect(err.message).not.toContain('http://')
+  })
+
+  const html = () => new Response('<html>proxy</html>', { status: 200, headers: { 'content-type': 'text/html' } })
+
+  it('raises DirectoryUnavailableError on a 2xx non-JSON body from /users', async () => {
+    const kc = fakeKeycloak({ respond: (_m, p) => (p.endsWith('/users') ? html() : undefined) })
+    const err = await directory(kc).listAccounts().catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(DirectoryUnavailableError)
+    expect((err as Error).message).toBe(`Keycloak: unexpected response on /admin/realms/${REALM}/users`)
+  })
+
+  it('raises DirectoryUnavailableError on a 2xx non-JSON body from the token endpoint', async () => {
+    const kc = fakeKeycloak({ respond: (_m, p) => (p.endsWith('/token') ? html() : undefined) })
+    await expect(directory(kc).listAccounts()).rejects.toBeInstanceOf(DirectoryUnavailableError)
+  })
+
+  it('raises DirectoryUnavailableError on a 2xx non-JSON body from the staff role', async () => {
+    const kc = fakeKeycloak({ respond: (m, p) => (m === 'GET' && p.endsWith('/roles/staff') ? html() : undefined) })
+    await expect(directory(kc).grantStaff('x')).rejects.toBeInstanceOf(DirectoryUnavailableError)
+  })
+
+  it('leaves out service-account users', async () => {
+    const kc = fakeKeycloak({
+      users: [
+        { id: '1', username: 'lea' },
+        { id: '2', username: 'service-account-ludinator-admin' },
+      ],
+    })
+    expect((await directory(kc).listAccounts()).map((a) => a.id)).toEqual(['1'])
+  })
+
+  it('with exactly 100 users, asks a second page and stops when it is empty', async () => {
+    const users = Array.from({ length: 100 }, (_, i) => ({ id: `u${i}`, username: `user${i}` }))
+    const kc = fakeKeycloak({ users })
+    expect(await directory(kc).listAccounts()).toHaveLength(100)
+    const userCalls = kc.requests.filter((r) => new URL(r.url).pathname === `/admin/realms/${REALM}/users`)
+    expect(userCalls.map((r) => r.url)).toEqual([
+      `${ADMIN}/users?briefRepresentation=true&first=0&max=100`,
+      `${ADMIN}/users?briefRepresentation=true&first=100&max=100`,
+    ])
+  })
+
+  it('raises DirectoryUnavailableError when expires_in is missing', async () => {
+    const kc = fakeKeycloak({
+      respond: (_m, p) => (p.endsWith('/token') ? Response.json({ access_token: 't', token_type: 'Bearer' }) : undefined),
+    })
+    await expect(directory(kc).listAccounts()).rejects.toBeInstanceOf(DirectoryUnavailableError)
+  })
+
+  it('requests a fresh token for every API request when expires_in ≤ 30 s (nothing is cached)', async () => {
+    const kc = fakeKeycloak({ expiresIn: 30 })
+    const dir = directory(kc)
+    await dir.listAccounts()
+    await dir.listAccounts()
+    const apiCalls = kc.requests.filter((r) => r.url.startsWith(ADMIN)).length
+    expect(apiCalls).toBe(6)
+    expect(kc.tokenCount()).toBe(apiCalls)
   })
 })

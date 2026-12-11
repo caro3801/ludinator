@@ -5,7 +5,11 @@ export interface DirectoryAccount {
   /** `firstName lastName` when present, otherwise `username`. */
   name: string
   username: string
-  /** `admin` if the account has the realm role admin, else `staff` if it has staff, else null. */
+  /**
+   * `admin` if the account has the realm role admin, else `staff` if it has staff, else null.
+   * Read from direct realm-role mappings only: a role granted through a group or a composite
+   * role shows as `null`.
+   */
   role: Role | null
 }
 
