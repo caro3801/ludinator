@@ -1,14 +1,16 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import axe from 'axe-core'
 import './CrewPlanningScreen'
 import type { CrewPlanningScreen } from './CrewPlanningScreen'
 import { fixtureA } from '../../../application/planning/fixtureA'
 import type { CrewView } from '../../../application/planning/CrewView'
+import type { ToastOptions } from '../../../../design-system/components/DsToaster'
 
 function mount(view: CrewView = fixtureA, readonly = false) {
   const screen = document.createElement('crew-planning-screen') as CrewPlanningScreen
   const send = vi.fn().mockResolvedValue({})
   screen.send = send
+  screen.toast = vi.fn()
   screen.readonly = readonly
   screen.view = view
   const main = document.createElement('main')
@@ -34,6 +36,18 @@ function chip(root: ParentNode, label: string): HTMLButtonElement {
 function rowsText(root: ParentNode): string[] {
   return [...root.querySelectorAll('posts-view-list li')].map(li => li.textContent?.replace(/\s+/g, ' ').trim() ?? '')
 }
+
+beforeAll(() => {
+  const proto = HTMLDialogElement.prototype
+  if (!proto.showModal) proto.showModal = function (this: HTMLDialogElement) { this.setAttribute('open', '') }
+  if (!proto.close) {
+    proto.close = function (this: HTMLDialogElement) {
+      if (!this.hasAttribute('open')) return
+      this.removeAttribute('open')
+      queueMicrotask(() => this.dispatchEvent(new Event('close')))
+    }
+  }
+})
 
 afterEach(() => document.body.replaceChildren())
 
@@ -202,5 +216,127 @@ describe('CrewPlanningScreen', () => {
     expect(res.violations).toEqual([])
     expect(screen.querySelectorAll('[style]')).toHaveLength(0)
     for (const cls of ['btn', 'card', 'nav-link', 'tab-pane']) expect(screen.querySelector(`.${cls}`)).toBeNull()
+  })
+
+  describe('post drawer', () => {
+    const toastOf = (screen: CrewPlanningScreen) => screen.toast as unknown as ReturnType<typeof vi.fn>
+    const lastToast = (screen: CrewPlanningScreen) => toastOf(screen).mock.calls.at(-1)![0] as ToastOptions
+    const header = (screen: ParentNode, name: string) =>
+      [...screen.querySelectorAll<HTMLButtonElement>('posts-view-list [data-key^="post:"]')].find(b => b.textContent?.includes(name))!
+    const drawerOf = (screen: ParentNode) => screen.querySelector('ds-drawer') as HTMLElement & { close(): void }
+
+    it('opens a drawer headed by the post name with the post drawer inside', () => {
+      const { screen } = mount()
+      header(screen, 'Bar').click()
+      const drawer = drawerOf(screen)
+      expect(drawer.getAttribute('heading')).toBe('Bar')
+      expect(drawer.querySelector('.ds-drawer__body post-drawer')).not.toBeNull()
+      expect(drawer.querySelector('dialog')!.hasAttribute('open')).toBe(true)
+    })
+
+    it('opens « Nouveau poste » for + Nouveau poste', () => {
+      const { screen } = mount()
+      button(screen, '+ Nouveau poste').click()
+      expect(drawerOf(screen).getAttribute('heading')).toBe('Nouveau poste')
+    })
+
+    it('slot deletion: hidden at once, nothing sent on Annuler, restored', () => {
+      const { screen, send } = mount()
+      header(screen, 'Bar').click()
+      const del = () => drawerOf(screen).querySelector<HTMLButtonElement>('[aria-label="Supprimer le créneau samedi 18:00–20:00"]')
+      del()!.click()
+      const toast = lastToast(screen)
+      expect(toast.message).toBe('Créneau supprimé')
+      expect(toast.actionLabel).toBe('Annuler')
+      expect(del()).toBeNull()
+      expect(screen.querySelector('[aria-label="Affecter sur Bar samedi 18:00–20:00"]')).toBeNull()
+      toast.onAction!()
+      toast.onClose!('action')
+      expect(send).not.toHaveBeenCalled()
+      expect(del()).not.toBeNull()
+      expect(screen.querySelector('[aria-label="Affecter sur Bar samedi 18:00–20:00"]')).not.toBeNull()
+    })
+
+    it.each(['dismiss', 'replaced', 'disconnect'] as const)('slot deletion is sent when the toast closes (%s)', reason => {
+      const { screen, send } = mount()
+      header(screen, 'Bar').click()
+      drawerOf(screen).querySelector<HTMLButtonElement>('[aria-label="Supprimer le créneau samedi 18:00–20:00"]')!.click()
+      expect(send).not.toHaveBeenCalled()
+      lastToast(screen).onClose!(reason)
+      expect(send).toHaveBeenCalledWith('RemoveSlotFromPost', { postId: 'bar', slotId: 'bar-sam-18' })
+    })
+
+    it('post deletion closes the drawer, hides the post, and sends DeletePost when the toast closes', () => {
+      const { screen, send } = mount()
+      header(screen, 'Bar').click()
+      button(drawerOf(screen), 'Supprimer le poste').click()
+      const toast = lastToast(screen)
+      expect(toast.message).toBe('Poste supprimé')
+      expect(toast.actionLabel).toBe('Annuler')
+      expect(drawerOf(screen).querySelector('dialog')!.hasAttribute('open')).toBe(false)
+      expect(header(screen, 'Bar')).toBeUndefined()
+      expect(send).not.toHaveBeenCalled()
+      toast.onClose!('dismiss')
+      expect(send).toHaveBeenCalledWith('DeletePost', { postId: 'bar' })
+    })
+
+    it('restores a hidden item and toasts the message when the deletion is refused', async () => {
+      const { screen, send } = mount()
+      send.mockRejectedValue(new Error('Poste utilisé'))
+      header(screen, 'Bar').click()
+      button(drawerOf(screen), 'Supprimer le poste').click()
+      lastToast(screen).onClose!('dismiss')
+      await new Promise(r => setTimeout(r, 0))
+      expect(toastOf(screen)).toHaveBeenLastCalledWith({ message: 'Poste utilisé' })
+      expect(header(screen, 'Bar')).toBeDefined()
+    })
+
+    it('does not toast forbidden', async () => {
+      const { screen, send } = mount()
+      send.mockRejectedValue(new Error('forbidden'))
+      header(screen, 'Bar').click()
+      button(drawerOf(screen), 'Supprimer le poste').click()
+      const calls = toastOf(screen).mock.calls.length
+      lastToast(screen).onClose!('dismiss')
+      await new Promise(r => setTimeout(r, 0))
+      expect(toastOf(screen).mock.calls.length).toBe(calls)
+    })
+
+    it('keeps focus on the same « + Affecter » or header button after a new view', () => {
+      const { screen } = mount()
+      const affecter = screen.querySelector<HTMLButtonElement>('[aria-label="Affecter sur Bar samedi 18:00–20:00"]')!
+      affecter.focus()
+      screen.view = { ...fixtureA }
+      const next = screen.querySelector<HTMLButtonElement>('[aria-label="Affecter sur Bar samedi 18:00–20:00"]')!
+      expect(next).not.toBe(affecter)
+      expect(document.activeElement).toBe(next)
+      header(screen, 'Montage').focus()
+      screen.view = { ...fixtureA }
+      expect(document.activeElement).toBe(header(screen, 'Montage'))
+      const add = button(screen, '+ Nouveau poste')
+      add.focus()
+      screen.view = { ...fixtureA }
+      expect(document.activeElement).toBe(button(screen, '+ Nouveau poste'))
+    })
+
+    it('returns focus to the current header button when the drawer closes after a new view', async () => {
+      const { screen } = mount()
+      const old = header(screen, 'Bar')
+      old.focus()
+      old.click()
+      screen.view = { ...fixtureA }
+      const current = header(screen, 'Bar')
+      expect(current).not.toBe(old)
+      drawerOf(screen).close()
+      expect(document.activeElement).toBe(current)
+    })
+
+    it('feeds the drawer the latest view', () => {
+      const { screen } = mount()
+      header(screen, 'Bar').click()
+      screen.view = { ...fixtureA, posts: fixtureA.posts.map(p => p.id === 'bar' ? { ...p, location: 'Chapiteau' } : p) }
+      const lieu = [...drawerOf(screen).querySelectorAll('label')].find(l => l.textContent === 'Lieu')!
+      expect(drawerOf(screen).querySelector<HTMLInputElement>(`#${lieu.htmlFor}`)!.value).toBe('Chapiteau')
+    })
   })
 })

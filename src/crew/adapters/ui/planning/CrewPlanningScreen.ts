@@ -1,7 +1,13 @@
 import type { ToastOptions } from '../../../../design-system/components/DsToaster'
 import type { CrewView } from '../../../application/planning/CrewView'
 import type { PlanningFilters } from '../../../application/planning/filters'
+import { withoutPending } from '../../../application/planning/withoutPending'
+import type { DsDrawer } from '../../../../design-system/components/DsDrawer'
+import '../../../../design-system/components/DsDrawer'
 import { el, shellToast } from './dom'
+import { PendingDeletions } from './pendingDeletions'
+import { HEADING_CHANGE, type PostDrawer } from './PostDrawer'
+import './PostDrawer'
 import { FILTERS_CHANGE, type PlanningFiltersBar } from './PlanningFiltersBar'
 import './PlanningFiltersBar'
 import type { PostsViewList } from './PostsViewList'
@@ -25,7 +31,8 @@ function segmented(label: string, value: string, options: ReadonlyArray<[string,
  * Crew planning screen: « Crew » sub-tabs (Planning / Statistiques), the « Vue » switch
  * (Postes / Bénévoles / Déroulé), the shared filters and the active view.
  * Emits `open-post` ({ postId | null }), `open-volunteer` ({ volunteerId | null }) and
- * `assign` ({ slotId }); nothing here sends a command yet.
+ * `assign` ({ slotId }). `open-post` opens the post drawer (admin only); deletions announced by a toast
+ * stay hidden until the toast closes (see PendingDeletions).
  */
 export class CrewPlanningScreen extends HTMLElement {
   private currentView: CrewView | null = null
@@ -42,6 +49,14 @@ export class CrewPlanningScreen extends HTMLElement {
   private bar?: PlanningFiltersBar
   private postsList?: PostsViewList
   private vuePane?: HTMLElement
+  private drawer?: DsDrawer
+  private postDrawer?: PostDrawer
+  private openerKey: string | null = null
+  private readonly deletions = new PendingDeletions({
+    send: (action, payload) => this.send(action, payload),
+    toast: o => this.toast(o),
+    changed: () => this.update(),
+  })
 
   send: (action: string, payload: unknown) => Promise<unknown> = () => Promise.reject(new Error('not connected'))
   /** Injectable for tests; defaults to the shell's toaster. */
@@ -89,6 +104,10 @@ export class CrewPlanningScreen extends HTMLElement {
     })
     this.postsList = document.createElement('posts-view-list')
     this.postsList.toast = o => this.toast(o)
+    this.postsList.addEventListener('open-post', e => {
+      if (this.isReadonly) return
+      this.openPost((e as CustomEvent<{ postId: string | null }>).detail.postId)
+    })
     this.vuePane = el('div')
 
     this.planningPane = el('div', undefined, vue, this.noticeSlot, this.bar, this.vuePane)
@@ -111,15 +130,56 @@ export class CrewPlanningScreen extends HTMLElement {
   }
 
   private update(): void {
-    const view = this.currentView
-    if (!view || !this.bar || !this.postsList || !this.noticeSlot) return
+    const raw = this.currentView
+    if (!raw || !this.bar || !this.postsList || !this.noticeSlot) return
+    const view = withoutPending(raw, this.deletions)
     const filters = this.filters
+    if (this.postDrawer) this.postDrawer.view = view
     this.bar.view = view
     this.bar.filters = filters
     this.postsList.readonly = this.isReadonly
     this.postsList.filters = filters
     this.postsList.view = view
     this.noticeSlot.replaceChildren(...(view.editionDays.length === 0 && !this.isReadonly ? [this.daysNotice()] : []))
+  }
+
+  private openPost(postId: string | null): void {
+    const raw = this.currentView
+    if (!raw || !this.postsList) return
+    if (!this.drawer || !this.postDrawer) this.buildDrawer()
+    const drawer = this.drawer!
+    const postDrawer = this.postDrawer!
+    this.openerKey = postId ? `post:${postId}` : 'add-post'
+    postDrawer.postId = postId
+    postDrawer.view = withoutPending(raw, this.deletions)
+    drawer.body.replaceChildren(postDrawer)
+    drawer.open(this.postsList.byKey(this.openerKey) ?? undefined)
+  }
+
+  private buildDrawer(): void {
+    const drawer = document.createElement('ds-drawer')
+    const postDrawer = document.createElement('post-drawer')
+    postDrawer.send = (action, payload) => this.send(action, payload)
+    postDrawer.toast = o => this.toast(o)
+    postDrawer.deletions = {
+      request: (item, message) => {
+        this.deletions.request(item, message)
+        if (item.kind === 'post') this.drawer?.close()
+      },
+    }
+    postDrawer.addEventListener(HEADING_CHANGE, e => {
+      drawer.setAttribute('heading', (e as CustomEvent<{ heading: string }>).detail.heading)
+    })
+    // The list is rebuilt by every broadcast: the opener the drawer remembers may be gone.
+    drawer.addEventListener('close', () => {
+      postDrawer.remove()
+      const key = this.openerKey
+      const target = (key && this.postsList?.byKey(key)) || this.postsList?.byKey('add-post')
+      if (target && document.activeElement !== target) target.focus()
+    })
+    this.append(drawer)
+    this.drawer = drawer
+    this.postDrawer = postDrawer
   }
 
   private daysNotice(): HTMLElement {

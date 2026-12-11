@@ -21,3 +21,53 @@ export function icon(name: string): HTMLElement {
 export function shellToast(options: ToastOptions): void {
   document.querySelector('app-shell')?.toast(options)
 }
+
+let nextFieldId = 0
+
+export interface Field<C extends HTMLInputElement | HTMLSelectElement = HTMLInputElement | HTMLSelectElement> {
+  root: HTMLElement
+  control: C
+  /** Fills (or, with null, empties) the permanent live region and flags the control. */
+  setError(message: string | null): void
+}
+
+/** A design-system field: label, control, optional hint, and its single permanent error region. */
+export function field<C extends HTMLInputElement | HTMLSelectElement>(label: string, control: C, hint?: string): Field<C> {
+  const id = `ds-f-${nextFieldId++}`
+  control.id = id
+  control.classList.add('ds-field__input')
+  const describedBy: string[] = []
+  const children: HTMLElement[] = [el('label', 'ds-field__label', label), control]
+  ;(children[0] as HTMLLabelElement).htmlFor = id
+  if (hint) {
+    const p = el('p', 'ds-field__hint', hint)
+    p.id = `${id}-hint`
+    describedBy.push(p.id)
+    children.push(p)
+  }
+  const error = el('p', 'ds-field__error')
+  error.id = `${id}-err`
+  error.setAttribute('aria-live', 'polite')
+  describedBy.push(error.id)
+  children.push(error)
+  control.setAttribute('aria-describedby', describedBy.join(' '))
+  return {
+    root: el('div', 'ds-field', ...children),
+    control,
+    setError(message) {
+      if (message === null) {
+        error.replaceChildren()
+        control.removeAttribute('aria-invalid')
+        return
+      }
+      error.replaceChildren(icon('warning'), el('span', undefined, message))
+      control.setAttribute('aria-invalid', 'true')
+    },
+  }
+}
+
+/** Refusal text for a field; null for « forbidden », which the shell already announces. */
+export function refusalMessage(err: unknown): string | null {
+  const message = err instanceof Error ? err.message : String(err)
+  return message === 'forbidden' ? null : message
+}

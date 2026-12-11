@@ -1,0 +1,61 @@
+import type { ToastOptions } from '../../../../design-system/components/DsToaster'
+import type { PendingIds } from '../../../application/planning/withoutPending'
+import { refusalMessage } from './dom'
+
+export type DeletionItem =
+  | { kind: 'post'; id: string }
+  | { kind: 'slot'; id: string; postId: string }
+
+export interface DeletionRequester {
+  request(item: DeletionItem, message: string): void
+}
+
+interface Deps {
+  send(action: string, payload: unknown): Promise<unknown>
+  toast(options: ToastOptions): void
+  /** Called whenever the set of hidden items changes. */
+  changed(): void
+}
+
+/**
+ * Deletions announced by an « Annuler » toast. The item is hidden at once; the command is sent when the
+ * toast closes for any reason other than « Annuler » (action toasts never time out, WCAG 2.2.1).
+ */
+export class PendingDeletions implements DeletionRequester, PendingIds {
+  readonly posts = new Set<string>()
+  readonly slots = new Set<string>()
+  readonly volunteers = new Set<string>()
+
+  constructor(private readonly deps: Deps) {}
+
+  request(item: DeletionItem, message: string): void {
+    this.setOf(item).add(item.id)
+    this.deps.changed()
+    this.deps.toast({
+      message,
+      actionLabel: 'Annuler',
+      onAction: () => this.restore(item),
+      onClose: reason => { if (reason !== 'action') this.commit(item) },
+    })
+  }
+
+  private setOf(item: DeletionItem): Set<string> {
+    return item.kind === 'post' ? this.posts : this.slots
+  }
+
+  private restore(item: DeletionItem): void {
+    this.setOf(item).delete(item.id)
+    this.deps.changed()
+  }
+
+  private commit(item: DeletionItem): void {
+    const sent = item.kind === 'post'
+      ? this.deps.send('DeletePost', { postId: item.id })
+      : this.deps.send('RemoveSlotFromPost', { postId: item.postId, slotId: item.id })
+    sent.catch(err => {
+      this.restore(item)
+      const message = refusalMessage(err)
+      if (message !== null) this.deps.toast({ message })
+    })
+  }
+}
