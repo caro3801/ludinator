@@ -67,3 +67,13 @@ export function field<C extends FieldControl>(label: string, control: C, hint?: 
     },
   }
 }
+
+/**
+ * The row to focus after row `lost` disappeared from `before` (the previous order of row ids):
+ * the next row still present, else the previous one, else null.
+ */
+export function neighbourRow(before: readonly string[], lost: string, present: (id: string) => boolean): string | null {
+  const index = before.indexOf(lost)
+  if (index < 0) return null
+  return [...before.slice(index + 1), ...before.slice(0, index).reverse()].find(present) ?? null
+}

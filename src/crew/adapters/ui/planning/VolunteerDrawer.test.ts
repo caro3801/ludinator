@@ -115,6 +115,38 @@ describe('VolunteerDrawer', () => {
     expect(f.toast).not.toHaveBeenCalled()
   })
 
+  describe('focus after « Retirer »', () => {
+    const without = (...ids: string[]): CrewView => ({
+      ...fixtureA,
+      schedule: { ...fixtureA.schedule!, assignments: fixtureA.schedule!.assignments.filter(a => !ids.includes(a.id)) },
+    })
+    const removeOf = (drawer: VolunteerDrawer, id: string) => drawer.querySelector<HTMLButtonElement>(`[data-key="remove:${id}"]`)!
+
+    it('goes to the neighbouring « Retirer », not to Nom', () => {
+      const { drawer } = mount('karim')
+      removeOf(drawer, 'a5').focus()
+      drawer.view = without('a5')
+      expect(document.activeElement).toBe(removeOf(drawer, 'a6'))
+    })
+
+    it('goes to the previous « Retirer » when the last row is removed', () => {
+      const { drawer } = mount('karim')
+      removeOf(drawer, 'a6').focus()
+      drawer.view = without('a6')
+      expect(document.activeElement).toBe(removeOf(drawer, 'a5'))
+    })
+
+    it('goes to the « Créneaux » heading when no slot is left', () => {
+      const { drawer } = mount('karim', without('a6'))
+      removeOf(drawer, 'a5').focus()
+      drawer.view = without('a5', 'a6')
+      const heading = document.activeElement as HTMLElement
+      expect(heading.tagName).toBe('H3')
+      expect(heading.textContent).toBe('Créneaux')
+      expect(heading.tabIndex).toBe(-1)
+    })
+  })
+
   it('says there is no slot for a volunteer without assignment', () => {
     const { drawer } = mount('paul')
     expect(drawer.textContent).toContain('Aucun créneau')

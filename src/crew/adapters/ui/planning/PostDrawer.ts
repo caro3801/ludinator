@@ -2,7 +2,7 @@ import type { ToastOptions } from '../../../../design-system/components/DsToaste
 import type { CrewView, PostView, SlotView } from '../../../application/planning/CrewView'
 import { conflictingVolunteerId } from '../../../domain/errors/ConflictError'
 import { festivalDays } from '../../../domain/edition/editionDays'
-import { el, field, shellToast, type Field } from './dom'
+import { el, field, neighbourRow, shellToast, type Field } from './dom'
 import { rawRefusal, refusalMessage } from './refusals'
 import type { DeletionRequester } from './pendingDeletions'
 import { slotForm, validateSlotDraft, type SlotDraft, type SlotErrors, type SlotForm } from './slotForm'
@@ -36,6 +36,8 @@ export class PostDrawer extends HTMLElement {
   private slotErrors: SlotErrors = {}
   private openForm: SlotForm | null = null
   private lastDay = ''
+  /** Slot ids in the order last rendered, to find a neighbour when a row disappears. */
+  private renderedSlots: string[] = []
 
   private name!: Field<HTMLInputElement>
   private min!: Field<HTMLInputElement>
@@ -256,10 +258,24 @@ export class PostDrawer extends HTMLElement {
     const form = this.editing?.kind === 'new' ? el('li', undefined, this.form('Ajouter')) : null
     this.slotsEl.replaceChildren(el('ul', 'ds-list', ...(rows.length || form ? [...rows, ...(form ? [form] : [])] : [el('li', undefined, el('div', 'ds-list__item', 'Aucun créneau'))])))
     this.addButton.hidden = this.editing?.kind === 'new'
+    const before = this.renderedSlots
+    this.renderedSlots = (post?.slots ?? []).map(s => s.id)
     if (keep) {
-      const target = [...this.querySelectorAll<HTMLElement>('[data-key]')].find(e => e.dataset.key === keep)
+      const target = this.byKey(keep) ?? this.slotFallback(keep, before)
       if (target && target !== document.activeElement) target.focus()
     }
+  }
+
+  private byKey(key: string): HTMLElement | null {
+    return [...this.querySelectorAll<HTMLElement>('[data-key]')].find(e => e.dataset.key === key) ?? null
+  }
+
+  /** A deleted slot row hands the focus to a neighbour's « Modifier », else to « + Ajouter un créneau » (WCAG 2.4.3). */
+  private slotFallback(key: string, before: readonly string[]): HTMLElement | null {
+    const lost = /^slot-(?:del|edit):(.+)$/.exec(key)?.[1]
+    if (lost === undefined) return null
+    const next = neighbourRow(before, lost, id => this.byKey(`slot-edit:${id}`) !== null)
+    return next !== null ? this.byKey(`slot-edit:${next}`) : this.addButton
   }
 
   private form(submitLabel: 'Ajouter' | 'Enregistrer'): HTMLElement {
@@ -339,7 +355,7 @@ export class PostDrawer extends HTMLElement {
     this.renderCopy()
     this.renderSlots()
     const heading = post?.name ?? (this.currentId === null ? 'Nouveau poste' : '')
-    this.dispatchEvent(new CustomEvent(HEADING_CHANGE, { detail: { heading }, bubbles: true }))
+    if (this.isConnected) this.dispatchEvent(new CustomEvent(HEADING_CHANGE, { detail: { heading }, bubbles: true }))
   }
 }
 

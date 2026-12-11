@@ -146,7 +146,8 @@ export class CrewPlanningScreen extends HTMLElement {
 
     this.planningPane = el('div', undefined, vue, this.noticeSlot, this.bar, this.vuePane)
     this.statsPane = el('div', undefined, this.statsView)
-    this.replaceChildren(crew, this.planningPane, this.statsPane)
+    // The page's h1: the shell has none, and the « Crew » segmented control only names itself.
+    this.replaceChildren(el('h1', 'ds-visually-hidden', 'Crew'), crew, this.planningPane, this.statsPane)
     this.showSection()
     this.showVue()
   }
@@ -161,6 +162,7 @@ export class CrewPlanningScreen extends HTMLElement {
     if (!this.vuePane || !this.postsList || !this.volunteersList || !this.derouleView || !this.bar) return
     this.vuePane.replaceChildren(
       this.vue === 'posts' ? this.postsList : this.vue === 'volunteers' ? this.volunteersList : this.derouleView)
+    this.bar.slotFiltersHidden = this.vue === 'volunteers'
   }
 
   private update(): void {
@@ -168,7 +170,8 @@ export class CrewPlanningScreen extends HTMLElement {
     if (!raw || !this.bar || !this.postsList || !this.volunteersList || !this.derouleView || !this.statsView || !this.noticeSlot) return
     const view = withoutPending(raw, this.deletions)
     const filters = this.filters
-    if (this.postDrawer) this.postDrawer.view = view
+    // Only the drawer shown in the ds-drawer: a closed one must not rename the drawer (I1).
+    if (this.postDrawer?.isConnected) this.postDrawer.view = view
     this.bar.view = view
     this.bar.filters = filters
     this.postsList.readonly = this.isReadonly
@@ -181,9 +184,9 @@ export class CrewPlanningScreen extends HTMLElement {
     this.derouleView.filters = filters
     this.derouleView.view = view
     this.statsView.view = view
-    if (this.volunteerDrawer) this.volunteerDrawer.view = view
+    if (this.volunteerDrawer?.isConnected) this.volunteerDrawer.view = view
     // After the list: a completed slot closes the drawer, and focus needs the rebuilt buttons.
-    if (this.assignDrawer) this.assignDrawer.view = view
+    if (this.assignDrawer?.isConnected) this.assignDrawer.view = view
     this.noticeSlot.replaceChildren(...(view.editionDays.length === 0 && !this.isReadonly ? [this.daysNotice()] : []))
   }
 
@@ -255,7 +258,7 @@ export class CrewPlanningScreen extends HTMLElement {
     assignDrawer.send = (action, payload) => this.send(action, payload)
     assignDrawer.toast = o => this.toast(o)
     assignDrawer.addEventListener(HEADING_CHANGE, e => {
-      this.drawer?.setAttribute('heading', (e as CustomEvent<{ heading: string }>).detail.heading)
+      this.setHeading(e)
     })
     assignDrawer.addEventListener(ASSIGN_COMPLETE, () => this.drawer?.close())
     this.assignDrawer = assignDrawer
@@ -274,7 +277,7 @@ export class CrewPlanningScreen extends HTMLElement {
       },
     }
     volunteerDrawer.addEventListener(HEADING_CHANGE, e => {
-      this.drawer?.setAttribute('heading', (e as CustomEvent<{ heading: string }>).detail.heading)
+      this.setHeading(e)
     })
     this.volunteerDrawer = volunteerDrawer
     return volunteerDrawer
@@ -292,10 +295,17 @@ export class CrewPlanningScreen extends HTMLElement {
       },
     }
     postDrawer.addEventListener(HEADING_CHANGE, e => {
-      this.drawer?.setAttribute('heading', (e as CustomEvent<{ heading: string }>).detail.heading)
+      this.setHeading(e)
     })
     this.postDrawer = postDrawer
     return postDrawer
+  }
+
+  /** Takes the heading of the drawer shown in the ds-drawer only. */
+  private setHeading(e: Event): void {
+    const source = e.currentTarget as HTMLElement
+    if (!this.drawer || !this.drawer.body.contains(source)) return
+    this.drawer.setAttribute('heading', (e as CustomEvent<{ heading: string }>).detail.heading)
   }
 
   private daysNotice(): HTMLElement {

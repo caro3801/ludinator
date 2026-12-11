@@ -24,12 +24,20 @@ export class PlanningFiltersBar extends HTMLElement {
   private currentFilters: PlanningFilters = { days: new Set(), todoOnly: false, search: '' }
   private dayGroup?: HTMLElement
   private todoChip?: HTMLButtonElement
+  private filterGroup?: HTMLElement
+  private slotChipsHidden = false
   private input?: HTMLInputElement
   private dayNames = ''
   private readonly inputId = `planning-search-${++barIds}`
 
   set view(view: CrewView) {
     this.currentView = view
+    this.sync()
+  }
+
+  /** Hides the day and « À compléter » chips (the Bénévoles view ignores them, R31); the search stays. */
+  set slotFiltersHidden(hidden: boolean) {
+    this.slotChipsHidden = hidden
     this.sync()
   }
 
@@ -55,6 +63,7 @@ export class PlanningFiltersBar extends HTMLElement {
     const filterGroup = el('div', 'ds-chips', this.todoChip)
     filterGroup.setAttribute('role', 'group')
     filterGroup.setAttribute('aria-label', 'Filtres')
+    this.filterGroup = filterGroup
 
     this.input = el('input', 'ds-field__input')
     this.input.type = 'search'
@@ -72,7 +81,9 @@ export class PlanningFiltersBar extends HTMLElement {
   }
 
   private sync(): void {
-    if (!this.dayGroup || !this.todoChip || !this.input || !this.currentView) return
+    if (!this.dayGroup || !this.todoChip || !this.filterGroup || !this.input || !this.currentView) return
+    this.dayGroup.hidden = this.slotChipsHidden
+    this.filterGroup.hidden = this.slotChipsHidden
     const view = this.currentView
     const filters = this.currentFilters
     const slotDays = view.posts.flatMap(p => p.slots.map(s => s.window.day))

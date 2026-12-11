@@ -4,7 +4,7 @@ import { formatHours } from '../../../application/planning/format'
 import { hoursByVolunteer } from '../../../application/planning/volunteersView'
 import { festivalDays } from '../../../domain/edition/editionDays'
 import { compareDays } from '../../../domain/utils/dayOrder'
-import { el, field, shellToast, type Field } from './dom'
+import { el, field, neighbourRow, shellToast, type Field } from './dom'
 import { refusalMessage } from './refusals'
 import { unassignWithUndo, type AssignmentDeps } from './assignmentCommands'
 import type { DeletionRequester } from './pendingDeletions'
@@ -32,6 +32,9 @@ export class VolunteerDrawer extends HTMLElement {
   private presenceEditor!: PresenceEditor
   private noDays!: HTMLElement
   private slots!: HTMLElement
+  private slotsHeading!: HTMLElement
+  /** Assignment ids in the order last rendered, to find a neighbour when a row disappears. */
+  private renderedRows: string[] = []
   private total!: HTMLElement
   private missing!: HTMLElement
   private content!: HTMLElement
@@ -78,6 +81,8 @@ export class VolunteerDrawer extends HTMLElement {
       if (this.currentId) void this.send('SetVolunteerPresence', { volunteerId: this.currentId, day, presence }).catch(err => this.refuse(err))
     }
     this.noDays = el('p', undefined, "Aucun jour de festival pour l'instant.")
+    this.slotsHeading = el('h3', undefined, 'Créneaux')
+    this.slotsHeading.tabIndex = -1
     this.slots = el('div')
     this.slots.dataset.list = 'slots'
     this.total = el('p')
@@ -91,7 +96,7 @@ export class VolunteerDrawer extends HTMLElement {
       this.name.root,
       el('h3', undefined, 'Compte'), this.account,
       el('h3', undefined, 'Présence'), this.presenceEditor, this.noDays,
-      el('h3', undefined, 'Créneaux'), this.slots, this.total,
+      this.slotsHeading, this.slots, this.total,
       del)
     this.replaceChildren(this.missing, this.content)
   }
@@ -130,7 +135,7 @@ export class VolunteerDrawer extends HTMLElement {
     const gone = this.currentId !== null && !volunteer
     this.missing.hidden = !gone
     this.content.hidden = gone
-    this.dispatchEvent(new CustomEvent(HEADING_CHANGE, { detail: { heading: volunteer?.name ?? '' }, bubbles: true }))
+    if (this.isConnected) this.dispatchEvent(new CustomEvent(HEADING_CHANGE, { detail: { heading: volunteer?.name ?? '' }, bubbles: true }))
     if (!volunteer) return
 
     if (document.activeElement !== this.name.control) this.name.control.value = volunteer.name
@@ -164,10 +169,19 @@ export class VolunteerDrawer extends HTMLElement {
       })
     this.slots.replaceChildren(el('ul', 'ds-list', ...items))
     this.total.textContent = `Total : ${formatHours(hoursByVolunteer(view).get(volunteer.id) ?? 0)}`
-    if (focusKey) {
-      const next = [...this.slots.querySelectorAll<HTMLElement>('[data-key]')].find(e => e.dataset.key === focusKey)
-      ;(next ?? this.name.control).focus()
-    }
+    const before = this.renderedRows
+    this.renderedRows = entries.map(e => e.assignmentId)
+    if (focusKey) this.removeFocus(focusKey, before).focus()
+  }
+
+  /** The same « Retirer », else a neighbour's, else the « Créneaux » heading (WCAG 2.4.3). */
+  private removeFocus(key: string, before: readonly string[]): HTMLElement {
+    const byKey = (k: string) => [...this.slots.querySelectorAll<HTMLElement>('[data-key]')].find(e => e.dataset.key === k)
+    const same = byKey(key)
+    if (same) return same
+    const lost = key.replace(/^remove:/, '')
+    const next = neighbourRow(before, lost, id => byKey(`remove:${id}`) !== undefined)
+    return (next !== null ? byKey(`remove:${next}`) : undefined) ?? this.slotsHeading
   }
 }
 

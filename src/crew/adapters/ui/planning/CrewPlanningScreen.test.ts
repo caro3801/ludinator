@@ -52,6 +52,15 @@ beforeAll(() => {
 afterEach(() => document.body.replaceChildren())
 
 describe('CrewPlanningScreen', () => {
+  it('starts with a single visually hidden h1 « Crew » (the page has no other heading of level 1)', () => {
+    const { screen } = mount()
+    const h1s = screen.querySelectorAll('h1')
+    expect(h1s).toHaveLength(1)
+    expect(h1s[0]!.textContent).toBe('Crew')
+    expect(h1s[0]!.classList.contains('ds-visually-hidden')).toBe(true)
+    expect(screen.firstElementChild).toBe(h1s[0])
+  })
+
   it('has the Crew and Vue segmented controls with their labels', () => {
     const { screen } = mount()
     const [crew, vue] = [...screen.querySelectorAll('ds-segmented')]
@@ -441,6 +450,22 @@ describe('CrewPlanningScreen', () => {
       expect(row(screen, 'karim')).not.toBeNull()
     })
 
+    it('hides the day chips and « À compléter » in the Bénévoles view, keeps the search and the filter state (R31)', () => {
+      const { screen } = mount()
+      chip(screen, 'Samedi').click()
+      const days = screen.querySelector<HTMLElement>('.ds-chips[aria-label="Jours"]')!
+      const filters = screen.querySelector<HTMLElement>('.ds-chips[aria-label="Filtres"]')!
+      expect(days.hidden || filters.hidden).toBe(false)
+      showVolunteers(screen)
+      expect(days.hidden).toBe(true)
+      expect(filters.hidden).toBe(true)
+      expect(screen.querySelector<HTMLInputElement>('input[type="search"]')!.closest('[hidden]')).toBeNull()
+      ;[...screen.querySelectorAll('ds-segmented')][1]!.querySelector<HTMLButtonElement>('button[value="posts"]')!.click()
+      expect(days.hidden).toBe(false)
+      expect(filters.hidden).toBe(false)
+      expect(chip(screen, 'Samedi').getAttribute('aria-pressed')).toBe('true')
+    })
+
     it('search applies to the volunteers', () => {
       const { screen } = mount()
       showVolunteers(screen)
@@ -458,6 +483,20 @@ describe('CrewPlanningScreen', () => {
       expect(drawer.getAttribute('heading')).toBe('Karim')
       expect(drawer.querySelector('.ds-drawer__body volunteer-drawer')).not.toBeNull()
       expect(drawer.querySelector('dialog')!.hasAttribute('open')).toBe(true)
+    })
+
+    it('a closed volunteer drawer never renames the post drawer opened next (heading stays « Bar »)', async () => {
+      const { screen } = mount()
+      showVolunteers(screen)
+      row(screen, 'ines')!.click()
+      expect(drawerOf(screen).getAttribute('heading')).toBe('Inès')
+      drawerOf(screen).close()
+      await Promise.resolve()
+      ;[...screen.querySelectorAll('ds-segmented')][1]!.querySelector<HTMLButtonElement>('button[value="posts"]')!.click()
+      screen.querySelector<HTMLButtonElement>('posts-view-list [data-key="post:bar"]')!.click()
+      expect(drawerOf(screen).getAttribute('heading')).toBe('Bar')
+      screen.view = { ...fixtureA }
+      expect(drawerOf(screen).getAttribute('heading')).toBe('Bar')
     })
 
     it('read-only: no add zone and no clickable row', () => {

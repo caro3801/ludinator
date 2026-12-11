@@ -67,6 +67,7 @@ export class AssignDrawer extends HTMLElement {
     this.summary = el('p')
     this.there = el('ul', 'ds-list')
     this.availableTitle = el('h3')
+    this.availableTitle.tabIndex = -1
     this.available = el('ul', 'ds-list')
     this.available.dataset.group = 'available'
     this.unavailableTitle = el('span')
@@ -85,6 +86,7 @@ export class AssignDrawer extends HTMLElement {
     if (!this.search) this.build()
     const active = document.activeElement
     const focusKey = active instanceof HTMLElement && this.contains(active) ? active.dataset.key : undefined
+    const focusGroup = focusKey ? [this.there, this.available, this.unavailable].find(g => g?.contains(active)) : undefined
 
     const { post, slot } = found
     const { window } = slot
@@ -96,7 +98,9 @@ export class AssignDrawer extends HTMLElement {
     this.renderGroups(view, slotId)
 
     if (focusKey) {
-      const next = this.byKey(focusKey) ?? this.search!.control
+      // Never back to the search input (a mobile keyboard would pop up): the same group's first row,
+      // else the « Disponibles » heading.
+      const next = this.byKey(focusKey) ?? focusGroup?.querySelector<HTMLElement>('button') ?? this.availableTitle!
       if (document.activeElement !== next) next.focus()
     }
     const previous = this.wasComplete

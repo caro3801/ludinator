@@ -332,6 +332,35 @@ describe('PostDrawer', () => {
     })
   })
 
+  describe('focus after a slot deletion stays in the drawer', () => {
+    const withoutSlots = (...ids: string[]): CrewView => ({
+      ...fixtureA,
+      posts: fixtureA.posts.map(p => ({ ...p, slots: p.slots.filter(s => !ids.includes(s.id)) })),
+    })
+    const key = (drawer: PostDrawer, k: string) => drawer.querySelector<HTMLElement>(`[data-key="${k}"]`)!
+
+    it('goes to the next row\'s « Modifier »', () => {
+      const { drawer } = mount('bar')
+      key(drawer, 'slot-del:bar-sam-18').focus()
+      drawer.view = withoutSlots('bar-sam-18')
+      expect(document.activeElement).toBe(key(drawer, 'slot-edit:bar-dim-14'))
+    })
+
+    it('goes to the previous row\'s « Modifier » when the last row is deleted', () => {
+      const { drawer } = mount('bar')
+      key(drawer, 'slot-del:bar-dim-14').focus()
+      drawer.view = withoutSlots('bar-dim-14')
+      expect(document.activeElement).toBe(key(drawer, 'slot-edit:bar-sam-18'))
+    })
+
+    it('goes to « + Ajouter un créneau » when no slot is left', () => {
+      const { drawer } = mount('bar', withoutSlots('bar-sam-16', 'bar-sam-18'))
+      key(drawer, 'slot-del:bar-dim-14').focus()
+      drawer.view = withoutSlots('bar-sam-16', 'bar-sam-18', 'bar-dim-14')
+      expect(document.activeElement).toBe(button(drawer, '+ Ajouter un créneau'))
+    })
+  })
+
   it('copies the slots of another post into this one', () => {
     const { drawer, send } = mount('parking')
     const select = input(drawer, 'Copier les créneaux de…') as unknown as HTMLSelectElement

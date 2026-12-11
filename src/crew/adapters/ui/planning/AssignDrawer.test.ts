@@ -186,6 +186,34 @@ describe('AssignDrawer', () => {
     expect(document.activeElement).toBe(input)
   })
 
+  describe('focus after an assignment never falls back to the search input', () => {
+    it('goes to the first row of the same group', () => {
+      const { drawer } = mount()
+      button(drawer, 'Affecter Tom').focus()
+      drawer.view = withAssignments(['tom', SLOT])
+      expect(document.activeElement).toBe(button(drawer, 'Affecter Inès'))
+    })
+
+    it('goes to the « Disponibles » heading when the group is empty', () => {
+      const { drawer } = mount(withAssignments(['tom', SLOT], ['ines', SLOT]))
+      button(drawer, 'Affecter Karim').focus()
+      drawer.view = withAssignments(['tom', SLOT], ['ines', SLOT], ['karim', SLOT])
+      const heading = drawer.querySelector('h3')!
+      expect(heading.textContent).toBe('Disponibles (0)')
+      expect(heading.tabIndex).toBe(-1)
+      expect(document.activeElement).toBe(heading)
+    })
+
+    it('after a forced assignment, goes to the « Disponibles » heading when no forcible row is left', () => {
+      const { drawer } = mount()
+      drawer.querySelector('details')!.open = true
+      button(drawer, 'Affecter Paul quand même').click()
+      button(drawer, 'Confirmer').focus()
+      drawer.view = withAssignments(['paul', SLOT])
+      expect(document.activeElement).toBe(drawer.querySelector('h3'))
+    })
+  })
+
   it('resets the search and the disclosure when the slot changes', () => {
     const { drawer } = mount()
     const label = [...drawer.querySelectorAll('label')].find(l => l.textContent === 'Rechercher un bénévole') as HTMLLabelElement
