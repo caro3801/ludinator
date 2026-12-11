@@ -407,15 +407,17 @@ describe('ConnectionGateway', () => {
     })
   })
 
-  it('out-of-order auth: a stale success after a newer failure is dropped', async () => {
+  it('an auth sent while another is in flight is ignored: the first one decides', async () => {
     const admin = await connect('admin-token')
     const ws = await connect()
+    const spy = vi.spyOn(verifier, 'verify')
     const first = gateway.message(ws, JSON.stringify({ type: 'auth', token: 'deferred-1' }))
     const second = gateway.message(ws, JSON.stringify({ type: 'auth', token: 'deferred-2' }))
-
-    verifier.deferred.get('deferred-2')!.reject(new Error('bad signature'))
     await second
-    verifier.deferred.get('deferred-1')!.resolve(TOKENS['staff-token'])
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(verifier.deferred.has('deferred-2')).toBe(false)
+
+    verifier.deferred.get('deferred-1')!.reject(new Error('bad signature'))
     await first
 
     expect(ws.sent).toEqual([{ type: 'auth', ok: false, error: 'invalid-token' }])
@@ -474,6 +476,28 @@ describe('ConnectionGateway', () => {
       expect(ws.closed).toBeNull()
       await gateway.message(ws, auth('norole-token'))
       expect(ws.sent).toHaveLength(5)
+      expect(ws.closed).toEqual({ code: 1008, reason: 'too-many-auth-failures' })
+    })
+
+    it('50 concurrent auths on one socket reach the verifier once', async () => {
+      const spy = vi.spyOn(verifier, 'verify')
+      const ws = await connect()
+      const all = Array.from({ length: 50 }, (_, i) => gateway.message(ws, auth(`deferred-${i}`)))
+      expect(spy).toHaveBeenCalledTimes(1)
+      verifier.deferred.get('deferred-0')!.reject(new Error('bad signature'))
+      await Promise.all(all)
+      expect(ws.sent).toEqual([{ type: 'auth', ok: false, error: 'invalid-token' }])
+      // The socket is free again: the next attempt is verified and counted.
+      await gateway.message(ws, auth('forged'))
+      expect(spy).toHaveBeenCalledTimes(2)
+    })
+
+    it('counts an attempt when it starts: the 5th failure closes even with a slow verifier', async () => {
+      const ws = await connect()
+      for (let i = 0; i < 4; i++) await gateway.message(ws, auth('forged'))
+      const fifth = gateway.message(ws, auth('deferred-5'))
+      verifier.deferred.get('deferred-5')!.reject(new Error('bad signature'))
+      await fifth
       expect(ws.closed).toEqual({ code: 1008, reason: 'too-many-auth-failures' })
     })
 

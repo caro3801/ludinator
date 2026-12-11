@@ -538,6 +538,20 @@ describe('WsClient identified connection', () => {
     }
   })
 
+  it('never sends a second auth while one is pending, even on an unauthenticated ack', async () => {
+    queueCommand('q1')
+    const { ws } = await connected()
+    receive(ws, { type: 'auth', ok: true, user })
+    await flush()
+    receive(ws, { id: 'q1', ok: false, error: 'unauthenticated' })
+    await flush()
+    expect(authsSent(ws)).toHaveLength(2)
+    receive(ws, { id: 'other', ok: false, error: 'unauthenticated' })
+    receive(ws, { type: 'auth', ok: false, error: 'expired' })
+    await flush()
+    expect(authsSent(ws)).toHaveLength(2)
+  })
+
   it('ignores expired while an auth is already in flight, never calling onAuthFailed', async () => {
     const { client, ws, getToken } = await connected()
     const failed = vi.fn()

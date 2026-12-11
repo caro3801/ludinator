@@ -71,11 +71,11 @@ export class ConnectionGateway {
   readonly #timers: GatewayTimers
   readonly #open = new Set<GatewaySocket>()
   readonly #authenticated = new Set<GatewaySocket>()
-  /** Latest auth attempt per connection, so a slow earlier verification cannot override a later one. */
-  readonly #authAttempt = new WeakMap<GatewaySocket, number>()
+  /** Connections with an auth being verified: any further auth on them is ignored until it settles. */
+  readonly #authInFlight = new Set<GatewaySocket>()
   /** Pending auth deadline per connection, until its first successful auth. */
   readonly #deadline = new Map<GatewaySocket, unknown>()
-  /** Failed auth attempts in a row per connection. */
+  /** Auth attempts since the last success, counted when each starts. */
   readonly #failures = new WeakMap<GatewaySocket, number>()
 
   constructor(deps: ConnectionGatewayDeps) {
@@ -139,17 +139,24 @@ export class ConnectionGateway {
   }
 
   async #authenticate(ws: GatewaySocket, token: unknown): Promise<void> {
-    const attempt = (this.#authAttempt.get(ws) ?? 0) + 1
-    this.#authAttempt.set(ws, attempt)
-    const result = await this.#identify(token)
-    // The connection may have closed, or a newer auth may have started, while we were verifying.
-    if (!this.#open.has(ws) || this.#authAttempt.get(ws) !== attempt) return
+    // Single-flight per connection (the client is too): concurrent auths cannot multiply verifications
+    // nor slip past the failure cap.
+    if (this.#authInFlight.has(ws)) return
+    const attempts = (this.#failures.get(ws) ?? 0) + 1
+    this.#failures.set(ws, attempts)
+    this.#authInFlight.add(ws)
+    let result: Identity | 'invalid-token' | 'no-role'
+    try {
+      result = await this.#identify(token)
+    } finally {
+      this.#authInFlight.delete(ws)
+    }
+    // The connection may have closed while we were verifying.
+    if (!this.#open.has(ws)) return
     if (typeof result === 'string') {
       this.#forget(ws)
       send(ws, { type: 'auth', ok: false, error: result })
-      const failures = (this.#failures.get(ws) ?? 0) + 1
-      this.#failures.set(ws, failures)
-      if (failures >= MAX_FAILED_AUTH_ATTEMPTS) this.#reject(ws, 'too-many-auth-failures')
+      if (attempts >= MAX_FAILED_AUTH_ATTEMPTS) this.#reject(ws, 'too-many-auth-failures')
       return
     }
     this.#clearDeadline(ws)

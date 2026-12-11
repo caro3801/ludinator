@@ -54,7 +54,7 @@ export class FestEntryForm extends HTMLElement {
       </div>
       <form>
         <div class="mb-2">
-          <input class="form-control form-control-sm" type="text" name="personName" placeholder="Nom de la personne" required />
+          <input class="form-control form-control-sm" type="text" name="personName" placeholder="Nom de la personne" maxlength="100" required />
         </div>
         <div class="d-flex gap-2">
           <button class="btn btn-primary btn-sm" type="submit">Inscrire</button>

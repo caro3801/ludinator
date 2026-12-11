@@ -2,6 +2,9 @@ import { ValidationError } from '../errors/ValidationError'
 import { generateId } from '../../../shared/generateId'
 import { RegistrationId, FestSlotId } from '../../../shared/types'
 
+/** Same limit as the server's payload check (src/server/fest/festPayloads.ts). */
+export const MAX_REGISTRATION_NAME_LENGTH = 100
+
 export class Registration {
   #id: RegistrationId
   #slotId: FestSlotId
@@ -23,6 +26,7 @@ export class Registration {
   updateName(name: string): void {
     const trimmed = name?.trim() ?? ''
     if (!trimmed) throw new ValidationError('Registration name cannot be empty')
+    if (trimmed.length > MAX_REGISTRATION_NAME_LENGTH) throw new ValidationError(`Registration name cannot exceed ${MAX_REGISTRATION_NAME_LENGTH} characters`)
     this.#personName = trimmed
   }
 
@@ -37,6 +41,7 @@ export class Registration {
   static create(slotId: FestSlotId, name: string, { waitlisted = false } = {}): Registration {
     const trimmed = name?.trim() ?? ''
     if (!trimmed) throw new ValidationError('Registration name cannot be empty')
+    if (trimmed.length > MAX_REGISTRATION_NAME_LENGTH) throw new ValidationError(`Registration name cannot exceed ${MAX_REGISTRATION_NAME_LENGTH} characters`)
     return new Registration(generateId() as RegistrationId, slotId, trimmed, waitlisted)
   }
 }

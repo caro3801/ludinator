@@ -18,6 +18,13 @@ describe('Registration', () => {
     expect(() => Registration.create('s-1', '   ')).toThrow()
   })
 
+  it('accepts up to 100 characters once trimmed, refuses more', () => {
+    const hundred = 'x'.repeat(100)
+    expect(Registration.create('s-1', `  ${hundred}  `).personName).toBe(hundred)
+    expect(() => Registration.create('s-1', hundred + 'x')).toThrow('Registration name cannot exceed 100 characters')
+    expect(() => Registration.create('s-1', 'Alice').updateName(hundred + 'x')).toThrow('Registration name cannot exceed 100 characters')
+  })
+
   it('updateName changes the name', () => {
     const r = Registration.create('s-1', 'Alice')
     r.updateName('Alice M.')

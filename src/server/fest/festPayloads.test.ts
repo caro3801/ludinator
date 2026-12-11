@@ -36,6 +36,12 @@ describe('validateFestPayload (actions staff can run)', () => {
     }
   })
 
+  it('trims before checking the length: 1 to 100 characters once trimmed', () => {
+    const hundred = 'x'.repeat(MAX_PERSON_NAME_LENGTH)
+    expect(() => validateFestPayload('RegisterToActivity', { ...REG, personName: `  ${hundred}  ` })).not.toThrow()
+    rejects('RegisterToActivity', { ...REG, personName: ` ${hundred}x ` })
+  })
+
   it('ids must be strings', () => {
     rejects('RegisterToActivity', { ...REG, activityId: 1 })
     rejects('RegisterToActivity', { ...REG, slotId: null })

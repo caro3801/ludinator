@@ -6,8 +6,12 @@ type Rule = (value: unknown) => boolean
 
 const id: Rule = value => typeof value === 'string'
 const count: Rule = value => typeof value === 'number' && Number.isInteger(value) && value >= 0
-const personName: Rule = value =>
-  typeof value === 'string' && value.trim() !== '' && value.length <= MAX_PERSON_NAME_LENGTH
+/** Trimmed first, like the domain: 1 to MAX_PERSON_NAME_LENGTH characters. */
+const personName: Rule = value => {
+  if (typeof value !== 'string') return false
+  const trimmed = value.trim()
+  return trimmed !== '' && trimmed.length <= MAX_PERSON_NAME_LENGTH
+}
 
 /**
  * Payload shape of every Fest action staff may run. Staff input reaches every admin's screen,

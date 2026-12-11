@@ -22,6 +22,29 @@ describe('FestEntryForm', () => {
     el.registerEntryUseCase = makeUseCase<Registration>({ id: 'r-new', personName: 'New' } as Registration)
   })
 
+  it('limits the name input to 100 characters', () => {
+    expect(el.querySelector<HTMLInputElement>('input[name="personName"]')!.maxLength).toBe(100)
+  })
+
+  it('an over-long name is refused by the domain before sending, shown as fest-error', async () => {
+    const send = vi.fn()
+    el.registerEntryUseCase = {
+      execute: async ({ personName }: { personName: string }) => {
+        Registration.create('s-1', personName)
+        send()
+        return {} as Registration
+      },
+    } as never
+    el.open({ activityId: 'a-1', slotId: 's-1', registrations: [] })
+    const errors: string[] = []
+    el.addEventListener('fest-error', e => errors.push((e as CustomEvent<{ message: string }>).detail.message))
+    el.querySelector<HTMLInputElement>('input[name="personName"]')!.value = 'x'.repeat(101)
+    el.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
+    await new Promise(r => setTimeout(r, 0))
+    expect(send).not.toHaveBeenCalled()
+    expect(errors).toEqual(['Registration name cannot exceed 100 characters'])
+  })
+
   it('is hidden by default', () => {
     expect(el.hidden).toBe(true)
   })
