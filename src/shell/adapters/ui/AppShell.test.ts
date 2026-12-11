@@ -470,13 +470,25 @@ describe('app-shell', () => {
       expect(title.id).not.toBe('')
       expect(section.querySelector('p.ds-notice__body')!.textContent)
         .toBe("Votre compte n'a pas encore accès à Ludinator. Demandez à un admin de vous attribuer un rôle.")
-      const action = section.querySelector<HTMLButtonElement>('.ds-notice__actions button')!
-      expect(action.textContent).toBe('Se déconnecter')
-      expect(action.type).toBe('button')
+      const actions = [...section.querySelectorAll<HTMLButtonElement>('.ds-notice__actions button')]
+      expect(actions.map(a => a.textContent)).toEqual(['Réessayer', 'Se déconnecter'])
+      expect(actions.every(a => a.type === 'button')).toBe(true)
       const heard = vi.fn()
       shell.addEventListener('logout-requested', heard)
-      action.click()
+      actions[1]!.click()
       expect(heard).toHaveBeenCalledTimes(1)
+    })
+
+    it('reloads the page from the no-role « Réessayer » (an admin may have granted a role meanwhile)', () => {
+      const shell = mount()
+      const reload = vi.fn()
+      shell.reload = reload
+      const heard = vi.fn()
+      shell.addEventListener('logout-requested', heard)
+      shell.problem = 'no-role'
+      notice(shell)!.querySelector<HTMLButtonElement>('.ds-notice__actions button')!.click()
+      expect(reload).toHaveBeenCalledTimes(1)
+      expect(heard).not.toHaveBeenCalled()
     })
 
     it('shows the « Service d\'identification injoignable » danger notice whose « Réessayer » reloads', () => {
@@ -545,6 +557,16 @@ describe('app-shell', () => {
       document.body.append(shell)
       expect(notice(shell)!.querySelector('h2')!.textContent).toBe('Accès en attente')
     })
+  })
+
+  it('notify can carry an action shown as the toast button', () => {
+    const shell = mount()
+    const run = vi.fn()
+    shell.notify('Lien retiré', { label: 'Annuler', run })
+    const button = shell.querySelector<HTMLButtonElement>('ds-toaster .ds-toast button')!
+    expect(button.textContent).toContain('Annuler')
+    button.click()
+    expect(run).toHaveBeenCalledTimes(1)
   })
 
   it('announces a refused action with a toast', () => {

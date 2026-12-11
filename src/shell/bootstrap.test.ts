@@ -84,7 +84,8 @@ describe('startApp', () => {
       const result = await startApp({ start, createWs, shell })
       expect(created).toHaveLength(1)
       expect(await created[0]!.getToken()).toBe('tok')
-      expect(result).toEqual({ user: STAFF, ws: created[0] })
+      expect(result).toEqual({ user: STAFF, ws: created[0], getToken: expect.any(Function) })
+      expect(await result!.getToken()).toBe('tok')
     })
 
     it("keys the offline queue by the signed-in user's id", async () => {
@@ -228,7 +229,8 @@ describe('startApp', () => {
       const root = page()
       const { created, createWs } = fakeWsFactory()
       const result = await startApp({ start: ready(STAFF).start, createWs, shell: null, root })
-      expect(result).toEqual({ user: STAFF, ws: created[0] })
+      expect(result).toEqual({ user: STAFF, ws: created[0], getToken: expect.any(Function) })
+      expect(await result!.getToken()).toBe('tok')
       expect(hidden('admin-only')).toBe(true)
     })
 
@@ -270,7 +272,7 @@ describe('startApp', () => {
       expect(shell.problem).toBe('no-role')
       expect(shell.user).toBeNull()
       expect(created).toHaveLength(0)
-      shell.querySelector<HTMLButtonElement>('section.ds-notice .ds-notice__actions button')!.click()
+      shell.querySelector<HTMLButtonElement>('section.ds-notice .ds-notice__actions button:last-child')!.click()
       expect(logout).toHaveBeenCalledTimes(1)
     })
 
@@ -281,7 +283,7 @@ describe('startApp', () => {
       process.on('unhandledRejection', unhandled)
       try {
         await startApp({ start: async () => ({ kind: 'no-role', logout: () => Promise.reject(new Error('x')) }), shell })
-        shell.querySelector<HTMLButtonElement>('section.ds-notice .ds-notice__actions button')!.click()
+        shell.querySelector<HTMLButtonElement>('section.ds-notice .ds-notice__actions button:last-child')!.click()
         await new Promise(resolve => setTimeout(resolve, 0))
         expect(unhandled).not.toHaveBeenCalled()
         expect(logged).toHaveBeenCalledWith('[auth] logout failed', 'Error')

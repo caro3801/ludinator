@@ -9,6 +9,8 @@ import { LOGOUT_REQUESTED, type AppShell } from './adapters/ui/AppShell'
 export interface StartedApp {
   user: CurrentUser
   ws: WsClient
+  /** The session's access token (refreshed on demand), for the page's HTTP calls. */
+  getToken: () => Promise<string>
 }
 
 export interface StartAppDeps {
@@ -118,7 +120,8 @@ export async function startApp(deps: StartAppDeps = {}): Promise<StartedApp | nu
 
   const { session } = started
   const { user } = session
-  const ws = createWs(() => session.getToken(), queueKeyFor(user))
+  const getToken = (): Promise<string> => session.getToken()
+  const ws = createWs(getToken, queueKeyFor(user))
   hideForbidden(root, user.role)
   if (shell) {
     shell.user = user
@@ -134,5 +137,5 @@ export async function startApp(deps: StartAppDeps = {}): Promise<StartedApp | nu
     hidePageContent(root, shell)
     if (shell) shell.problem = 'no-role'
   })
-  return { user, ws }
+  return { user, ws, getToken }
 }

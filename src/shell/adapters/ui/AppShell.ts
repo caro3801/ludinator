@@ -35,7 +35,8 @@ interface NoticeContent {
   icon: 'warning' | 'close'
   title: string
   body: string
-  action: string
+  /** Buttons in order; `retry` reloads the page, `logout` asks the page to sign out. */
+  actions: ReadonlyArray<{ label: string; kind: 'retry' | 'logout' }>
 }
 
 const NOTICES: Readonly<Record<ShellProblem, NoticeContent>> = {
@@ -44,14 +45,14 @@ const NOTICES: Readonly<Record<ShellProblem, NoticeContent>> = {
     icon: 'warning',
     title: 'Accès en attente',
     body: "Votre compte n'a pas encore accès à Ludinator. Demandez à un admin de vous attribuer un rôle.",
-    action: 'Se déconnecter',
+    actions: [{ label: 'Réessayer', kind: 'retry' }, { label: 'Se déconnecter', kind: 'logout' }],
   },
   unreachable: {
     tone: 'danger',
     icon: 'close',
     title: "Service d'identification injoignable",
     body: 'Vérifiez la connexion puis réessayez.',
-    action: 'Réessayer',
+    actions: [{ label: 'Réessayer', kind: 'retry' }],
   },
 }
 
@@ -99,7 +100,7 @@ export class AppShell extends HTMLElement {
   private currentProblem: ShellProblem | null = null
   private readonly noticeTitleId = `app-shell-notice-title-${++noticeIds}`
 
-  /** What « Réessayer » does on the unreachable notice; injectable for tests. */
+  /** What « Réessayer » does on the notices; injectable for tests. */
   reload: () => void = () => location.reload()
 
   get user(): CurrentUser | null {
@@ -127,8 +128,8 @@ export class AppShell extends HTMLElement {
   }
 
   /** A passing message from a screen (« Crew réinitialisé »), on the page's single toaster. */
-  notify(message: string): void {
-    this.toaster.show({ message })
+  notify(message: string, action?: { label: string; run: () => void }): void {
+    this.toaster.show(action ? { message, actionLabel: action.label, onAction: action.run } : { message })
   }
 
   /** Theme persistence port; defaults to localStorage. Set before connection to inject. */
@@ -221,12 +222,14 @@ export class AppShell extends HTMLElement {
     title.id = this.noticeTitleId
     // Inserted on the fly: focusing its title moves the reader there and announces it.
     title.tabIndex = -1
-    const action = el('button', 'ds-button ds-button--secondary', content.action)
-    action.type = 'button'
-    const problem = this.currentProblem
-    action.addEventListener('click', () => (problem === 'no-role' ? this.requestLogout() : this.reload()))
+    const actions = content.actions.map(({ label, kind }) => {
+      const button = el('button', 'ds-button ds-button--secondary', label)
+      button.type = 'button'
+      button.addEventListener('click', () => (kind === 'logout' ? this.requestLogout() : this.reload()))
+      return button
+    })
     const section = el('section', `ds-notice ds-notice--${content.tone}`,
-      iconEl, title, el('p', 'ds-notice__body', content.body), el('div', 'ds-notice__actions', action))
+      iconEl, title, el('p', 'ds-notice__body', content.body), el('div', 'ds-notice__actions', ...actions))
     section.setAttribute('aria-labelledby', title.id)
     this.noticeSlot.replaceChildren(section)
     if (this.isConnected) title.focus()
