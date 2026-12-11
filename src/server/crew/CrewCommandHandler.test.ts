@@ -281,6 +281,12 @@ describe('CrewCommandHandler', () => {
         .rejects.toThrow(new ValidationError('Ce jour ne fait pas partie du festival.'))
     })
 
+    it('SetEditionDays can add a day while uncovered legacy slots exist', async () => {
+      store.append({ id: 'l1', module: 'crew', type: 'PostCreated', aggregateId: 'p-old', payload: { id: 'p-old', name: 'Old', minVolunteers: 1, slots: [] }, occurredAt: '2024-01-01T10:00:00.000Z' })
+      store.append({ id: 'l2', module: 'crew', type: 'SlotAddedToPost', aggregateId: 'p-old', payload: { id: 'p-old', name: 'Old', minVolunteers: 1, slots: [{ id: 's-old', postId: 'p-old', window: { day: 'lundi', startTime: '09:00', endTime: '10:00' } }] }, occurredAt: '2024-01-01T10:00:01.000Z' })
+      expect((await handler.execute('SetEditionDays', { dates: ['2026-07-04', '2026-07-05'] })).type).toBe('EditionDaysSet')
+    })
+
     it('SetEditionDays refuses removing a day that still has slots, then accepts once the slot is gone', async () => {
       const postId = await postWithSlot()
       await expect(handler.execute('SetEditionDays', { dates: ['2026-07-05'] }))

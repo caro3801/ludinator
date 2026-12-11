@@ -256,7 +256,7 @@ export class CrewCommandHandler {
 
       case 'SetEditionDays': {
         const p = payload as SetEditionDaysPayload
-        return new SetEditionDays().execute({ dates: p.dates, posts: state.posts })
+        return new SetEditionDays().execute({ dates: p.dates, posts: state.posts, currentDates: state.editionDays })
       }
 
       default:
