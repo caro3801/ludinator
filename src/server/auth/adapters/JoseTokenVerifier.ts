@@ -20,8 +20,11 @@ export class JoseTokenVerifier implements TokenVerifier {
       issuer: this.opts.issuer,
       algorithms: ['RS256'],
       clockTolerance: CLOCK_TOLERANCE_SECONDS,
+      requiredClaims: ['exp'],
     })
     if (payload.azp !== this.opts.clientId) throw new Error('Unexpected authorized party (azp)')
+    // Keycloak access tokens carry typ=Bearer; ID, Refresh and Offline tokens must not be accepted.
+    if (payload.typ !== 'Bearer') throw new Error('Not an access token (typ)')
     return payload
   }
 }

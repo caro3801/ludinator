@@ -12,14 +12,14 @@ let verifier: JoseTokenVerifier
 
 async function sign(
   claims: Record<string, unknown>,
-  opts: { key?: CryptoKey; issuer?: string; exp?: string | number } = {},
+  opts: { key?: CryptoKey; issuer?: string; exp?: string | number | null } = {},
 ) {
-  return new SignJWT(claims)
+  const jwt = new SignJWT({ typ: 'Bearer', ...claims })
     .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
     .setIssuer(opts.issuer ?? ISSUER)
     .setIssuedAt()
-    .setExpirationTime(opts.exp ?? '5m')
-    .sign(opts.key ?? privateKey)
+  if (opts.exp !== null) jwt.setExpirationTime(opts.exp ?? '5m')
+  return jwt.sign(opts.key ?? privateKey)
 }
 
 describe('JoseTokenVerifier', () => {
@@ -57,6 +57,18 @@ describe('JoseTokenVerifier', () => {
   it('rejects an expired token', async () => {
     const past = Math.floor(Date.now() / 1000) - 3600
     await expect(verifier.verify(await sign({ azp: CLIENT }, { exp: past }))).rejects.toThrow()
+  })
+
+  it.each(['ID', 'Refresh', 'Offline'])('rejects a token of typ %s', async (typ) => {
+    await expect(verifier.verify(await sign({ azp: CLIENT, typ }))).rejects.toThrow()
+  })
+
+  it('rejects a token without typ', async () => {
+    await expect(verifier.verify(await sign({ azp: CLIENT, typ: undefined }))).rejects.toThrow()
+  })
+
+  it('rejects a token without exp', async () => {
+    await expect(verifier.verify(await sign({ azp: CLIENT }, { exp: null }))).rejects.toThrow()
   })
 
   it('rejects an arbitrary string', async () => {
