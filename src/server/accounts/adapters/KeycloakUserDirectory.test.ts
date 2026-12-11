@@ -187,6 +187,12 @@ describe('KeycloakUserDirectory', () => {
     await expect(dir.listAccounts()).rejects.toBeInstanceOf(DirectoryUnavailableError)
   })
 
+  it.each(['', '.', '..'])('refuses the id %j before any request', async (id) => {
+    const kc = fakeKeycloak()
+    await expect(directory(kc).grantStaff(id)).rejects.toBeInstanceOf(UnknownAccountError)
+    expect(kc.requests).toHaveLength(0)
+  })
+
   it('raises UnknownAccountError on a 404 from role-mappings', async () => {
     const kc = fakeKeycloak({ status: (m, p) => (m === 'POST' && p.includes('role-mappings') ? 404 : undefined) })
     await expect(directory(kc).grantStaff('ghost')).rejects.toBeInstanceOf(UnknownAccountError)

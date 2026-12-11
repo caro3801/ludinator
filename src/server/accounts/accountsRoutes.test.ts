@@ -120,6 +120,29 @@ describe('accountsRoutes', () => {
     expect((await handle(req('POST', '/admin/accounts/%E0%A4%A/staff', 'Bearer admin')))!.status).toBe(404)
   })
 
+  test('dot-segment ids are refused with 404 and never reach the directory', async () => {
+    const { handle, spy } = setup()
+    for (const id of ['%2e%2e', '%2E%2E', '%2e', '%2E%2e']) {
+      // The URL parser may already normalize the segment away (null: not our route); never a grant.
+      const res = await handle(req('POST', `/admin/accounts/${id}/staff`, 'Bearer admin'))
+      expect(res === null || res.status === 404).toBe(true)
+    }
+    expect(spy!.calls).toBe(0)
+  })
+
+  test('over-long token: 401', async () => {
+    const { handle, spy } = setup()
+    expect((await handle(req('GET', '/admin/accounts', `Bearer ${'a'.repeat(16 * 1024 + 1)}`)))!.status).toBe(401)
+    expect(spy!.calls).toBe(0)
+  })
+
+  test('401 carries WWW-Authenticate: Bearer, 403 does not', async () => {
+    const { handle } = setup()
+    expect((await handle(req('GET', '/admin/accounts')))!.headers.get('WWW-Authenticate')).toBe('Bearer')
+    expect((await handle(req('GET', '/admin/accounts', 'Bearer nope')))!.headers.get('WWW-Authenticate')).toBe('Bearer')
+    expect((await handle(req('GET', '/admin/accounts', 'Bearer staff')))!.headers.get('WWW-Authenticate')).toBeNull()
+  })
+
   test('empty id or extra segments: 404 (after auth)', async () => {
     const { handle, spy } = setup()
     expect((await handle(req('POST', '/admin/accounts//staff', 'Bearer admin')))!.status).toBe(404)

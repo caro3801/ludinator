@@ -65,6 +65,8 @@ export class KeycloakUserDirectory implements UserDirectory {
   }
 
   async grantStaff(accountId: string): Promise<void> {
+    // Dot segments would be normalized away by fetch and escape `/users/{id}`.
+    if (accountId === '' || accountId === '.' || accountId === '..') throw new UnknownAccountError()
     const role = await this.json(await this.admin('GET', '/roles/staff'), this.adminPath('/roles/staff'))
     const path = `/users/${encodeURIComponent(accountId)}/role-mappings/realm`
     const res = await this.admin('POST', path, JSON.stringify([role]), { notFound: () => new UnknownAccountError() })

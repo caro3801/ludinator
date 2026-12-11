@@ -1,10 +1,10 @@
 import { identityFromClaims } from '../auth/domain/Identity'
 import { roleFromClaims } from '../../shared/auth/role'
+import { MAX_TOKEN_LENGTH } from '../ConnectionGateway'
 import type { TokenVerifier } from '../auth/ports/TokenVerifier'
 import { DirectoryUnavailableError, UnknownAccountError, type UserDirectory } from './ports/UserDirectory'
 
 const BASE = '/admin/accounts'
-const MAX_TOKEN_LENGTH = 8192
 
 export interface AccountsRoutesDeps {
   verifier: TokenVerifier
@@ -17,7 +17,8 @@ export interface AccountsRoutesDeps {
 type Route = { kind: 'list' } | { kind: 'grant'; id: string } | { kind: 'unknown' }
 
 function respond(status: number, error?: string, body?: unknown): Response {
-  const headers = { 'Cache-Control': 'no-store' }
+  const headers: Record<string, string> = { 'Cache-Control': 'no-store' }
+  if (status === 401) headers['WWW-Authenticate'] = 'Bearer'
   if (body !== undefined) return Response.json(body, { status, headers })
   if (error !== undefined) return Response.json({ error }, { status, headers })
   return new Response(null, { status, headers })
@@ -28,7 +29,9 @@ function parseRoute(pathname: string): Route {
   const parts = pathname.slice(BASE.length + 1).split('/')
   if (parts.length === 2 && parts[0] !== '' && parts[1] === 'staff') {
     try {
-      return { kind: 'grant', id: decodeURIComponent(parts[0]) }
+      const id = decodeURIComponent(parts[0])
+      // Dot segments would be normalized away by fetch and escape `/users/{id}`.
+      return id === '.' || id === '..' ? { kind: 'unknown' } : { kind: 'grant', id }
     } catch {
       return { kind: 'unknown' }
     }
