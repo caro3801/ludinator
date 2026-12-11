@@ -8,7 +8,7 @@ import {
 import { LocalStorageThemeStore } from '../../../design-system/theme/LocalStorageThemeStore'
 import type { ThemeStore } from '../../../design-system/theme/ThemeStore'
 import type { DsDrawer } from '../../../design-system/components/DsDrawer'
-import type { DsToaster } from '../../../design-system/components/DsToaster'
+import type { DsToaster, ToastOptions } from '../../../design-system/components/DsToaster'
 import type { CurrentUser } from '../../../auth/domain/CurrentUser'
 import { ROLE_LABELS } from '../../../shared/auth/role'
 import { CURRENT_EDITION } from '../../../shared/edition'
@@ -141,6 +141,11 @@ export class AppShell extends HTMLElement {
   /** A passing message from a screen (« Crew réinitialisé »), on the page's single toaster. */
   notify(message: string, action?: { label: string; run: () => void }): void {
     this.toaster.show(action ? { message, actionLabel: action.label, onAction: action.run } : { message })
+  }
+
+  /** A screen's toast with its own options (action, onClose…), on the page's single toaster. */
+  toast(options: ToastOptions): void {
+    this.toaster.show(options)
   }
 
   /** Theme persistence port; defaults to localStorage. Set before connection to inject. */

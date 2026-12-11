@@ -610,6 +610,16 @@ describe('app-shell', () => {
     expect(run).toHaveBeenCalledTimes(1)
   })
 
+  it('toast passes full toast options to its single toaster', () => {
+    const shell = mount()
+    const onAction = vi.fn()
+    shell.toast({ message: 'Poste supprimé', actionLabel: 'Annuler', onAction })
+    expect(shell.querySelectorAll('ds-toaster')).toHaveLength(1)
+    expect(shell.querySelector('ds-toaster .ds-toast__message')!.textContent).toBe('Poste supprimé')
+    shell.querySelector<HTMLButtonElement>('ds-toaster .ds-toast button')!.click()
+    expect(onAction).toHaveBeenCalledTimes(1)
+  })
+
   it('announces a refused action with a toast', () => {
     const shell = mount()
     shell.notifyRejected()

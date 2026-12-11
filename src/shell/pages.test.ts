@@ -75,10 +75,12 @@ describe('page modules', () => {
       expect(source).not.toMatch(/\.connection = ws/)
     })
 
-    it(`${module} uses the single edition constant`, () => {
-      expect(read(module)).toMatch(/import \{ CURRENT_EDITION \} from '[./]+shared\/edition'/)
-    })
   }
+
+  // crew.ts only wires the planning screen: the edition comes from the shell and the server state.
+  it('src/fest/fest.ts uses the single edition constant', () => {
+    expect(read('src/fest/fest.ts')).toMatch(/import \{ CURRENT_EDITION \} from '[./]+shared\/edition'/)
+  })
 })
 
 describe('single edition constant', () => {
