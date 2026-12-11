@@ -52,29 +52,6 @@ export class Schedule {
     this.#assignments = this.#assignments.filter(a => a.volunteerId !== volunteerId)
   }
 
-  getConflicts(): { volunteerId: string, slotIdA: string, slotIdB: string }[] {
-    const conflicts: { volunteerId: string, slotIdA: string, slotIdB: string }[] = []
-    const byVolunteer: Record<string, Assignment[]> = {}
-    for (const a of this.#assignments) {
-      byVolunteer[a.volunteerId] ??= []
-      byVolunteer[a.volunteerId].push(a)
-    }
-    for (const assignments of Object.values(byVolunteer)) {
-      for (let i = 0; i < assignments.length; i++) {
-        for (let j = i + 1; j < assignments.length; j++) {
-          if (assignments[i].window.overlaps(assignments[j].window)) {
-            conflicts.push({
-              volunteerId: assignments[i].volunteerId,
-              slotIdA: assignments[i].slotId,
-              slotIdB: assignments[j].slotId,
-            })
-          }
-        }
-      }
-    }
-    return conflicts
-  }
-
   toJSON(): { id: ScheduleId, editionId: EditionId, assignments: unknown[] } {
     return { id: this.#id, editionId: this.#editionId, assignments: this.#assignments.map(a => a.toJSON()) }
   }

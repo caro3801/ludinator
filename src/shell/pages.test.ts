@@ -149,3 +149,36 @@ describe('admin.html', () => {
     expect(source).not.toContain('new WsClient')
   })
 })
+
+describe('index.html (Crew) is Bootstrap-free', () => {
+  const html = read('index.html')
+
+  it('references neither bootstrap nor tab-pane', () => {
+    expect(html.toLowerCase()).not.toContain('bootstrap')
+    expect(html).not.toContain('tab-pane')
+  })
+})
+
+describe('the old Bootstrap Crew screens are gone', () => {
+  const DELETED = [
+    'crew-volunteer-form', 'crew-volunteer-list', 'crew-edit-volunteer-name-form', 'crew-post-form',
+    'crew-post-list', 'crew-add-slot-form', 'crew-edit-slot-form', 'crew-edit-post-name-form',
+    'crew-copy-slots-form', 'crew-assign-form', 'crew-planning-view', 'crew-calendar-view',
+    'crew-schedule-view', 'crew-volunteer-planning-view',
+  ]
+
+  it('lists the 14 deleted elements', () => {
+    expect(new Set(DELETED).size).toBe(14)
+  })
+
+  it('no file under src (tests included) references them', () => {
+    const all = (dir: string): string[] => readdirSync(dir).flatMap(name => {
+      const path = join(dir, name)
+      return statSync(path).isDirectory() ? all(path) : [path]
+    })
+    const offenders = all('src')
+      .filter(file => file !== 'src/shell/pages.test.ts')
+      .flatMap(file => DELETED.filter(name => read(file).includes(name)).map(name => `${file}: ${name}`))
+    expect(offenders).toEqual([])
+  })
+})

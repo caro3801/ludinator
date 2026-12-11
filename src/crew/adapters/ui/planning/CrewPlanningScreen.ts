@@ -19,6 +19,10 @@ import type { VolunteersViewList } from './VolunteersViewList'
 import './VolunteersViewList'
 import type { VolunteerDrawer } from './VolunteerDrawer'
 import './VolunteerDrawer'
+import type { DerouleView } from './DerouleView'
+import './DerouleView'
+import type { CrewStatsView } from '../CrewStatsView'
+import '../CrewStatsView'
 
 type Section = 'planning' | 'stats'
 type PlanningVue = 'posts' | 'volunteers' | 'deroule'
@@ -56,6 +60,8 @@ export class CrewPlanningScreen extends HTMLElement {
   private bar?: PlanningFiltersBar
   private postsList?: PostsViewList
   private volunteersList?: VolunteersViewList
+  private derouleView?: DerouleView
+  private statsView?: CrewStatsView
   private vuePane?: HTMLElement
   private drawer?: DsDrawer
   private postDrawer?: PostDrawer
@@ -130,10 +136,16 @@ export class CrewPlanningScreen extends HTMLElement {
       if (this.isReadonly) return
       this.openVolunteer((e as CustomEvent<{ volunteerId: string }>).detail.volunteerId)
     })
+    this.derouleView = document.createElement('deroule-view')
+    this.derouleView.addEventListener('assign', e => {
+      if (this.isReadonly) return
+      this.openAssign((e as CustomEvent<{ slotId: string }>).detail.slotId)
+    })
+    this.statsView = document.createElement('crew-stats-view')
     this.vuePane = el('div')
 
     this.planningPane = el('div', undefined, vue, this.noticeSlot, this.bar, this.vuePane)
-    this.statsPane = el('div')
+    this.statsPane = el('div', undefined, this.statsView)
     this.replaceChildren(crew, this.planningPane, this.statsPane)
     this.showSection()
     this.showVue()
@@ -145,16 +157,15 @@ export class CrewPlanningScreen extends HTMLElement {
     this.statsPane.hidden = this.section !== 'stats'
   }
 
-  /** « Déroulé » is an empty container until its own task fills it. */
   private showVue(): void {
-    if (!this.vuePane || !this.postsList || !this.volunteersList || !this.bar) return
+    if (!this.vuePane || !this.postsList || !this.volunteersList || !this.derouleView || !this.bar) return
     this.vuePane.replaceChildren(
-      this.vue === 'posts' ? this.postsList : this.vue === 'volunteers' ? this.volunteersList : el('div'))
+      this.vue === 'posts' ? this.postsList : this.vue === 'volunteers' ? this.volunteersList : this.derouleView)
   }
 
   private update(): void {
     const raw = this.currentView
-    if (!raw || !this.bar || !this.postsList || !this.volunteersList || !this.noticeSlot) return
+    if (!raw || !this.bar || !this.postsList || !this.volunteersList || !this.derouleView || !this.statsView || !this.noticeSlot) return
     const view = withoutPending(raw, this.deletions)
     const filters = this.filters
     if (this.postDrawer) this.postDrawer.view = view
@@ -166,6 +177,10 @@ export class CrewPlanningScreen extends HTMLElement {
     this.volunteersList.readonly = this.isReadonly
     this.volunteersList.filters = filters
     this.volunteersList.view = view
+    this.derouleView.readonly = this.isReadonly
+    this.derouleView.filters = filters
+    this.derouleView.view = view
+    this.statsView.view = view
     if (this.volunteerDrawer) this.volunteerDrawer.view = view
     // After the list: a completed slot closes the drawer, and focus needs the rebuilt buttons.
     if (this.assignDrawer) this.assignDrawer.view = view
@@ -192,7 +207,9 @@ export class CrewPlanningScreen extends HTMLElement {
     if (!found) return
     const drawer = this.ensureDrawer()
     const assignDrawer = this.ensureAssignDrawer()
-    this.focusKeys = [`assign:${slotId}`, `post:${found.post.id}`, 'add-post']
+    this.focusKeys = this.vue === 'deroule'
+      ? [`deroule:${slotId}`, 'deroule:first-day', 'deroule:view']
+      : [`assign:${slotId}`, `post:${found.post.id}`, 'add-post']
     drawer.body.replaceChildren(assignDrawer)
     assignDrawer.slotId = slotId
     assignDrawer.view = view
@@ -213,7 +230,7 @@ export class CrewPlanningScreen extends HTMLElement {
 
   /** The current element with this `data-key`, in whichever list holds it. */
   private byKey(key: string): HTMLElement | null {
-    return this.postsList?.byKey(key) ?? this.volunteersList?.byKey(key) ?? null
+    return this.postsList?.byKey(key) ?? this.volunteersList?.byKey(key) ?? this.derouleView?.byKey(key) ?? null
   }
 
   private ensureDrawer(): DsDrawer {

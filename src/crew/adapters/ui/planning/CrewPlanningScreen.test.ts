@@ -528,4 +528,76 @@ describe('CrewPlanningScreen', () => {
       expect(screen.querySelectorAll('[style]')).toHaveLength(0)
     })
   })
+  describe('déroulé and statistiques', () => {
+    const drawerOf = (screen: ParentNode) => screen.querySelector('ds-drawer') as HTMLElement & { close(): void }
+    const showDeroule = (screen: ParentNode) => {
+      const vue = screen.querySelectorAll('ds-segmented')[1]
+      const b = [...vue.querySelectorAll('button')].find(x => x.value === 'deroule')!
+      b.click()
+    }
+    const derouleRow = (screen: ParentNode, slotId: string) =>
+      screen.querySelector<HTMLButtonElement>(`deroule-view [data-key="deroule:${slotId}"]`)
+
+    it('fills the Déroulé view with the shared filters (À compléter by default for admin)', () => {
+      const { screen } = mount()
+      showDeroule(screen)
+      expect(screen.querySelector('deroule-view')).not.toBeNull()
+      expect(derouleRow(screen, 'bar-sam-18')).not.toBeNull()
+      expect(derouleRow(screen, 'accueil-sam')).toBeNull() // complete, hidden by todoOnly
+      chip(screen, 'Samedi').click()
+      expect([...screen.querySelectorAll('deroule-view h2')].map(h => h.textContent)).toEqual(['Samedi 4 juillet'])
+    })
+
+    it('read-only: the Déroulé rows are static', () => {
+      const { screen } = mount(fixtureA, true)
+      showDeroule(screen)
+      expect(screen.querySelector('deroule-view button')).toBeNull()
+      expect(screen.querySelector('deroule-view [data-key="deroule:accueil-sam"]')!.tagName).toBe('DIV')
+    })
+
+    it('opens the assign drawer from a Déroulé row, and gives the focus back to it', () => {
+      const { screen, send } = mount()
+      showDeroule(screen)
+      derouleRow(screen, 'bar-sam-18')!.click()
+      expect(drawerOf(screen).getAttribute('heading')).toBe('Affecter · Bar 18:00–20:00')
+      drawerOf(screen).querySelector<HTMLButtonElement>('[aria-label="Affecter Tom"]')!.click()
+      expect(send).toHaveBeenCalledWith('AssignVolunteer', { volunteerId: 'tom', slotId: 'bar-sam-18' })
+      screen.view = { ...fixtureA }
+      drawerOf(screen).close()
+      expect(document.activeElement).toBe(derouleRow(screen, 'bar-sam-18'))
+    })
+
+    it('falls back to the first day heading when the row left the Déroulé', () => {
+      const { screen } = mount()
+      showDeroule(screen)
+      derouleRow(screen, 'bar-sam-18')!.click()
+      const full: CrewView = {
+        ...fixtureA,
+        schedule: { ...fixtureA.schedule!, assignments: [...fixtureA.schedule!.assignments,
+          { id: 'n1', volunteerId: 'tom', slotId: 'bar-sam-18' }, { id: 'n2', volunteerId: 'ines', slotId: 'bar-sam-18' }] },
+      }
+      screen.view = full
+      expect(derouleRow(screen, 'bar-sam-18')).toBeNull()
+      drawerOf(screen).close()
+      expect(document.activeElement).toBe(screen.querySelector('deroule-view h2'))
+    })
+
+    it('shows the statistics under « Statistiques »', () => {
+      const { screen } = mount()
+      const crew = screen.querySelectorAll('ds-segmented')[0]
+      ;[...crew.querySelectorAll('button')].find(x => x.value === 'stats')!.click()
+      const stats = screen.querySelector('crew-stats-view')!
+      expect(stats.closest('[hidden]')).toBeNull()
+      expect(stats.querySelector('li')!.textContent).toContain('Karim')
+      screen.view = { ...fixtureA, volunteers: [{ id: 'zed', name: 'Zed' }], schedule: null }
+      expect(stats.textContent).toContain('Zed')
+    })
+
+    it('has no axe violation on the Déroulé view', async () => {
+      const { screen } = mount()
+      showDeroule(screen)
+      const res = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })
+      expect(res.violations).toEqual([])
+    })
+  })
 })
