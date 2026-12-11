@@ -1,4 +1,5 @@
 import { VolunteerId, PostId, ScheduleId, SlotId, EditionId } from '../../shared/types'
+import type { Presence } from './model/Presence'
 
 interface VolunteerJSON {
   id: VolunteerId
@@ -217,6 +218,20 @@ export class AccountUnlinked {
   constructor({ accountId, occurredAt = new Date().toISOString() }: { accountId: string; occurredAt?: string }) {
     this.aggregateId = accountId
     this.payload = { accountId }
+    this.occurredAt = occurredAt
+  }
+}
+
+export class VolunteerPresenceSet {
+  readonly type = 'VolunteerPresenceSet'
+  readonly module = 'crew'
+  readonly aggregateId: VolunteerId
+  readonly payload: { volunteerId: VolunteerId; day: string; presence: Presence }
+  readonly occurredAt: string
+
+  constructor({ volunteerId, day, presence, occurredAt = new Date().toISOString() }: { volunteerId: VolunteerId; day: string; presence: Presence; occurredAt?: string }) {
+    this.aggregateId = volunteerId
+    this.payload = { volunteerId, day, presence }
     this.occurredAt = occurredAt
   }
 }

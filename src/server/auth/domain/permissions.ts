@@ -19,6 +19,7 @@ export const PERMISSIONS: Readonly<Record<string, Readonly<Record<string, readon
     CopySlotsToPost: ADMIN,
     LinkAccount: ADMIN,
     UnlinkAccount: ADMIN,
+    SetVolunteerPresence: ADMIN,
   },
   fest: {
     CreateActivity: ADMIN,

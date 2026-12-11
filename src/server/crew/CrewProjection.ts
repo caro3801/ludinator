@@ -1,5 +1,6 @@
 import { EventStore } from '../EventStore'
 import { VolunteerId, PostId, ScheduleId, SlotId, EditionId } from '../../shared/types'
+import type { Presence } from '../../crew/domain/model/Presence'
 import type { AccountLink } from '../../crew/domain/accounts/AccountLink'
 
 interface Volunteer {
@@ -44,9 +45,11 @@ interface CrewState {
   schedule: Schedule | null
   /** Only { accountId, volunteerId } pairs: no account data is broadcast. */
   accountLinks: AccountLink[]
+  /** Per volunteer, per lowercase day; a missing day means present all day. */
+  presences: Record<VolunteerId, Record<string, Presence>>
 }
 
-const INITIAL_STATE: CrewState = { volunteers: [], posts: [], schedule: null, accountLinks: [] }
+const INITIAL_STATE: CrewState = { volunteers: [], posts: [], schedule: null, accountLinks: [], presences: {} }
 
 // Event payload types for type-safe event handling
 type VolunteerCreatedEvent = { type: 'VolunteerCreated'; payload: Volunteer }
@@ -65,6 +68,8 @@ type SlotsCopiedToPostEvent = { type: 'SlotsCopiedToPost'; payload: { sourcePost
 type AccountLinkedEvent = { type: 'AccountLinked'; payload: { accountId: string; volunteerId: VolunteerId; newVolunteer?: Volunteer } }
 type AccountUnlinkedEvent = { type: 'AccountUnlinked'; payload: { accountId: string } }
 
+type VolunteerPresenceSetEvent = { type: 'VolunteerPresenceSet'; payload: { volunteerId: VolunteerId; day: string; presence: Presence } }
+
 type CrewEvent =
   | VolunteerCreatedEvent
   | VolunteerNameUpdatedEvent
@@ -80,6 +85,7 @@ type CrewEvent =
   | SlotsCopiedToPostEvent
   | AccountLinkedEvent
   | AccountUnlinkedEvent
+  | VolunteerPresenceSetEvent
 
 function applyEvent(state: CrewState, event: CrewEvent): CrewState {
   switch (event.type) {
@@ -110,6 +116,9 @@ function applyEvent(state: CrewState, event: CrewEvent): CrewState {
           : null,
         accountLinks: state.accountLinks.filter(
           (l) => l.volunteerId !== event.payload.volunteerId
+        ),
+        presences: Object.fromEntries(
+          Object.entries(state.presences).filter(([id]) => id !== event.payload.volunteerId)
         ),
       }
 
@@ -189,6 +198,14 @@ function applyEvent(state: CrewState, event: CrewEvent): CrewState {
         ...state,
         accountLinks: state.accountLinks.filter((l) => l.accountId !== event.payload.accountId),
       }
+
+    case 'VolunteerPresenceSet': {
+      const { volunteerId, day, presence } = event.payload
+      return {
+        ...state,
+        presences: { ...state.presences, [volunteerId]: { ...state.presences[volunteerId], [day]: presence } },
+      }
+    }
 
     default:
       return state

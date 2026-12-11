@@ -179,6 +179,50 @@ describe('CrewProjection', () => {
     })
   })
 
+  describe('volunteer presences', () => {
+    const at = (n: number) => `2024-01-01T10:00:0${n}.000Z`
+    const created = (id: string, v: { id: string; name: string }, n: number) =>
+      ({ id, module: 'crew', type: 'VolunteerCreated', aggregateId: v.id, payload: v, occurredAt: at(n) })
+    const presenceSet = (id: string, volunteerId: string, day: string, presence: object, n: number) =>
+      ({ id, module: 'crew', type: 'VolunteerPresenceSet', aggregateId: volunteerId, payload: { volunteerId, day, presence }, occurredAt: at(n) })
+
+    it('an old log projects presences: {}', () => {
+      const store = new EventStore(':memory:')
+      store.append(created('1', { id: 'v1', name: 'Léa' }, 0))
+      expect(new CrewProjection(store).rebuild().presences).toEqual({})
+    })
+
+    it('the last VolunteerPresenceSet for a volunteer and day wins', () => {
+      const store = new EventStore(':memory:')
+      store.append(created('1', { id: 'v1', name: 'Léa' }, 0))
+      store.append(presenceSet('2', 'v1', 'samedi', { kind: 'absent' }, 1))
+      expect(new CrewProjection(store).rebuild().presences).toEqual({ v1: { samedi: { kind: 'absent' } } })
+      store.append(presenceSet('3', 'v1', 'samedi', { kind: 'allDay' }, 2))
+      store.append(presenceSet('4', 'v1', 'dimanche', { kind: 'range', from: '14:00', to: '17:00' }, 3))
+      expect(new CrewProjection(store).rebuild().presences).toEqual({
+        v1: { samedi: { kind: 'allDay' }, dimanche: { kind: 'range', from: '14:00', to: '17:00' } },
+      })
+    })
+
+    it('VolunteerDeleted removes the presences of that volunteer only', () => {
+      const store = new EventStore(':memory:')
+      store.append(created('1', { id: 'v1', name: 'Léa' }, 0))
+      store.append(created('2', { id: 'v2', name: 'Paul' }, 1))
+      store.append(presenceSet('3', 'v1', 'samedi', { kind: 'absent' }, 2))
+      store.append(presenceSet('4', 'v2', 'samedi', { kind: 'absent' }, 3))
+      store.append({ id: '5', module: 'crew', type: 'VolunteerDeleted', aggregateId: 'v1', payload: { volunteerId: 'v1' }, occurredAt: at(4) })
+      expect(new CrewProjection(store).rebuild().presences).toEqual({ v2: { samedi: { kind: 'absent' } } })
+    })
+
+    it('a crew reset clears the presences', async () => {
+      const store = new EventStore(':memory:')
+      store.append(created('1', { id: 'v1', name: 'Léa' }, 0))
+      store.append(presenceSet('2', 'v1', 'samedi', { kind: 'absent' }, 1))
+      await new ResetModule(store).execute('crew')
+      expect(new CrewProjection(store).rebuild().presences).toEqual({})
+    })
+  })
+
   it('replays an old log that already contains overlapping assignments without error', () => {
     const store = new EventStore(':memory:')
     const window = { day: 'samedi', startTime: '18:00', endTime: '20:00' }

@@ -18,6 +18,10 @@ describe('canExecute', () => {
     expect(canExecute('staff', 'crew', 'UnlinkAccount')).toBe(false)
     expect(canExecute('admin', 'crew', 'UnlinkAccount')).toBe(true)
   })
+  it('volunteer presence is admin only', () => {
+    expect(canExecute('staff', 'crew', 'SetVolunteerPresence')).toBe(false)
+    expect(canExecute('admin', 'crew', 'SetVolunteerPresence')).toBe(true)
+  })
   it('denies unknown actions and prototype keys', () => {
     expect(canExecute('admin', 'crew', 'Inconnue')).toBe(false)
     expect(canExecute('admin', 'constructor', 'toString')).toBe(false)

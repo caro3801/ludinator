@@ -160,6 +160,34 @@ describe('CrewCommandHandler', () => {
   it('throws on unknown action', () => {
     expect(() => handler.execute('UnknownAction', {})).toThrow('Unknown action')
   })
+  describe('volunteer presence', () => {
+    const appendEvent = (event: { type: string; module: string; aggregateId: string | null; payload: unknown; occurredAt: string }, id: string) =>
+      store.append({ ...event, id })
+
+    it('SetVolunteerPresence returns VolunteerPresenceSet and projects it, lowercasing the day', async () => {
+      appendEvent(await handler.execute('CreateVolunteer', { name: 'Alice' }), '1')
+      const volunteerId = projection.rebuild().volunteers[0].id
+      const event = await handler.execute('SetVolunteerPresence', { volunteerId, day: 'Samedi', presence: { kind: 'absent' } })
+      expect(event.type).toBe('VolunteerPresenceSet')
+      appendEvent(event, '2')
+      expect(projection.rebuild().presences).toEqual({ [volunteerId]: { samedi: { kind: 'absent' } } })
+    })
+
+    it('refuses an unknown volunteer and a reversed range with ValidationError', async () => {
+      await expect(handler.execute('SetVolunteerPresence', { volunteerId: 'x', day: 'samedi', presence: { kind: 'allDay' } }))
+        .rejects.toBeInstanceOf(ValidationError)
+      appendEvent(await handler.execute('CreateVolunteer', { name: 'Alice' }), '1')
+      const volunteerId = projection.rebuild().volunteers[0].id
+      await expect(handler.execute('SetVolunteerPresence', { volunteerId, day: 'samedi', presence: { kind: 'range', from: '17:00', to: '14:00' } }))
+        .rejects.toBeInstanceOf(ValidationError)
+    })
+
+    it('rejects a malformed payload with BadRequestError', async () => {
+      await expect(handler.execute('SetVolunteerPresence', { volunteerId: 'v1', day: 'samedi', presence: { kind: 'maybe' } }))
+        .rejects.toBeInstanceOf(BadRequestError)
+    })
+  })
+
   describe('account links', () => {
     const appendEvent = (event: { type: string; module: string; aggregateId: string | null; payload: unknown; occurredAt: string }, id: string) =>
       store.append({ ...event, id })

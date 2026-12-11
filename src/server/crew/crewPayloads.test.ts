@@ -36,6 +36,22 @@ describe('validateCrewPayload (account actions)', () => {
     for (const volunteerId of [null, 42, {}]) rejects('LinkAccount', { accountId: 'kc-1', accountName: 'Léa', volunteerId })
   })
 
+  it('SetVolunteerPresence: accepts the three kinds', () => {
+    for (const presence of [{ kind: 'absent' }, { kind: 'allDay' }, { kind: 'range', from: '14:00', to: '17:00' }]) {
+      expect(() => validateCrewPayload('SetVolunteerPresence', { volunteerId: 'v1', day: 'samedi', presence })).not.toThrow()
+    }
+  })
+
+  it('SetVolunteerPresence: rejects malformed payloads', () => {
+    const ok = { volunteerId: 'v1', day: 'samedi', presence: { kind: 'absent' } }
+    for (const payload of [null, undefined, 'x', 42, []]) rejects('SetVolunteerPresence', payload)
+    for (const volunteerId of [undefined, 42, '']) rejects('SetVolunteerPresence', { ...ok, volunteerId })
+    for (const day of [undefined, 42, '']) rejects('SetVolunteerPresence', { ...ok, day })
+    for (const presence of [undefined, null, 'absent', [], {}, { kind: 'maybe' }, { kind: 'range' }, { kind: 'range', from: '14:00' }, { kind: 'range', from: 9, to: 10 }]) {
+      rejects('SetVolunteerPresence', { ...ok, presence })
+    }
+  })
+
   it('leaves the other crew actions alone', () => {
     expect(() => validateCrewPayload('CreateVolunteer', null)).not.toThrow()
   })
