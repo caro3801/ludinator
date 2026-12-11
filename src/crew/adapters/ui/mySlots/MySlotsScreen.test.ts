@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import axe from 'axe-core'
 import type { CrewView } from '../../../application/planning/CrewView'
 import { fixtureMySlots } from '../../../application/mySlots/fixtureMySlots'
@@ -32,6 +32,18 @@ const withOpenSlot: CrewView = {
 const texts = (nodes: Iterable<Element>) => [...nodes].map(n => n.textContent?.replace(/\s+/g, ' ').trim())
 const buttons = (root: Element) => [...root.querySelectorAll('button')]
 
+beforeAll(() => {
+  // jsdom has no showModal: same minimal stand-in as DsDrawer.test.ts.
+  const proto = HTMLDialogElement.prototype
+  if (!proto.showModal) proto.showModal = function (this: HTMLDialogElement) { this.setAttribute('open', '') }
+  if (!proto.close) {
+    proto.close = function (this: HTMLDialogElement) {
+      if (!this.hasAttribute('open')) return
+      this.removeAttribute('open')
+      queueMicrotask(() => this.dispatchEvent(new Event('close')))
+    }
+  }
+})
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => {
   vi.useRealTimers()
@@ -136,8 +148,10 @@ describe('MySlotsScreen', () => {
     const screen = mount(withOpenSlot, () => NOON, false)
     expect(screen.querySelector('.ds-notice--warning')!.textContent).toContain('Hors ligne : reconnecte-toi pour modifier tes créneaux')
     const all = buttons(screen)
-    expect(texts(all)).toEqual(['Changer', 'Me retirer', 'Créneaux à pourvoir (1)', 'Modifier'])
-    expect(all.every(b => b.disabled)).toBe(true)
+    expect(texts(all)).toEqual(['Changer', 'Me retirer', 'Me retirer', 'Me retirer', 'Créneaux à pourvoir (1)', 'Modifier'])
+    const presence = all.find(b => b.dataset.action === 'edit-presence')!
+    expect(all.filter(b => b !== presence).every(b => b.disabled)).toBe(true)
+    expect(presence.disabled).toBe(false)
     screen.online = true
     expect(screen.querySelector('.ds-notice--warning')).toBeNull()
     expect(buttons(screen).every(b => !b.disabled)).toBe(true)
@@ -174,5 +188,152 @@ describe('MySlotsScreen', () => {
       expect(results.violations.map(v => v.id)).toEqual([])
       expect(screen.querySelector('[style]')).toBeNull()
     }
+  })
+
+  describe('actions', () => {
+    type Sent = [string, unknown]
+    function wire(screen: MySlotsScreen, reply: (action: string) => Promise<unknown> = () => Promise.resolve({})) {
+      const sent: Sent[] = []
+      const toasts: Array<[string, { label: string; run: () => void } | undefined]> = []
+      screen.send = (action, payload) => { sent.push([action, payload]); return reply(action) }
+      screen.notify = (message, action) => { toasts.push([message, action]) }
+      const presences: unknown[] = []
+      screen.sendPresence = (payload) => { presences.push(payload); return Promise.resolve({}) }
+      return { sent, toasts, presences }
+    }
+    const flush = () => vi.advanceTimersByTimeAsync(0)
+    const byLabel = (root: Element, label: string) => root.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!
+    const drawer = (screen: Element, tag: string) => screen.querySelector(tag)!.closest('ds-drawer') as HTMLElement & { body: HTMLElement }
+
+    it('Me retirer sends LeaveSlot at once, then offers Annuler which sends TakeSlot', async () => {
+      const screen = mount()
+      const { sent, toasts } = wire(screen)
+      byLabel(screen, 'Me retirer de Bar samedi 18:00–20:00').click()
+      await flush()
+      expect(sent).toEqual([['LeaveSlot', { slotId: 'bar-sam' }]])
+      expect(toasts[0][0]).toBe('Tu as quitté Bar 18:00–20:00')
+      expect(toasts[0][1]!.label).toBe('Annuler')
+      toasts[0][1]!.run()
+      await flush()
+      expect(sent[1]).toEqual(['TakeSlot', { slotId: 'bar-sam' }])
+    })
+
+    it('every upcoming row has its own Me retirer, past rows none', () => {
+      const screen = mount()
+      expect(byLabel(screen, 'Me retirer de Bar dimanche 12:00–14:00')).not.toBeNull()
+      expect(screen.querySelector('button[aria-label^="Me retirer de Accueil"]')).toBeNull()
+    })
+
+    it('a refused Annuler (slot-full) says the slot is now full', async () => {
+      const screen = mount()
+      const { toasts } = wire(screen, async action => { if (action === 'TakeSlot') throw new Error('slot-full') })
+      byLabel(screen, 'Me retirer de Bar samedi 18:00–20:00').click()
+      await flush()
+      toasts[0][1]!.run()
+      await flush()
+      expect(toasts[1][0]).toBe('Ce créneau est maintenant complet.')
+    })
+
+    it('connection-lost reads as a check-your-slots message', async () => {
+      const screen = mount()
+      const { toasts } = wire(screen, () => Promise.reject(new Error('connection-lost')))
+      byLabel(screen, 'Me retirer de Bar samedi 18:00–20:00').click()
+      await flush()
+      expect(toasts).toEqual([['Connexion perdue : vérifie tes créneaux une fois reconnecté·e.', undefined]])
+    })
+
+    it('a double click sends once and the button is disabled meanwhile', async () => {
+      const screen = mount()
+      let release: () => void = () => {}
+      const { sent } = wire(screen, () => new Promise(r => { release = () => r({}) }))
+      const b = byLabel(screen, 'Me retirer de Bar samedi 18:00–20:00')
+      b.click()
+      b.click()
+      expect(sent).toHaveLength(1)
+      expect(byLabel(screen, 'Me retirer de Bar samedi 18:00–20:00').disabled).toBe(true)
+      release()
+      await flush()
+      expect(byLabel(screen, 'Me retirer de Bar samedi 18:00–20:00').disabled).toBe(false)
+    })
+
+    it('Changer lists the candidates, Je prends celui-ci sends MoveToSlot and closes', async () => {
+      const view: CrewView = structuredClone(withOpenSlot)
+      view.posts[2].slots[0].window = { day: 'samedi', startTime: '19:00', endTime: '21:00' }
+      view.posts[2].slots[0].id = 'cuisine-sam'
+      view.posts[2].minVolunteers = 3
+      view.posts.push({ id: 'accueil2', name: 'Accueil', minVolunteers: 2, location: '', slots: [{ id: 'acc-sam', postId: 'accueil2', window: { day: 'samedi', startTime: '19:00', endTime: '21:00' } }] })
+      const screen = mount(view)
+      const { sent, toasts } = wire(screen)
+      screen.querySelector<HTMLButtonElement>('.ds-card button[data-action="change"]')!.click()
+      const d = drawer(screen, 'change-slot-drawer')
+      expect(d.getAttribute('heading')).toBe('Changer · Bar 18:00–20:00')
+      const rows = texts(d.querySelectorAll('li .ds-list__item'))
+      expect(rows[0]).toContain('samedi · Cuisine 19:00–21:00')
+      expect(rows[0]).toContain('il manque 3')
+      d.querySelector<HTMLButtonElement>('button[data-key="move:acc-sam"]')!.click()
+      await flush()
+      expect(sent).toEqual([['MoveToSlot', { fromSlotId: 'bar-sam', toSlotId: 'acc-sam' }]])
+      expect(toasts[0][0]).toBe('Tu es maintenant sur Accueil 19:00–21:00')
+      expect((d.querySelector('dialog') as HTMLDialogElement).open).toBe(false)
+    })
+
+    it('Changer with no candidate says so', () => {
+      const screen = mount()
+      screen.querySelector<HTMLButtonElement>('.ds-card button[data-action="change"]')!.click()
+      expect(drawer(screen, 'change-slot-drawer').textContent).toContain('Aucun créneau à pourvoir sans chevauchement pour l\'instant')
+    })
+
+    it('Créneaux à pourvoir lists open slots by day and Je prends sends TakeSlot', async () => {
+      const screen = mount(withOpenSlot)
+      const { sent, toasts } = wire(screen)
+      screen.querySelector<HTMLButtonElement>('button[data-action="open-slots"]')!.click()
+      const d = drawer(screen, 'open-slots-drawer')
+      expect(d.getAttribute('heading')).toBe('Créneaux à pourvoir')
+      expect(texts(d.querySelectorAll('h3'))).toEqual(['Dimanche'])
+      byLabel(d, 'Je prends Cuisine dimanche 16:00–18:00').click()
+      await flush()
+      expect(sent).toEqual([['TakeSlot', { slotId: 'cuisine-dim' }]])
+      expect(toasts[0][0]).toBe('Tu es sur Cuisine 16:00–18:00')
+    })
+
+    it('Créneaux à pourvoir says when everything is full', () => {
+      const screen = mount()
+      screen.querySelector<HTMLButtonElement>('button[data-action="open-slots"]')!.click()
+      expect(drawer(screen, 'open-slots-drawer').textContent).toContain('Tous les créneaux sont complets.')
+    })
+
+    it('drawer buttons are disabled offline', () => {
+      const screen = mount(withOpenSlot)
+      screen.querySelector<HTMLButtonElement>('button[data-action="open-slots"]')!.click()
+      screen.online = false
+      expect(byLabel(drawer(screen, 'open-slots-drawer'), 'Je prends Cuisine dimanche 16:00–18:00').disabled).toBe(true)
+    })
+
+    it('an open drawer survives a refresh tick', () => {
+      const screen = mount(withOpenSlot)
+      screen.querySelector<HTMLButtonElement>('button[data-action="open-slots"]')!.click()
+      vi.advanceTimersByTime(60_000)
+      expect((drawer(screen, 'open-slots-drawer').querySelector('dialog') as HTMLDialogElement).open).toBe(true)
+    })
+
+    it('Ma présence edits through sendPresence', () => {
+      const screen = mount()
+      const { presences } = wire(screen)
+      screen.querySelector<HTMLButtonElement>('button[data-action="edit-presence"]')!.click()
+      const d = drawer(screen, 'presence-editor')
+      expect(d.getAttribute('heading')).toBe('Ma présence')
+      const editor = d.querySelector('presence-editor') as HTMLElement & { onChange: (day: string, p: unknown) => void }
+      editor.onChange('dimanche', { kind: 'range', from: '10:00', to: '18:00' })
+      expect(presences).toEqual([{ volunteerId: 'lea', day: 'dimanche', presence: { kind: 'range', from: '10:00', to: '18:00' } }])
+    })
+
+    it('has no axe violation with both drawers open', async () => {
+      vi.useRealTimers()
+      const screen = mount(withOpenSlot)
+      screen.querySelector<HTMLButtonElement>('.ds-card button[data-action="change"]')!.click()
+      screen.querySelector<HTMLButtonElement>('button[data-action="edit-presence"]')!.click()
+      const results = await axe.run(screen.parentElement!)
+      expect(results.violations.map(v => v.id)).toEqual([])
+    })
   })
 })

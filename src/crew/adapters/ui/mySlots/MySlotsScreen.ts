@@ -1,16 +1,29 @@
 import { CURRENT_EDITION } from '../../../../shared/edition'
-import { frenchDateLabel } from '../../../domain/edition/editionDays'
+import { frenchDateLabel, festivalDays } from '../../../domain/edition/editionDays'
 import type { CrewView } from '../../../application/planning/CrewView'
 import { capitalize } from '../../../application/planning/format'
 import { presenceSummary } from '../../../application/planning/volunteersView'
 import { mySlots, myVolunteerId, type MySlotRow } from '../../../application/mySlots/mySlots'
-import { openSlots } from '../../../application/mySlots/openSlots'
+import { openSlots, changeCandidates } from '../../../application/mySlots/openSlots'
+import { mySlotsErrorMessage } from '../../../application/mySlots/mySlotsErrors'
 import { el, icon } from '../planning/dom'
+import { PresenceEditor } from '../planning/PresenceEditor'
+import '../planning/PresenceEditor'
+import '../../../../design-system/components/DsDrawer'
+import type { DsDrawer } from '../../../../design-system/components/DsDrawer'
+import { ChangeSlotDrawer } from './ChangeSlotDrawer'
+import './ChangeSlotDrawer'
+import { OpenSlotsDrawer } from './OpenSlotsDrawer'
+import './OpenSlotsDrawer'
 
 const REFRESH_MS = 60_000
 
 function slotText(row: MySlotRow): string {
   return `${row.postName} · ${row.startTime}–${row.endTime}`
+}
+
+function windowText(row: { postName: string; startTime: string; endTime: string }): string {
+  return `${row.postName} ${row.startTime}–${row.endTime}`
 }
 
 function actionButton(label: string, action: string, variant: string, enabled: boolean): HTMLButtonElement {
@@ -23,8 +36,8 @@ function actionButton(label: string, action: string, variant: string, enabled: b
 
 /**
  * « Mes créneaux »: the staff landing screen. Shows the next slot, the volunteer's slots by day, the
- * open slots entry and their presence. Display only: the action buttons carry `data-action`
- * (`change`, `leave`, `open-slots`, `edit-presence`) and are disabled offline; behaviour is wired separately.
+ * open slots entry and their presence. Action buttons carry `data-action`
+ * (`change`, `leave`, `open-slots`, `edit-presence`); all but the presence one are disabled offline and while sending.
  */
 export class MySlotsScreen extends HTMLElement {
   accountId = ''
@@ -34,7 +47,17 @@ export class MySlotsScreen extends HTMLElement {
   notify: (message: string, action?: { label: string; run: () => void }) => void = (message, action) =>
     document.querySelector('app-shell')?.notify(message, action)
 
+  /** SetVolunteerPresence goes through the offline queue (`ws.send`): it is an indication, not a seat. */
+  sendPresence: (payload: unknown) => Promise<unknown> = () => Promise.reject(new Error('not connected'))
+
   private currentView: CrewView | null = null
+  private content = el('div')
+  private overlays = el('div')
+  private busy = new Set<string>()
+  private changeFrom: string | null = null
+  private changeDrawer?: { host: DsDrawer; content: ChangeSlotDrawer }
+  private openDrawer?: { host: DsDrawer; content: OpenSlotsDrawer }
+  private presenceDrawer?: { host: DsDrawer; editor: PresenceEditor }
   private isOnline = true
   private timer: ReturnType<typeof setInterval> | null = null
 
@@ -57,6 +80,7 @@ export class MySlotsScreen extends HTMLElement {
   }
 
   connectedCallback(): void {
+    if (this.content.parentNode !== this) this.replaceChildren(this.content, this.overlays)
     this.timer ??= setInterval(() => this.render(), REFRESH_MS)
     this.render()
   }
@@ -86,31 +110,166 @@ export class MySlotsScreen extends HTMLElement {
         const label = day.date ? `${capitalize(day.day)} ${frenchDateLabel(day.date, { year: false }).split(' ').slice(1).join(' ')}` : capitalize(day.day)
         children.push(
           el('h3', 'my-slots__day', label),
-          el('ul', 'ds-list', ...day.rows.map(row => el('li', undefined, this.row(row)))),
+          el('ul', 'ds-list', ...day.rows.map(row => el('li', undefined, this.row(row), ...(row.past ? [] : [el('div', 'ds-list__actions', this.leaveButton(row, 'row'))])))),
         )
       }
+      const openButton = actionButton(`Créneaux à pourvoir (${openSlots(view, volunteerId).length})`, 'open-slots', 'secondary', this.isOnline)
+      openButton.addEventListener('click', () => this.openOpenSlots(openButton))
+      const presenceButton = actionButton('Modifier', 'edit-presence', 'ghost', true)
+      presenceButton.addEventListener('click', () => this.openPresence(presenceButton))
       children.push(
-        actionButton(`Créneaux à pourvoir (${openSlots(view, volunteerId).length})`, 'open-slots', 'secondary', this.isOnline),
+        openButton,
         el('ul', 'ds-list', el('li', undefined,
           el('div', 'ds-list__item', el('span', 'ds-list__title', 'Ma présence'), el('span', 'ds-list__meta', presenceSummary(view, volunteerId))),
-          el('div', 'ds-list__actions', actionButton('Modifier', 'edit-presence', 'ghost', this.isOnline)))),
+          el('div', 'ds-list__actions', presenceButton))),
       )
     }
     const focused = this.focusedAction()
-    this.replaceChildren(...children)
+    this.content.replaceChildren(...children)
     if (focused) this.restoreFocus(focused)
+    this.refreshDrawers(volunteerId)
+  }
+
+  // --- drawers ------------------------------------------------------------------------------
+
+  private drawerHost(heading: string, content: Node): DsDrawer {
+    const host = document.createElement('ds-drawer')
+    host.setAttribute('heading', heading)
+    host.append(content)
+    this.overlays.append(host)
+    return host
+  }
+
+  /** Keeps every created drawer in line with the latest view and connection state. */
+  private refreshDrawers(volunteerId: string | null): void {
+    const view = this.currentView
+    if (!view || volunteerId === null) return
+    if (this.changeDrawer) {
+      const from = this.changeFrom
+      const stillMine = from !== null && (view.schedule?.assignments ?? []).some(a => a.slotId === from && a.volunteerId === volunteerId)
+      if (from !== null && stillMine) this.changeDrawer.content.candidates = changeCandidates(view, volunteerId, from)
+      else if (from !== null) { this.changeDrawer.host.close(); this.changeFrom = null }
+      this.changeDrawer.content.online = this.isOnline
+    }
+    if (this.openDrawer) {
+      this.openDrawer.content.slots = openSlots(view, volunteerId)
+      this.openDrawer.content.online = this.isOnline
+    }
+    if (this.presenceDrawer) this.fillPresence(this.presenceDrawer.editor, view, volunteerId)
+  }
+
+  private fillPresence(editor: PresenceEditor, view: CrewView, volunteerId: string): void {
+    editor.days = festivalDays(view.editionDays, view.posts.flatMap(p => p.slots.map(s => s.window.day)))
+    editor.presences = view.presences[volunteerId] ?? {}
+  }
+
+  private openChange(slotId: string, opener: HTMLElement): void {
+    const view = this.currentView
+    const volunteerId = view ? myVolunteerId(view, this.accountId) : null
+    const row = view && volunteerId !== null ? this.myRows(view, volunteerId).find(r => r.slotId === slotId) : undefined
+    if (!view || volunteerId === null || !row) return
+    if (!this.changeDrawer) {
+      const content = document.createElement('change-slot-drawer')
+      this.changeDrawer = { host: this.drawerHost('', content), content }
+    }
+    this.changeFrom = slotId
+    this.changeDrawer.content.onPick = toSlotId => this.move(slotId, toSlotId)
+    this.changeDrawer.host.setAttribute('heading', `Changer · ${row.postName} ${row.startTime}–${row.endTime}`)
+    this.refreshDrawers(volunteerId)
+    this.changeDrawer.host.open(opener)
+  }
+
+  private openOpenSlots(opener: HTMLElement): void {
+    if (!this.openDrawer) {
+      const content = document.createElement('open-slots-drawer')
+      content.onTake = slotId => this.take(slotId)
+      this.openDrawer = { host: this.drawerHost('Créneaux à pourvoir', content), content }
+    }
+    this.refreshDrawers(this.currentView ? myVolunteerId(this.currentView, this.accountId) : null)
+    this.openDrawer.host.open(opener)
+  }
+
+  private openPresence(opener: HTMLElement): void {
+    const view = this.currentView
+    const volunteerId = view ? myVolunteerId(view, this.accountId) : null
+    if (!view || volunteerId === null) return
+    if (!this.presenceDrawer) {
+      const editor = document.createElement('presence-editor')
+      this.presenceDrawer = { host: this.drawerHost('Ma présence', editor), editor }
+    }
+    const { host, editor } = this.presenceDrawer
+    editor.onChange = (day, presence) => {
+      const id = this.currentView ? myVolunteerId(this.currentView, this.accountId) : null
+      if (id === null) return
+      this.sendPresence({ volunteerId: id, day, presence }).catch(err => this.notify(mySlotsErrorMessage(err)))
+    }
+    this.fillPresence(editor, view, volunteerId)
+    host.open(opener)
+  }
+
+  // --- commands -----------------------------------------------------------------------------
+
+  private myRows(view: CrewView, volunteerId: string): MySlotRow[] {
+    return mySlots(view, volunteerId, this.now()).days.flatMap(d => d.rows)
+  }
+
+  /** Runs one command: one at a time per key, errors become a toast. Resolves true on success. */
+  private async run(key: string, action: string, payload: unknown): Promise<boolean> {
+    if (this.busy.has(key)) return false
+    this.busy.add(key)
+    this.render()
+    try {
+      await this.send(action, payload)
+      return true
+    } catch (err) {
+      this.notify(mySlotsErrorMessage(err))
+      return false
+    } finally {
+      this.busy.delete(key)
+      this.render()
+    }
+  }
+
+  private slotInfo(slotId: string): { postName: string; startTime: string; endTime: string } | undefined {
+    for (const post of this.currentView?.posts ?? []) {
+      const slot = post.slots.find(s => s.id === slotId)
+      if (slot) return { postName: post.name, startTime: slot.window.startTime, endTime: slot.window.endTime }
+    }
+    return undefined
+  }
+
+  private async leave(slotId: string): Promise<void> {
+    const info = this.slotInfo(slotId)
+    if (!(await this.run(`leave:${slotId}`, 'LeaveSlot', { slotId }))) return
+    this.notify(`Tu as quitté ${info ? windowText(info) : 'le créneau'}`, {
+      label: 'Annuler',
+      run: () => { void this.run(`undo:${slotId}`, 'TakeSlot', { slotId }) },
+    })
+  }
+
+  private async take(slotId: string): Promise<void> {
+    const info = this.slotInfo(slotId)
+    if (await this.run(`take:${slotId}`, 'TakeSlot', { slotId }) && info) this.notify(`Tu es sur ${windowText(info)}`)
+  }
+
+  private async move(fromSlotId: string, toSlotId: string): Promise<void> {
+    const info = this.slotInfo(toSlotId)
+    if (!(await this.run(`move:${toSlotId}`, 'MoveToSlot', { fromSlotId, toSlotId }))) return
+    this.changeDrawer?.host.close()
+    this.changeFrom = null
+    if (info) this.notify(`Tu es maintenant sur ${windowText(info)}`)
   }
 
   /** The action button holding focus, identified by `data-action` (+ `data-slot-id`), so a re-render can restore it. */
-  private focusedAction(): { action: string; slotId?: string } | null {
+  private focusedAction(): { action: string; slotId?: string; where?: string } | null {
     const active = document.activeElement
     if (!(active instanceof HTMLElement) || !this.contains(active) || !active.dataset.action) return null
-    return { action: active.dataset.action, slotId: active.dataset.slotId }
+    return { action: active.dataset.action, slotId: active.dataset.slotId, where: active.dataset.where }
   }
 
-  private restoreFocus({ action, slotId }: { action: string; slotId?: string }): void {
+  private restoreFocus({ action, slotId, where }: { action: string; slotId?: string; where?: string }): void {
     const candidates = [...this.querySelectorAll<HTMLElement>('button[data-action]')]
-    const target = candidates.find(b => b.dataset.action === action && b.dataset.slotId === slotId && !(b as HTMLButtonElement).disabled)
+    const target = candidates.find(b => b.dataset.action === action && b.dataset.slotId === slotId && b.dataset.where === where && !(b as HTMLButtonElement).disabled)
     target?.focus()
   }
 
@@ -146,10 +305,19 @@ export class MySlotsScreen extends HTMLElement {
     if (row.location) card.append(el('p', 'ds-card__meta', row.location))
     card.append(el('p', 'ds-card__meta', row.colleagues.length > 0 ? `Avec ${row.colleagues.join(', ')}` : 'Seul·e sur ce créneau'))
     const change = actionButton('Changer', 'change', 'secondary', this.isOnline)
-    const leave = actionButton('Me retirer', 'leave', 'ghost', this.isOnline)
-    change.dataset.slotId = leave.dataset.slotId = row.slotId
-    card.append(el('div', 'ds-card__actions', change, leave))
+    change.dataset.slotId = row.slotId
+    change.addEventListener('click', () => this.openChange(row.slotId, change))
+    card.append(el('div', 'ds-card__actions', change, this.leaveButton(row, 'card')))
     return card
+  }
+
+  private leaveButton(row: MySlotRow, where: 'card' | 'row'): HTMLButtonElement {
+    const leave = actionButton('Me retirer', 'leave', 'ghost', this.isOnline && !this.busy.has(`leave:${row.slotId}`))
+    leave.dataset.slotId = row.slotId
+    leave.dataset.where = where
+    leave.setAttribute('aria-label', `Me retirer de ${row.postName} ${row.day} ${row.startTime}–${row.endTime}`)
+    leave.addEventListener('click', () => { void this.leave(row.slotId) })
+    return leave
   }
 
   private row(row: MySlotRow): HTMLElement {

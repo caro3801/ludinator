@@ -1,0 +1,72 @@
+import type { OpenSlot } from '../../../application/mySlots/openSlots'
+import { capitalize } from '../../../application/planning/format'
+import { el } from '../planning/dom'
+
+/**
+ * Content of the « Créneaux à pourvoir » drawer: open slots grouped by day (the caller sorts them).
+ * Pure UI: `onTake(slotId)` does the work; buttons are disabled while one take is in flight and offline.
+ */
+export class OpenSlotsDrawer extends HTMLElement {
+  onTake: (slotId: string) => Promise<unknown> | void = () => {}
+
+  private rows: readonly OpenSlot[] = []
+  private isOnline = true
+  private busy = false
+
+  set slots(rows: readonly OpenSlot[]) {
+    this.rows = rows
+    this.render()
+  }
+
+  set online(online: boolean) {
+    this.isOnline = online
+    this.render()
+  }
+
+  connectedCallback(): void {
+    this.render()
+  }
+
+  private render(): void {
+    if (!this.isConnected) return
+    if (this.rows.length === 0) {
+      this.replaceChildren(el('p', undefined, 'Tous les créneaux sont complets.'))
+      return
+    }
+    const days = [...new Set(this.rows.map(r => r.day))]
+    this.replaceChildren(...days.flatMap(day => [
+      el('h3', undefined, capitalize(day)),
+      el('ul', 'ds-list', ...this.rows.filter(r => r.day === day).map(row => this.row(row))),
+    ]))
+  }
+
+  private row(row: OpenSlot): HTMLElement {
+    const title = `${row.postName} ${row.startTime}–${row.endTime}`
+    const button = el('button', 'ds-button ds-button--secondary', 'Je prends')
+    button.type = 'button'
+    button.dataset.key = `take:${row.slotId}`
+    button.setAttribute('aria-label', `Je prends ${row.postName} ${row.day} ${row.startTime}–${row.endTime}`)
+    button.disabled = !this.isOnline || this.busy
+    button.addEventListener('click', () => this.take(row.slotId))
+    const meta = [row.location, `il manque ${row.missing}`].filter(Boolean).join(' · ')
+    return el('li', undefined,
+      el('div', 'ds-list__item', el('span', 'ds-list__title', title), el('span', 'ds-list__meta', meta)),
+      el('div', 'ds-list__actions', button))
+  }
+
+  private take(slotId: string): void {
+    if (this.busy) return
+    this.busy = true
+    this.render()
+    const done = () => { this.busy = false; this.render() }
+    Promise.resolve(this.onTake(slotId)).then(done, done)
+  }
+}
+
+if (!customElements.get('open-slots-drawer')) customElements.define('open-slots-drawer', OpenSlotsDrawer)
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'open-slots-drawer': OpenSlotsDrawer
+  }
+}
