@@ -184,7 +184,20 @@ describe('catalogue', () => {
     const rule = cssBlock(css, 'select.ds-field__input')
     expect(rule).toContain('appearance: none')
     expect(rule).toMatch(/background-image:[^;]*var\(--color-text\)/)
-    expect(rule).toContain('padding-inline-end')
+    expect(rule).toContain('padding-right')
+    expect(rule).not.toContain('padding-inline-end')
+  })
+
+  it('points the select arrow down: wedge apex at bottom centre, spanning -45deg to +45deg', () => {
+    const css = readFileSync('src/design-system/components/field.css', 'utf8')
+    expect(cssBlock(css, 'select.ds-field__input')).toContain('conic-gradient(from 315deg at 50% 100%, var(--color-text) 90deg, transparent 0)')
+  })
+
+  it('keeps the native select rendering in forced-colors mode', () => {
+    const css = readFileSync('src/design-system/components/field.css', 'utf8')
+    const media = cssBlock(css, '@media (forced-colors: active)')
+    expect(media).toMatch(/select\.ds-field__input\s*\{[^}]*appearance: auto/)
+    expect(media).toMatch(/select\.ds-field__input\s*\{[^}]*background-image: none/)
   })
 
   it('has unique ids in the catalogue', () => {

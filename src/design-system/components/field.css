@@ -20,11 +20,19 @@
 /* Native select: same box as the input, arrow drawn by a token-coloured triangle (no image, no colour literal). */
 select.ds-field__input {
   appearance: none;
-  padding-inline-end: calc(var(--space-3) + var(--space-4) + var(--space-2));
-  background-image: conic-gradient(from 135deg at 50% 0, var(--color-text) 90deg, transparent 0);
+  padding-right: calc(var(--space-3) + var(--space-4) + var(--space-2));
+  background-image: conic-gradient(from 315deg at 50% 100%, var(--color-text) 90deg, transparent 0);
   background-repeat: no-repeat;
   background-position: right var(--space-3) center;
   background-size: var(--space-4) var(--space-2);
+}
+
+/* Forced colours: the gradient would not be remapped, so give the native arrow back. */
+@media (forced-colors: active) {
+  select.ds-field__input {
+    appearance: auto;
+    background-image: none;
+  }
 }
 
 .ds-field__hint { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); }
