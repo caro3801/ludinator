@@ -54,8 +54,8 @@ describe('CrewCalendarView', () => {
     bar.addSlot(satAfternoon)
     
     schedule = Schedule.create('edition-2024')
-    schedule.assign(alice, accueil.slots[0]) // Alice on Accueil saturday morning
-    schedule.assign(bob, bar.slots[0]) // Bob on Bar saturday afternoon
+    schedule.assign(alice, accueil.slots[0], new Map()) // Alice on Accueil saturday morning
+    schedule.assign(bob, bar.slots[0], new Map()) // Bob on Bar saturday afternoon
 
     el = document.createElement('crew-calendar-view') as CrewCalendarView
     document.body.appendChild(el)
@@ -131,7 +131,7 @@ describe('CrewCalendarView', () => {
     const post = Post.create(XSS, 2)
     const slot = post.addSlot(new TimeWindow(XSS, '09:00', '12:00'))
     const schedule = Schedule.create('edition-2024')
-    schedule.assign(volunteer, slot)
+    schedule.assign(volunteer, slot, new Map())
     await el.refresh(makeRepos({ schedule, volunteers: [volunteer], posts: [post] }), 'edition-2024')
     expect(el.querySelector('img')).toBeNull()
     expect(el.textContent).toContain(XSS)

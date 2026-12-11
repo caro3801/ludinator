@@ -49,7 +49,7 @@ describe('CrewVolunteerPlanningView', () => {
     const slot: TimeSlot = accueil.addSlot(new TimeWindow('saturday', '09:00', '12:00'))
 
     const schedule = Schedule.create('edition-2024')
-    schedule.assign(alice, slot)
+    schedule.assign(alice, slot, new Map())
 
     await el.refresh(
       makeRepos({ schedule, volunteers: [alice, bob], posts: [accueil] }),
@@ -66,7 +66,7 @@ describe('CrewVolunteerPlanningView', () => {
     const slot: TimeSlot = accueil.addSlot(new TimeWindow('saturday', '09:00', '12:00'))
 
     const schedule = Schedule.create('edition-2024')
-    schedule.assign(alice, slot)
+    schedule.assign(alice, slot, new Map())
 
     await el.refresh(
       makeRepos({ schedule, volunteers: [alice], posts: [accueil] }),
@@ -99,8 +99,8 @@ describe('CrewVolunteerPlanningView', () => {
     const morning: TimeSlot = accueil.addSlot(new TimeWindow('saturday', '09:00', '12:00'))
 
     const schedule = Schedule.create('edition-2024')
-    schedule.assign(alice, afternoon)
-    schedule.assign(alice, morning)
+    schedule.assign(alice, afternoon, new Map())
+    schedule.assign(alice, morning, new Map())
 
     await el.refresh(
       makeRepos({ schedule, volunteers: [alice], posts: [accueil] }),
@@ -117,7 +117,7 @@ describe('CrewVolunteerPlanningView', () => {
     const post = Post.create(XSS, 2)
     const slot = post.addSlot(new TimeWindow(XSS, '09:00', '12:00'))
     const schedule = Schedule.create('edition-2024')
-    schedule.assign(volunteer, slot)
+    schedule.assign(volunteer, slot, new Map())
     await el.refresh(makeRepos({ schedule, volunteers: [volunteer], posts: [post] }), 'edition-2024')
     expect(el.querySelector('img')).toBeNull()
     expect(el.textContent).toContain(XSS)

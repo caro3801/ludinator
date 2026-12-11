@@ -48,7 +48,7 @@ describe('CrewScheduleView', () => {
     const slot: TimeSlot = accueil.addSlot(new TimeWindow('saturday', '09:00', '12:00'))
 
     const schedule = Schedule.create('edition-2024')
-    schedule.assign(alice, slot)
+    schedule.assign(alice, slot, new Map())
 
     await el.refresh(
       makeRepos({ schedule, volunteers: [alice], posts: [accueil] }),
@@ -67,7 +67,7 @@ describe('CrewScheduleView', () => {
     const post = Post.create(XSS, 2)
     const slot = post.addSlot(new TimeWindow(XSS, '09:00', '12:00'))
     const schedule = Schedule.create('edition-2024')
-    schedule.assign(volunteer, slot)
+    schedule.assign(volunteer, slot, new Map())
     await el.refresh(makeRepos({ schedule, volunteers: [volunteer], posts: [post] }), 'edition-2024')
     expect(el.querySelector('img')).toBeNull()
     expect(el.textContent).toContain(XSS)

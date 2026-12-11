@@ -1,5 +1,8 @@
 import { Assignment } from './Assignment'
 import { TimeWindow } from './TimeWindow'
+import { findOverlap, SlotWindows } from './overlap'
+import { ConflictError } from '../errors/ConflictError'
+import { ValidationError } from '../errors/ValidationError'
 import { generateId } from '../../../shared/generateId'
 import { EditionId, ScheduleId } from '../../../shared/types'
 
@@ -17,7 +20,13 @@ export class Schedule {
   get id(): ScheduleId { return this.#id }
   get editionId(): EditionId { return this.#editionId }
 
-  assign(volunteer: { id: string }, slot: { id: string, window: TimeWindow }): Assignment {
+  assign(volunteer: { id: string }, slot: { id: string, window: TimeWindow }, windows: SlotWindows): Assignment {
+    if (this.#assignments.some(a => a.volunteerId === volunteer.id && a.slotId === slot.id)) {
+      throw new ValidationError('already assigned')
+    }
+    if (findOverlap(volunteer.id, slot.window, this.#assignments, windows) !== null) {
+      throw new ConflictError(volunteer.id, slot.window)
+    }
     const assignment = Assignment.create(volunteer.id, slot.id, slot.window)
     this.#assignments.push(assignment)
     return assignment

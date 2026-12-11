@@ -3,6 +3,9 @@ import { Schedule } from './Schedule'
 import { Volunteer } from './Volunteer'
 import { Post } from './Post'
 import { TimeWindow } from './TimeWindow'
+import { ConflictError } from '../errors/ConflictError'
+import { ValidationError } from '../errors/ValidationError'
+import type { SlotWindows } from './overlap'
 
 describe('Schedule', () => {
   let schedule: Schedule, alice: Volunteer, bob: Volunteer, accueil: Post
@@ -16,20 +19,38 @@ describe('Schedule', () => {
 
   it('assigns a volunteer to a slot', () => {
     const slot = accueil.addSlot(new TimeWindow('saturday', '09:00', '12:00'))
-    const assignment = schedule.assign(alice, slot)
+    const assignment = schedule.assign(alice, slot, new Map())
     expect(assignment.volunteerId).toBe(alice.id)
     expect(assignment.slotId).toBe(slot.id)
   })
 
-  it('allows assignment even when the volunteer has a conflicting slot', () => {
+  it('refuses an overlapping assignment and adds nothing', () => {
     const slot1 = accueil.addSlot(new TimeWindow('saturday', '09:00', '12:00'))
     const bar = Post.create('Bar', 1)
     const slot2 = bar.addSlot(new TimeWindow('saturday', '11:00', '14:00'))
+    const windows: SlotWindows = new Map([[slot1.id, slot1.window], [slot2.id, slot2.window]])
 
-    expect(() => {
-      schedule.assign(alice, slot1)
-      schedule.assign(alice, slot2)
-    }).not.toThrow()
+    schedule.assign(alice, slot1, windows)
+    expect(() => schedule.assign(alice, slot2, windows)).toThrow(ConflictError)
+    expect(schedule.getAssignmentsForVolunteer(alice.id)).toHaveLength(1)
+  })
+
+  it('refuses assigning the same volunteer twice on the same slot', () => {
+    const slot = accueil.addSlot(new TimeWindow('saturday', '09:00', '12:00'))
+    const windows: SlotWindows = new Map([[slot.id, slot.window]])
+    schedule.assign(alice, slot, windows)
+    expect(() => schedule.assign(alice, slot, windows)).toThrow(new ValidationError('already assigned'))
+    expect(schedule.getAssignmentsForVolunteer(alice.id)).toHaveLength(1)
+  })
+
+  it('checks overlap against the current slot window, not the stored copy', () => {
+    const slot1 = accueil.addSlot(new TimeWindow('saturday', '10:00', '12:00'))
+    schedule.assign(alice, slot1, new Map([[slot1.id, slot1.window]]))
+    // slot1 later moved to 18:00-20:00
+    const moved = new Map([[slot1.id, new TimeWindow('saturday', '18:00', '20:00')]])
+    const bar = Post.create('Bar', 1)
+    const slot2 = bar.addSlot(new TimeWindow('saturday', '19:00', '21:00'))
+    expect(() => schedule.assign(alice, slot2, moved)).toThrow(ConflictError)
   })
 
   it('allows same volunteer on non-overlapping slots', () => {
@@ -37,16 +58,16 @@ describe('Schedule', () => {
     const bar = Post.create('Bar', 1)
     const slot2 = bar.addSlot(new TimeWindow('saturday', '12:00', '15:00'))
     expect(() => {
-      schedule.assign(alice, slot1)
-      schedule.assign(alice, slot2)
+      schedule.assign(alice, slot1, new Map())
+      schedule.assign(alice, slot2, new Map())
     }).not.toThrow()
   })
 
   it('allows two different volunteers on the same slot', () => {
     const slot = accueil.addSlot(new TimeWindow('saturday', '09:00', '12:00'))
     expect(() => {
-      schedule.assign(alice, slot)
-      schedule.assign(bob, slot)
+      schedule.assign(alice, slot, new Map())
+      schedule.assign(bob, slot, new Map())
     }).not.toThrow()
   })
 
@@ -54,16 +75,16 @@ describe('Schedule', () => {
     const slot1 = accueil.addSlot(new TimeWindow('saturday', '09:00', '12:00'))
     const bar = Post.create('Bar', 1)
     const slot2 = bar.addSlot(new TimeWindow('sunday', '10:00', '13:00'))
-    schedule.assign(alice, slot1)
-    schedule.assign(alice, slot2)
+    schedule.assign(alice, slot1, new Map())
+    schedule.assign(alice, slot2, new Map())
     expect(schedule.getAssignmentsForVolunteer(alice.id)).toHaveLength(2)
   })
 
   describe('removeAssignmentsForSlot', () => {
     it('removes all assignments for a given slot', () => {
       const slot = accueil.addSlot(new TimeWindow('saturday', '09:00', '12:00'))
-      schedule.assign(alice, slot)
-      schedule.assign(bob, slot)
+      schedule.assign(alice, slot, new Map())
+      schedule.assign(bob, slot, new Map())
 
       schedule.removeAssignmentsForSlot(slot.id)
 
@@ -73,8 +94,8 @@ describe('Schedule', () => {
     it('does not affect assignments for other slots', () => {
       const slot1 = accueil.addSlot(new TimeWindow('saturday', '09:00', '12:00'))
       const slot2 = accueil.addSlot(new TimeWindow('saturday', '14:00', '17:00'))
-      schedule.assign(alice, slot1)
-      schedule.assign(bob, slot2)
+      schedule.assign(alice, slot1, new Map())
+      schedule.assign(bob, slot2, new Map())
 
       schedule.removeAssignmentsForSlot(slot1.id)
 
@@ -86,8 +107,8 @@ describe('Schedule', () => {
     it('returns empty array when no conflicts', () => {
       const slot1 = accueil.addSlot(new TimeWindow('saturday', '09:00', '12:00'))
       const slot2 = accueil.addSlot(new TimeWindow('saturday', '14:00', '17:00'))
-      schedule.assign(alice, slot1)
-      schedule.assign(alice, slot2)
+      schedule.assign(alice, slot1, new Map())
+      schedule.assign(alice, slot2, new Map())
       expect(schedule.getConflicts()).toHaveLength(0)
     })
 
@@ -95,8 +116,8 @@ describe('Schedule', () => {
       const slot1 = accueil.addSlot(new TimeWindow('saturday', '09:00', '12:00'))
       const bar = Post.create('Bar', 1)
       const slot2 = bar.addSlot(new TimeWindow('saturday', '11:00', '14:00'))
-      schedule.assign(alice, slot1)
-      schedule.assign(alice, slot2)
+      schedule.assign(alice, slot1, new Map())
+      schedule.assign(alice, slot2, new Map())
 
       const conflicts = schedule.getConflicts()
       expect(conflicts).toHaveLength(1)
@@ -107,8 +128,8 @@ describe('Schedule', () => {
 
     it('does not flag conflicts between different volunteers', () => {
       const slot = accueil.addSlot(new TimeWindow('saturday', '09:00', '12:00'))
-      schedule.assign(alice, slot)
-      schedule.assign(bob, slot)
+      schedule.assign(alice, slot, new Map())
+      schedule.assign(bob, slot, new Map())
       expect(schedule.getConflicts()).toHaveLength(0)
     })
   })

@@ -12,3 +12,11 @@ export class ConflictError extends Error {
     this.name = 'ConflictError'
   }
 }
+
+const MESSAGE_PATTERN = /^Volunteer (.+?) already has a slot overlapping /
+
+/** Recovers the volunteer id from a ConflictError message (null for any other message). */
+export function conflictingVolunteerId(message: string): VolunteerId | null {
+  const match = MESSAGE_PATTERN.exec(message)
+  return match ? (match[1] as VolunteerId) : null
+}

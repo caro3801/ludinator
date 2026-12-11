@@ -48,8 +48,8 @@ describe('CrewPlanningView', () => {
     satSlot = accueil.addSlot(new TimeWindow('saturday', '09:00', '12:00'))
     sunSlot = accueil.addSlot(new TimeWindow('sunday', '10:00', '13:00'))
     schedule = Schedule.create('edition-2024')
-    schedule.assign(alice, satSlot)
-    schedule.assign(alice, sunSlot)
+    schedule.assign(alice, satSlot, new Map())
+    schedule.assign(alice, sunSlot, new Map())
 
     el = document.createElement('crew-planning-view') as CrewPlanningView
     document.body.appendChild(el)
@@ -145,7 +145,7 @@ describe('CrewPlanningView', () => {
     it('shows a conflict indicator when a volunteer has overlapping slots', async () => {
       const bar = Post.create('Bar', 1)
       const conflictSlot = bar.addSlot(new TimeWindow('saturday', '11:00', '14:00'))
-      schedule.assign(alice, conflictSlot)
+      schedule.assign(alice, conflictSlot, new Map())
 
       await el.refresh(
         makeRepos({ schedule, volunteers: [alice], posts: [accueil, bar] }),
@@ -158,7 +158,7 @@ describe('CrewPlanningView', () => {
     it('includes a tooltip describing the conflicting slot', async () => {
       const bar = Post.create('Bar', 1)
       const conflictSlot = bar.addSlot(new TimeWindow('saturday', '11:00', '14:00'))
-      schedule.assign(alice, conflictSlot)
+      schedule.assign(alice, conflictSlot, new Map())
 
       await el.refresh(
         makeRepos({ schedule, volunteers: [alice], posts: [accueil, bar] }),
@@ -172,7 +172,7 @@ describe('CrewPlanningView', () => {
     it('shows conflict indicator in volunteer mode too', async () => {
       const bar = Post.create('Bar', 1)
       const conflictSlot = bar.addSlot(new TimeWindow('saturday', '11:00', '14:00'))
-      schedule.assign(alice, conflictSlot)
+      schedule.assign(alice, conflictSlot, new Map())
 
       await el.refresh(
         makeRepos({ schedule, volunteers: [alice], posts: [accueil, bar] }),
@@ -244,7 +244,7 @@ describe('CrewPlanningView', () => {
     it('when active, hides fully-staffed slots in by-post mode', async () => {
       const bar = Post.create('Bar', 1)
       const barSlot = bar.addSlot(new TimeWindow('saturday', '14:00', '16:00'))
-      schedule.assign(alice, barSlot)
+      schedule.assign(alice, barSlot, new Map())
 
       await el.refresh(
         makeRepos({ schedule, volunteers: [alice], posts: [accueil, bar] }),
@@ -260,7 +260,7 @@ describe('CrewPlanningView', () => {
     it('toggling again disables the filter', async () => {
       const bar = Post.create('Bar', 1)
       const barSlot = bar.addSlot(new TimeWindow('saturday', '14:00', '16:00'))
-      schedule.assign(alice, barSlot)
+      schedule.assign(alice, barSlot, new Map())
 
       await el.refresh(
         makeRepos({ schedule, volunteers: [alice], posts: [accueil, bar] }),
@@ -423,7 +423,7 @@ describe('CrewPlanningView', () => {
 
     it('shows all volunteers when no volunteer is selected in by-post mode', async () => {
       const bob = Volunteer.create('Bob')
-      schedule.assign(bob, satSlot) // Assign Bob to saturday slot
+      schedule.assign(bob, satSlot, new Map()) // Assign Bob to saturday slot
       await el.refresh(
         makeRepos({ schedule, volunteers: [alice, bob], posts: [accueil] }),
         'edition-2024'
@@ -435,7 +435,7 @@ describe('CrewPlanningView', () => {
 
     it('filters by volunteer in by-post mode', async () => {
       const bob = Volunteer.create('Bob')
-      schedule.assign(bob, satSlot) // Assign Bob to saturday slot
+      schedule.assign(bob, satSlot, new Map()) // Assign Bob to saturday slot
       await el.refresh(
         makeRepos({ schedule, volunteers: [alice, bob], posts: [accueil] }),
         'edition-2024'
@@ -463,7 +463,7 @@ describe('CrewPlanningView', () => {
 
     it('filters by volunteer in by-volunteer mode', async () => {
       const bob = Volunteer.create('Bob')
-      schedule.assign(bob, satSlot) // Assign Bob to saturday slot
+      schedule.assign(bob, satSlot, new Map()) // Assign Bob to saturday slot
       await el.refresh(
         makeRepos({ schedule, volunteers: [alice, bob], posts: [accueil] }),
         'edition-2024'
@@ -548,7 +548,7 @@ describe('CrewPlanningView', () => {
       const bar = Post.create('Bar', 1)
       const barSlot = bar.addSlot(new TimeWindow('saturday', '14:00', '16:00'))
       const bob = Volunteer.create('Bob')
-      schedule.assign(bob, barSlot) // Bob is only assigned to Bar, not Accueil
+      schedule.assign(bob, barSlot, new Map()) // Bob is only assigned to Bar, not Accueil
 
       await el.refresh(
         makeRepos({ schedule, volunteers: [alice, bob], posts: [accueil, bar] }),
@@ -580,8 +580,8 @@ describe('CrewPlanningView', () => {
       const barSlot1 = bar.addSlot(new TimeWindow('saturday', '14:00', '16:00'))
       const barSlot2 = bar.addSlot(new TimeWindow('sunday', '14:00', '16:00'))
       const bob = Volunteer.create('Bob')
-      schedule.assign(alice, barSlot1) // Alice is assigned to Bar slot 1
-      schedule.assign(bob, barSlot2) // Bob is assigned to Bar slot 2
+      schedule.assign(alice, barSlot1, new Map()) // Alice is assigned to Bar slot 1
+      schedule.assign(bob, barSlot2, new Map()) // Bob is assigned to Bar slot 2
 
       await el.refresh(
         makeRepos({ schedule, volunteers: [alice, bob], posts: [bar] }),
@@ -606,7 +606,7 @@ describe('CrewPlanningView', () => {
       const bar = Post.create('Bar', 1)
       const barSlot = bar.addSlot(new TimeWindow('saturday', '14:00', '16:00'))
       const bob = Volunteer.create('Bob')
-      schedule.assign(bob, barSlot)
+      schedule.assign(bob, barSlot, new Map())
 
       await el.refresh(
         makeRepos({ schedule, volunteers: [alice, bob], posts: [accueil, bar] }),
@@ -662,8 +662,8 @@ describe('CrewPlanningView', () => {
     const slot = post.addSlot(new TimeWindow(XSS, '09:00', '12:00'))
     const other = post.addSlot(new TimeWindow(XSS, '10:00', '11:00'))
     const schedule = Schedule.create('edition-2024')
-    schedule.assign(volunteer, slot)
-    try { schedule.assign(volunteer, other) } catch { /* conflicts may be refused */ }
+    schedule.assign(volunteer, slot, new Map())
+    try { schedule.assign(volunteer, other, new Map()) } catch { /* conflicts may be refused */ }
     await el.refresh(makeRepos({ schedule, volunteers: [volunteer], posts: [post] }), 'edition-2024')
     expect(el.querySelector('img')).toBeNull()
     expect(el.textContent).toContain(XSS)

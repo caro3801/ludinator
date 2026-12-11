@@ -53,7 +53,7 @@ describe('CrewStatsView', () => {
 
   it('renders a row per volunteer', async () => {
     const slot: TimeSlot = accueil.addSlot(new TimeWindow('saturday', '09:00', '12:00'))
-    schedule.assign(alice, slot)
+    schedule.assign(alice, slot, new Map())
 
     await el.refresh(makeRepos({ schedule, volunteers: [alice, bob], posts: [accueil] }), 'edition-2024')
     expect(el.querySelectorAll<HTMLTableRowElement>('tr[data-volunteer-id]')).toHaveLength(2)
@@ -61,7 +61,7 @@ describe('CrewStatsView', () => {
 
   it('shows volunteer name', async () => {
     const slot: TimeSlot = accueil.addSlot(new TimeWindow('saturday', '09:00', '12:00'))
-    schedule.assign(alice, slot)
+    schedule.assign(alice, slot, new Map())
 
     await el.refresh(makeRepos({ schedule, volunteers: [alice], posts: [accueil] }), 'edition-2024')
     expect(el.textContent).toContain('Alice')
@@ -69,7 +69,7 @@ describe('CrewStatsView', () => {
 
   it('shows total hours for a volunteer', async () => {
     const slot: TimeSlot = accueil.addSlot(new TimeWindow('saturday', '09:00', '12:00'))
-    schedule.assign(alice, slot)
+    schedule.assign(alice, slot, new Map())
 
     await el.refresh(makeRepos({ schedule, volunteers: [alice], posts: [accueil] }), 'edition-2024')
     expect(el.textContent).toContain('3h')
@@ -77,7 +77,7 @@ describe('CrewStatsView', () => {
 
   it('shows total volunteers assigned', async () => {
     const slot: TimeSlot = accueil.addSlot(new TimeWindow('saturday', '09:00', '12:00'))
-    schedule.assign(alice, slot)
+    schedule.assign(alice, slot, new Map())
 
     await el.refresh(makeRepos({ schedule, volunteers: [alice, bob], posts: [accueil] }), 'edition-2024')
     expect(el.textContent).toContain('1 / 2')
@@ -85,7 +85,7 @@ describe('CrewStatsView', () => {
 
   it('shows post coverage information', async () => {
     const slot: TimeSlot = accueil.addSlot(new TimeWindow('saturday', '09:00', '12:00'))
-    schedule.assign(alice, slot)
+    schedule.assign(alice, slot, new Map())
 
     await el.refresh(makeRepos({ schedule, volunteers: [alice], posts: [accueil] }), 'edition-2024')
     expect(el.textContent).toContain('Accueil')
@@ -94,8 +94,8 @@ describe('CrewStatsView', () => {
 
   it('marks posts as fully staffed when all slots are filled', async () => {
     const slot: TimeSlot = accueil.addSlot(new TimeWindow('saturday', '09:00', '12:00'))
-    schedule.assign(alice, slot)
-    schedule.assign(bob, slot)
+    schedule.assign(alice, slot, new Map())
+    schedule.assign(bob, slot, new Map())
 
     await el.refresh(makeRepos({ schedule, volunteers: [alice, bob], posts: [accueil] }), 'edition-2024')
     const row = el.querySelector<HTMLTableRowElement>('tr[data-post-id]')
@@ -112,7 +112,7 @@ describe('CrewStatsView', () => {
 
   it('calls postRepo.findAll() to display post coverage stats', async () => {
     const slot: TimeSlot = accueil.addSlot(new TimeWindow('saturday', '09:00', '12:00'))
-    schedule.assign(alice, slot)
+    schedule.assign(alice, slot, new Map())
 
     const mockPostRepo = {
       findAll: vi.fn().mockResolvedValue([accueil]),
@@ -139,7 +139,7 @@ describe('CrewStatsView', () => {
     const post = Post.create(XSS, 2)
     const slot = post.addSlot(new TimeWindow(XSS, '09:00', '12:00'))
     const schedule = Schedule.create('edition-2024')
-    schedule.assign(volunteer, slot)
+    schedule.assign(volunteer, slot, new Map())
     await el.refresh(makeRepos({ schedule, volunteers: [volunteer], posts: [post] }), 'edition-2024')
     expect(el.querySelector('img')).toBeNull()
     expect(el.textContent).toContain(XSS)

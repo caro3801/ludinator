@@ -176,7 +176,7 @@ export class CrewCommandHandler {
         const p = payload as UpdateSlotInPostPayload
         const post = state.posts.find((p2) => p2.id === p.postId)
         if (!post) throw new Error(`Post not found: ${p.postId}`)
-        return new UpdateSlotInPost().execute({ post, slotId: p.slotId, day: p.day, startTime: p.startTime, endTime: p.endTime })
+        return new UpdateSlotInPost().execute({ post, slotId: p.slotId, day: p.day, startTime: p.startTime, endTime: p.endTime, schedule: state.schedule, posts: state.posts })
       }
 
       case 'AssignVolunteer': {
@@ -189,7 +189,7 @@ export class CrewCommandHandler {
           if (found) { slot = { id: found.id, postId: post.id, window: found.window }; break }
         }
         if (!slot) throw new Error(`Slot not found: ${p.slotId}`)
-        return new AssignVolunteer().execute({ volunteer, slot, schedule: state.schedule, editionId: EDITION_ID })
+        return new AssignVolunteer().execute({ volunteer, slot, schedule: state.schedule, editionId: EDITION_ID, posts: state.posts })
       }
 
       case 'UnassignVolunteer': {

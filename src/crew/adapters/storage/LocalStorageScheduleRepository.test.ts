@@ -31,7 +31,7 @@ describe('LocalStorageScheduleRepository', () => {
     const volunteer = Volunteer.create('Alice')
     const post = Post.create('Accueil', 2)
     const slot = post.addSlot(new TimeWindow('saturday', '09:00', '12:00'))
-    schedule.assign(volunteer, slot)
+    schedule.assign(volunteer, slot, new Map())
     await repo.save(schedule)
 
     const repo2 = new LocalStorageScheduleRepository()

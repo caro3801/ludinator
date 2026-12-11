@@ -5,6 +5,7 @@ import { ResetModule } from '../application/usecases/ResetModule'
 import { Volunteer } from '../../crew/domain/model/Volunteer'
 import { Post } from '../../crew/domain/model/Post'
 import { Schedule } from '../../crew/domain/model/Schedule'
+import { conflictsOf } from '../../crew/domain/model/overlap'
 import { TimeWindow } from '../../crew/domain/model/TimeWindow'
 
 describe('CrewProjection', () => {
@@ -32,7 +33,7 @@ describe('CrewProjection', () => {
     p.addSlot(new TimeWindow('samedi', '09:00', '12:00'))
     const slot = p.slots[0]
     const schedule = Schedule.create('edition-2024')
-    schedule.assign(volunteer, slot)
+    schedule.assign(volunteer, slot, new Map())
 
     store.append({ id: '1', module: 'crew', type: 'VolunteerCreated', aggregateId: volunteer.id, payload: volunteer.toJSON(), occurredAt: '2024-01-01T10:00:00.000Z' })
     store.append({ id: '2', module: 'crew', type: 'VolunteerAssigned', aggregateId: schedule.id, payload: schedule.toJSON(), occurredAt: '2024-01-01T10:00:01.000Z' })
@@ -59,7 +60,7 @@ describe('CrewProjection', () => {
     p.addSlot(new TimeWindow('samedi', '09:00', '12:00'))
     const slot = p.slots[0]
     const schedule = Schedule.create('edition-2024')
-    schedule.assign(volunteer, slot)
+    schedule.assign(volunteer, slot, new Map())
 
     store.append({ id: '1', module: 'crew', type: 'PostCreated', aggregateId: p.id, payload: p.toJSON(), occurredAt: '2024-01-01T10:00:00.000Z' })
     store.append({ id: '2', module: 'crew', type: 'VolunteerAssigned', aggregateId: schedule.id, payload: schedule.toJSON(), occurredAt: '2024-01-01T10:00:01.000Z' })
@@ -77,7 +78,7 @@ describe('CrewProjection', () => {
     p.addSlot(new TimeWindow('samedi', '09:00', '12:00'))
     const slot = p.slots[0]
     const schedule = Schedule.create('edition-2024')
-    schedule.assign(volunteer, slot)
+    schedule.assign(volunteer, slot, new Map())
 
     store.append({ id: '1', module: 'crew', type: 'VolunteerAssigned', aggregateId: schedule.id, payload: schedule.toJSON(), occurredAt: new Date().toISOString() })
     const state = new CrewProjection(store).rebuild()
@@ -176,5 +177,23 @@ describe('CrewProjection', () => {
       await new ResetModule(store).execute('crew')
       expect(new CrewProjection(store).rebuild().accountLinks).toEqual([])
     })
+  })
+
+  it('replays an old log that already contains overlapping assignments without error', () => {
+    const store = new EventStore(':memory:')
+    const window = { day: 'samedi', startTime: '18:00', endTime: '20:00' }
+    const overlapping = { day: 'samedi', startTime: '19:00', endTime: '21:00' }
+    const post = { id: 'p1', name: 'Bar', minVolunteers: 1, slots: [
+      { id: 's1', postId: 'p1', window }, { id: 's2', postId: 'p1', window: overlapping },
+    ] }
+    const a1 = { id: 'a1', volunteerId: 'v1', slotId: 's1', window }
+    const a2 = { id: 'a2', volunteerId: 'v1', slotId: 's2', window: overlapping }
+    store.append({ id: '1', module: 'crew', type: 'PostCreated', aggregateId: 'p1', payload: post, occurredAt: '2024-01-01T10:00:00.000Z' })
+    store.append({ id: '2', module: 'crew', type: 'VolunteerAssigned', aggregateId: 'sch', payload: { id: 'sch', editionId: 'e', assignments: [a1] }, occurredAt: '2024-01-01T10:00:01.000Z' })
+    store.append({ id: '3', module: 'crew', type: 'VolunteerAssigned', aggregateId: 'sch', payload: { id: 'sch', editionId: 'e', assignments: [a1, a2] }, occurredAt: '2024-01-01T10:00:02.000Z' })
+
+    const state = new CrewProjection(store).rebuild()
+    expect(state.schedule!.assignments).toHaveLength(2)
+    expect(conflictsOf(state)).toEqual([{ volunteerId: 'v1', slotIdA: 's1', slotIdB: 's2' }])
   })
 })

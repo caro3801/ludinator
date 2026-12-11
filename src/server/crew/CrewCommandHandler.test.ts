@@ -91,6 +91,31 @@ describe('CrewCommandHandler', () => {
     expect((event.payload as { editionId: string }).editionId).toBe(CURRENT_EDITION.id)
   })
 
+  it('AssignVolunteer and UpdateSlotInPost refuse overlaps', async () => {
+    let n = 0
+    const apply = async (action: string, payload: unknown) => {
+      const event = await handler.execute(action, payload)
+      store.append({ ...event, id: String(++n), occurredAt: new Date().toISOString() })
+    }
+    await apply('CreatePost', { name: 'Bar', minVolunteers: 1 })
+    const postId = projection.rebuild().posts[0].id
+    await apply('AddSlotToPost', { postId, day: 'samedi', startTime: '10:00', endTime: '12:00' })
+    await apply('AddSlotToPost', { postId, day: 'samedi', startTime: '19:00', endTime: '21:00' })
+    await apply('CreateVolunteer', { name: 'Alice' })
+    const { volunteers, posts } = projection.rebuild()
+    const [s1, s2] = posts[0].slots
+    await apply('AssignVolunteer', { volunteerId: volunteers[0].id, slotId: s1.id })
+    await apply('AssignVolunteer', { volunteerId: volunteers[0].id, slotId: s2.id })
+    // moving s1 onto 18:00-20:00 would overlap Alice's other slot s2
+    await expect(handler.execute('UpdateSlotInPost', { postId, slotId: s1.id, day: 'samedi', startTime: '18:00', endTime: '20:00' }))
+      .rejects.toThrow(volunteers[0].id)
+    // a slot moved onto Alice's window blocks assigning her to it
+    await apply('AddSlotToPost', { postId, day: 'samedi', startTime: '11:00', endTime: '13:00' })
+    const s3 = projection.rebuild().posts[0].slots.find(s => s.window.startTime === '11:00')!
+    await expect(handler.execute('AssignVolunteer', { volunteerId: volunteers[0].id, slotId: s3.id }))
+      .rejects.toThrow('already has a slot overlapping')
+  })
+
   it('CopySlotsToPost throws when source post not found', async () => {
     const targetPost = await handler.execute('CreatePost', { name: 'Bar', minVolunteers: 1 })
     store.append({ ...targetPost, id: '1', occurredAt: new Date().toISOString() })
