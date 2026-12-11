@@ -108,7 +108,7 @@ export class AdminPanel extends HTMLElement {
       dsIcon('warning'), title,
       el('p', 'ds-notice__body', "L'administration de Ludinator est réservée aux comptes admin."))
     notice.setAttribute('aria-labelledby', title.id)
-    this.replaceChildren(notice)
+    this.replaceChildren(el('h1', undefined, 'Administration'), notice)
     title.focus()
   }
 

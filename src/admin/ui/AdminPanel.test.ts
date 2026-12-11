@@ -59,8 +59,15 @@ describe('AdminPanel — staff', () => {
     expect(title.textContent).toBe('Réservé aux admins')
     expect(notice.querySelector(':scope > ds-icon.ds-notice__icon')?.getAttribute('name')).toBe('warning')
     expect(notice.querySelector('.ds-notice__body')?.textContent?.trim()).not.toBe('')
-    expect(panel.querySelector('h1')).toBeNull()
     expect(visibleButtons(panel)).toEqual([])
+  })
+
+  it('keeps the page heading « Administration » (h1) before the notice', () => {
+    const { panel } = mount(STAFF)
+    const h1 = panel.querySelector('h1')!
+    expect(h1.textContent).toBe('Administration')
+    const notice = panel.querySelector('section.ds-notice')!
+    expect(h1.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('moves focus to the notice title (inserted once the user is known)', () => {

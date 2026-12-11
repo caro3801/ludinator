@@ -6,6 +6,7 @@ import { AddSlotToActivity } from './application/usecases/AddSlotToActivity'
 import { RegisterToActivity } from './application/usecases/RegisterToActivity'
 import { CURRENT_EDITION } from '../shared/edition'
 import { startApp, type StartedApp } from '../shell/bootstrap'
+import { sendErrorHandler } from './adapters/ui/sendErrorHandler'
 import './adapters/ui/FestActivityForm'
 import './adapters/ui/FestActivityList'
 import './adapters/ui/FestAddSlotForm'
@@ -122,6 +123,7 @@ function mountFest({ ws }: StartedApp): void {
   })
 
   const showError = (msg: string): void => { document.dispatchEvent(new CustomEvent('fest-error', { detail: { message: msg } })) }
+  const onSendError = sendErrorHandler(showError)
 
   document.addEventListener('activity-rename-requested', (e) => {
     const event = e as CustomEvent<{ activityId: string; name: string }>
@@ -134,12 +136,12 @@ function mountFest({ ws }: StartedApp): void {
       showError((err as Error).message)
       return
     }
-    ws.send('fest', 'UpdateActivityName', { activityId: event.detail.activityId, name }).catch((err: Error) => showError(err.message))
+    ws.send('fest', 'UpdateActivityName', { activityId: event.detail.activityId, name }).catch(onSendError)
   })
 
   document.addEventListener('activity-delete-requested', (e) => {
     const event = e as CustomEvent<{ activityId: string }>
-    ws.send('fest', 'DeleteActivity', { activityId: event.detail.activityId }).catch((err: Error) => showError(err.message))
+    ws.send('fest', 'DeleteActivity', { activityId: event.detail.activityId }).catch(onSendError)
   })
 
   document.addEventListener('add-entry-requested', (e) => {
