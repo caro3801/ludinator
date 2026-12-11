@@ -1,19 +1,10 @@
 import { EventStore } from '../../EventStore'
-import { AdminRepository } from '../ports/AdminRepository'
 import { EventId, ModuleName } from '../../../shared/types'
 
 export class ResetModule {
-  constructor(
-    private eventStore: EventStore,
-    private adminRepo: AdminRepository
-  ) {}
+  constructor(private eventStore: EventStore) {}
 
-  async execute(module: ModuleName, password: string): Promise<void> {
-    const isValid = await this.adminRepo.validatePassword(password)
-    if (!isValid) {
-      throw new Error('Invalid password')
-    }
-
+  async execute(module: ModuleName): Promise<void> {
     // Clear all events for the module being reset
     this.eventStore.clearModule(module)
 

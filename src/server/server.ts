@@ -1,10 +1,8 @@
 import { CommandDispatcher } from './CommandDispatcher'
 import { EventStore } from './EventStore'
-import { Database } from 'bun:sqlite'
 import { Server, ServerWebSocket } from 'bun'
-import { AdminCommandHandler } from './adapters/handlers/AdminCommandHandler'
-import { SqliteAdminRepository } from './adapters/storage/SqliteAdminRepository'
-import { EventId } from '../shared/types'
+import { ResetModule } from './application/usecases/ResetModule'
+import { EventId, ModuleName } from '../shared/types'
 
 interface Command {
   id: EventId
@@ -14,7 +12,6 @@ interface Command {
 }
 
 interface AdminPayload {
-  password: string
   module?: string
 }
 
@@ -48,17 +45,11 @@ console.log(`[DB] Final path: ${finalDbPath}`)
 
 // Initialiser EventStore avec la base partagée
 const eventStore = new EventStore(finalDbPath)
-// Note: EventStore crée sa propre instance de Database, donc on ne peut pas la partager directement
-// Solution: modifier EventStore pour accepter une Database en paramètre OU créer une nouvelle connexion
-// Pour l'instant, créons une nouvelle connexion pour admin
-const adminDb = new Database(finalDbPath)
 
 const dispatcher = new CommandDispatcher(eventStore)
 const clients: Set<ServerWebSocket<unknown>> = new Set()
 
-// Initialiser le handler admin avec sa propre connexion
-const adminRepo = new SqliteAdminRepository(adminDb)
-const adminHandler = new AdminCommandHandler(adminRepo, eventStore)
+const resetModule = new ResetModule(eventStore)
 
 const server = Bun.serve<unknown>({
   port,
@@ -103,24 +94,9 @@ const server = Bun.serve<unknown>({
       if (cmd.module === 'admin') {
         const payload = cmd.payload as AdminPayload
         switch (cmd.action) {
-          case 'CheckAdminSetup':
-            const checkResp = await adminHandler.handleCheckAdminSetup()
-            ws.send(JSON.stringify({ id: cmd.id, ok: true, ...checkResp }))
-            return
-          case 'SetupAdmin':
-            const setupResp = await adminHandler.handleSetupAdmin(payload.password)
-            ws.send(JSON.stringify({ id: cmd.id, ok: true, ...setupResp }))
-            return
-          case 'AdminLogin':
-            const loginResp = await adminHandler.handleAdminLogin(payload.password)
-            ws.send(JSON.stringify({ id: cmd.id, ok: true, ...loginResp }))
-            return
           case 'ResetModule':
-            const resetResp = await adminHandler.handleResetModule(
-              payload.module as string,
-              payload.password
-            )
-            ws.send(JSON.stringify({ id: cmd.id, ok: true, ...resetResp }))
+            await resetModule.execute(payload.module as ModuleName)
+            ws.send(JSON.stringify({ id: cmd.id, ok: true }))
             const snapshots = await dispatcher.snapshots()
             for (const client of clients) {
               for (const { module, data } of snapshots) {

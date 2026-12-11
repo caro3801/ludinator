@@ -1,14 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { ResetModule } from './ResetModule'
-import { AdminRepository } from '../ports/AdminRepository'
 import { EventStore } from '../../EventStore'
-
-class MockAdminRepo implements AdminRepository {
-  validate = true
-  async isSetupNeeded(): Promise<boolean> { return false }
-  async setupPassword(): Promise<void> {}
-  async validatePassword(): Promise<boolean> { return this.validate }
-}
 
 class MockEventStore {
   lastEvent: any = null
@@ -28,35 +20,27 @@ class MockEventStore {
 }
 
 describe('ResetModule', () => {
-  let mockAdminRepo: MockAdminRepo
   let mockEventStore: MockEventStore
 
   beforeEach(() => {
-    mockAdminRepo = new MockAdminRepo()
     mockEventStore = new MockEventStore()
   })
 
-  it('throws when password is invalid', async () => {
-    mockAdminRepo.validate = false
-    const usecase = new ResetModule(mockEventStore as unknown as EventStore, mockAdminRepo)
-    await expect(usecase.execute('crew', 'wrong')).rejects.toThrow('Invalid password')
-  })
-
   it('appends ModuleResetInitiated event with correct module', async () => {
-    const usecase = new ResetModule(mockEventStore as unknown as EventStore, mockAdminRepo)
-    await usecase.execute('crew', 'correct')
+    const usecase = new ResetModule(mockEventStore as unknown as EventStore)
+    await usecase.execute('crew')
     expect(mockEventStore.lastEvent.type).toBe('ModuleResetInitiated')
     expect(mockEventStore.lastEvent.payload.module).toBe('crew')
   })
 
   it('appends ModuleResetInitiated event for fest module', async () => {
-    const usecase = new ResetModule(mockEventStore as unknown as EventStore, mockAdminRepo)
-    await usecase.execute('fest', 'correct')
+    const usecase = new ResetModule(mockEventStore as unknown as EventStore)
+    await usecase.execute('fest')
     expect(mockEventStore.lastEvent.payload.module).toBe('fest')
   })
 
   it('clears events for the module being reset', async () => {
-    const usecase = new ResetModule(mockEventStore as unknown as EventStore, mockAdminRepo)
+    const usecase = new ResetModule(mockEventStore as unknown as EventStore)
     // Add some crew events
     mockEventStore.append({ id: '1', module: 'crew', type: 'VolunteerCreated', payload: {} })
     mockEventStore.append({ id: '2', module: 'crew', type: 'PostCreated', payload: {} })
@@ -64,7 +48,7 @@ describe('ResetModule', () => {
     
     expect(mockEventStore.events.length).toBe(3)
     
-    await usecase.execute('crew', 'correct')
+    await usecase.execute('crew')
     
     // Crew events should be cleared, fest should remain, plus the admin reset event
     expect(mockEventStore.events.length).toBe(2)
