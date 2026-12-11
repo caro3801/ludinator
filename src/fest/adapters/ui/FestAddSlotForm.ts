@@ -1,3 +1,4 @@
+import { escapeHtml } from '../../../shared/escapeHtml'
 interface AddSlotUseCase {
   execute(params: { activityId: string; day: string; startTime: string; endTime: string; min: number | null; max: number | null }): Promise<unknown>
 }
@@ -25,7 +26,7 @@ export class FestAddSlotForm extends HTMLElement {
       <form>
         <div class="mb-2">
           <select class="form-select form-select-sm" name="activityId" required>
-            ${this.#activities.map(a => `<option value="${a.id}">${a.name.value}</option>`).join('')}
+            ${this.#activities.map(a => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name.value)}</option>`).join('')}
           </select>
         </div>
         <div class="row g-2 mb-2">

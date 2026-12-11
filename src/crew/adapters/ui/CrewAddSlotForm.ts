@@ -1,3 +1,4 @@
+import { escapeHtml } from '../../../shared/escapeHtml'
 interface UseCase<T, R> {
   execute(params: T): Promise<R>
 }
@@ -69,7 +70,7 @@ export class CrewAddSlotForm extends HTMLElement {
     this.innerHTML = `
       <form>
         <select name="postId" required>
-          ${this.#posts.map(p => `<option value="${p.id}">${p.name.value}</option>`).join('')}
+          ${this.#posts.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name.value)}</option>`).join('')}
         </select>
         <input type="text" name="day" placeholder="Jour (ex: samedi)" required />
         <input type="time" name="startTime" required />

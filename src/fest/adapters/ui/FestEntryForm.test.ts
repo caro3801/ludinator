@@ -159,4 +159,12 @@ describe('FestEntryForm', () => {
     el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'))
     await vi.waitFor(() => expect(el.textContent).toContain('1'))
   })
+
+  it('renders registration names and ids as text, never as HTML', () => {
+    const XSS = '"><img src=x onerror="window.__xss=1">'
+    el.open({ activityId: 'a-1', slotId: 's-1', registrations: [{ id: XSS, personName: XSS } as Registration] })
+    expect(el.querySelector('img')).toBeNull()
+    expect(el.textContent).toContain(XSS)
+    expect(el.querySelector<HTMLElement>('[data-action="cancel-registration"]')!.dataset.registrationId).toBe(XSS)
+  })
 })

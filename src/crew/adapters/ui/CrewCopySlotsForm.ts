@@ -1,3 +1,4 @@
+import { escapeHtml } from '../../../shared/escapeHtml'
 interface UseCase<T, R> {
   execute(params: T): Promise<R>
 }
@@ -61,7 +62,7 @@ export class CrewCopySlotsForm extends HTMLElement {
       select.innerHTML = '<option value="">-- Sélectionner un poste --</option>'
       for (const post of this.#posts) {
         if (post.id !== sourcePostId) {
-          select.innerHTML += `<option value="${post.id}">${post.name.value}</option>`
+          select.innerHTML += `<option value="${escapeHtml(post.id)}">${escapeHtml(post.name.value)}</option>`
         }
       }
     }

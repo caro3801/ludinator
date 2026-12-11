@@ -1,3 +1,4 @@
+import { escapeHtml } from '../../../shared/escapeHtml'
 import { Schedule } from '../../domain/model/Schedule'
 import { Volunteer } from '../../domain/model/Volunteer'
 import { Post } from '../../domain/model/Post'
@@ -120,14 +121,14 @@ export class CrewPlanningView extends HTMLElement {
   #volunteerTag(name: string, volunteerId: VolunteerId, slotId: SlotId): string {
     const tooltip = this.#conflictTooltip(volunteerId, slotId)
     return tooltip
-      ? `<span class="text-danger" data-conflict title="${tooltip}">⚠ ${name}</span>`
-      : `<span>${name}</span>`
+      ? `<span class="text-danger" data-conflict title="${escapeHtml(tooltip)}">⚠ ${escapeHtml(name)}</span>`
+      : `<span>${escapeHtml(name)}</span>`
   }
 
   #renderVolunteerSelect(): string {
     const sortedVolunteers = [...this.#volunteers].sort((a, b) => a.name.value.localeCompare(b.name.value))
     const options = sortedVolunteers.map(v => 
-      `<option value="${v.id}" ${this.#selectedVolunteer === v.id ? 'selected' : ''}>${v.name.value}</option>`
+      `<option value="${escapeHtml(v.id)}" ${this.#selectedVolunteer === v.id ? 'selected' : ''}>${escapeHtml(v.name.value)}</option>`
     ).join('')
     return `
       <div class="d-inline-block">
@@ -159,7 +160,7 @@ export class CrewPlanningView extends HTMLElement {
           <div class="btn-group btn-group-sm" role="group">
             <button class="btn btn-outline-secondary ${this.#day === 'all' ? 'active' : ''}" data-day="all">Tous</button>
             ${days.map((d: string) => `
-              <button class="btn btn-outline-secondary ${this.#day === d ? 'active' : ''}" data-day="${d}">${d}</button>
+              <button class="btn btn-outline-secondary ${this.#day === d ? 'active' : ''}" data-day="${escapeHtml(d)}">${escapeHtml(d)}</button>
             `).join('')}
           </div>` : ''}
         <button class="btn btn-sm btn-outline-warning ${this.#onlyUnderstaffed ? 'active' : ''}" data-filter="understaffed">⚠ Incomplets seulement</button>
@@ -259,11 +260,11 @@ export class CrewPlanningView extends HTMLElement {
         const day = slot.window.day
         if (!days[day]) days[day] = {}
         if (!days[day][post.name.value]) days[day][post.name.value] = []
-        const addBtn = `<button class="btn btn-link btn-sm p-0 ms-2 text-success" data-action="add-assignment" data-slot-id="${slot.id}" data-post-id="${post.id}" title="Affecter un bénévole">+</button>`
+        const addBtn = `<button class="btn btn-link btn-sm p-0 ms-2 text-success" data-action="add-assignment" data-slot-id="${escapeHtml(slot.id)}" data-post-id="${escapeHtml(post.id)}" title="Affecter un bénévole">+</button>`
         const tags = assignments.map(a => {
           const name = volunteerMap[a.volunteerId] ?? a.volunteerId
           const tag = this.#volunteerTag(name, a.volunteerId, slot.id)
-          const btn = `<button class="btn btn-link btn-sm p-0 ms-1 text-danger" data-action="unassign" data-assignment-id="${a.id}" title="Retirer">✕</button>`
+          const btn = `<button class="btn btn-link btn-sm p-0 ms-1 text-danger" data-action="unassign" data-assignment-id="${escapeHtml(a.id)}" title="Retirer">✕</button>`
           return tag + btn
         })
         
@@ -287,16 +288,16 @@ export class CrewPlanningView extends HTMLElement {
     if (!Object.keys(days).length) return '<p class="text-muted">Aucune affectation pour ce filtre.</p>'
 
     return Object.entries(days).sort(([a], [b]) => compareDays(a, b)).map(([day, postMap]) => `
-      <h6 class="text-uppercase text-secondary mt-3">${day}</h6>
+      <h6 class="text-uppercase text-secondary mt-3">${escapeHtml(day)}</h6>
       ${Object.entries(postMap).map(([postName, slots]) => `
         <div class="mb-2">
-          <strong>${postName}</strong>
+          <strong>${escapeHtml(postName)}</strong>
           <ul class="mb-0">
             ${slots.map(s => {
               const availableHtml = s.availableVolunteers.length > 0 
-                ? ` — <span class="text-info">Disponibles: ${s.availableVolunteers.join(', ')}</span>` 
+                ? ` — <span class="text-info">Disponibles: ${s.availableVolunteers.map(escapeHtml).join(', ')}</span>` 
                 : ''
-              return `<li class="small">${s.time}${s.staffed ? '' : ' <span class="text-warning">⚠</span>'} — ${s.tags.length ? s.tags.join(', ') : '<span class="text-muted">Aucun bénévole</span>'}${s.addBtn}${availableHtml}</li>`
+              return `<li class="small">${escapeHtml(s.time)}${s.staffed ? '' : ' <span class="text-warning">⚠</span>'} — ${s.tags.length ? s.tags.join(', ') : '<span class="text-muted">Aucun bénévole</span>'}${s.addBtn}${availableHtml}</li>`
             }).join('')}
           </ul>
         </div>
@@ -320,18 +321,18 @@ export class CrewPlanningView extends HTMLElement {
 
       return `
         <div class="mb-3">
-          <h6 class="fw-bold mb-1">${volunteer.name.value}</h6>
+          <h6 class="fw-bold mb-1">${escapeHtml(volunteer.name.value)}</h6>
           ${slots.length === 0
             ? '<p class="text-muted small mb-0">Aucun créneau assigné.</p>'
             : `<ul class="list-group list-group-flush">
                 ${slots.map(s => {
                   const tooltip = this.#conflictTooltip(volunteer.id, s.slotId)
-                  const flag = tooltip ? `<span class="text-danger ms-2" data-conflict title="${tooltip}">⚠</span>` : ''
-                  const unassignBtn = `<button class="btn btn-link btn-sm p-0 ms-auto text-danger" data-action="unassign" data-assignment-id="${s.assignmentId}" title="Retirer">✕</button>`
+                  const flag = tooltip ? `<span class="text-danger ms-2" data-conflict title="${escapeHtml(tooltip)}">⚠</span>` : ''
+                  const unassignBtn = `<button class="btn btn-link btn-sm p-0 ms-auto text-danger" data-action="unassign" data-assignment-id="${escapeHtml(s.assignmentId)}" title="Retirer">✕</button>`
                   return `<li class="list-group-item py-1 px-0 small d-flex align-items-center gap-1">
-                    <span class="badge bg-light text-dark border me-2">${s.window.day}</span>
-                    ${s.window.startTime}–${s.window.endTime}
-                    <span class="text-muted ms-1">· ${s.postName}</span>${flag}${unassignBtn}
+                    <span class="badge bg-light text-dark border me-2">${escapeHtml(s.window.day)}</span>
+                    ${escapeHtml(s.window.startTime)}–${escapeHtml(s.window.endTime)}
+                    <span class="text-muted ms-1">· ${escapeHtml(s.postName)}</span>${flag}${unassignBtn}
                   </li>`
                 }).join('')}
               </ul>`

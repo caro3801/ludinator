@@ -1,3 +1,4 @@
+import { escapeHtml } from '../../../shared/escapeHtml'
 import { Schedule } from '../../domain/model/Schedule'
 import { Volunteer } from '../../domain/model/Volunteer'
 import { Post } from '../../domain/model/Post'
@@ -85,7 +86,7 @@ export class CrewCalendarView extends HTMLElement {
   #renderVolunteerSelect(): string {
     const sortedVolunteers = [...this.#volunteers].sort((a, b) => a.name.value.localeCompare(b.name.value))
     const options = sortedVolunteers.map(v => 
-      `<option value="${v.id}" ${this.#selectedVolunteer === v.id ? 'selected' : ''}>${v.name.value}</option>`
+      `<option value="${escapeHtml(v.id)}" ${this.#selectedVolunteer === v.id ? 'selected' : ''}>${escapeHtml(v.name.value)}</option>`
     ).join('')
     return `
       <div class="d-inline-block">
@@ -135,7 +136,7 @@ export class CrewCalendarView extends HTMLElement {
     }
     
     // Render calendar table
-    const dayHeaders = days.map(day => `<th class="calendar-day-header">${day}</th>`).join('')
+    const dayHeaders = days.map(day => `<th class="calendar-day-header">${escapeHtml(day)}</th>`).join('')
     
     const rows = timeSlots.map(time => {
       const cells = days.map(day => {
@@ -159,11 +160,11 @@ export class CrewCalendarView extends HTMLElement {
           )
           const volunteerNames = sortedVolunteerIds.map(vId => this.#getVolunteerName(vId))
           const volunteersText = volunteerNames.length > 0 
-            ? volunteerNames.join(', ') 
+            ? volunteerNames.map(escapeHtml).join(', ') 
             : '<span class="text-muted">Aucun</span>'
           return `
             <div class="mb-1">
-              <span class="fw-bold">${postName}:</span>
+              <span class="fw-bold">${escapeHtml(postName)}:</span>
               <span class="ms-1">${volunteersText}</span>
             </div>
           `
@@ -172,7 +173,7 @@ export class CrewCalendarView extends HTMLElement {
         return `<td class="calendar-time-slot small">${postHtml}</td>`
       }).join('')
       
-      return `<tr><td class="text-end pe-2 small text-secondary">${time}</td>${cells}</tr>`
+      return `<tr><td class="text-end pe-2 small text-secondary">${escapeHtml(time)}</td>${cells}</tr>`
     }).join('')
     
     return `

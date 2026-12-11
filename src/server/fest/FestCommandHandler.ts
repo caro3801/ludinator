@@ -11,6 +11,7 @@ import { RecordSubCounterEntries } from '../../fest/application/usecases/RecordS
 import { UpdateSubCounterBatch } from '../../fest/application/usecases/UpdateSubCounterBatch'
 import { DeleteSubCounterBatch } from '../../fest/application/usecases/DeleteSubCounterBatch'
 import { FestProjection } from './FestProjection'
+import { validateFestPayload } from './festPayloads'
 import { CURRENT_EDITION } from '../../shared/edition'
 import { ActivityId, FestSlotId, EntryId, RegistrationId, EditionId } from '../../shared/types'
 
@@ -119,6 +120,7 @@ export class FestCommandHandler {
    * Execute a command and return the domain event
    */
   execute(action: string, payload: unknown): FestDomainEvent {
+    validateFestPayload(action, payload)
     const state = this.#projection.rebuild() as FestState
 
     switch (action) {

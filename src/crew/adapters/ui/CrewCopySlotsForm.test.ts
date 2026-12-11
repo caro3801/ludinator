@@ -118,4 +118,14 @@ describe('CrewCopySlotsForm', () => {
     expect(errors).toHaveLength(1)
     expect(errors[0].message).toBe('Copy failed')
   })
+
+  it('renders post names and ids as text, never as HTML', () => {
+    const XSS = '"><img src=x onerror="window.__xss=1">'
+    el.posts = [{ id: 'src', name: { value: 'Source' } }, { id: XSS, name: { value: XSS } }]
+    el.open({ sourcePostId: 'src' })
+    expect(el.querySelector('img')).toBeNull()
+    const option = el.querySelectorAll<HTMLOptionElement>('option')[1]
+    expect(option.value).toBe(XSS)
+    expect(option.textContent).toBe(XSS)
+  })
 })

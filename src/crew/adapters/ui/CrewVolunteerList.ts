@@ -1,3 +1,4 @@
+import { escapeHtml } from '../../../shared/escapeHtml'
 import { VolunteerRepository } from '../../ports/VolunteerRepository'
 import { Volunteer } from '../../domain/model/Volunteer'
 import { VolunteerId } from '../../../shared/types'
@@ -31,14 +32,14 @@ export class CrewVolunteerList extends HTMLElement {
     }
     this.innerHTML = `<ul class="list-group">${(volunteers as Volunteer[]).map(v => `
       <li class="list-group-item d-flex align-items-center gap-2">
-        <span>${v.name.value}</span>
+        <span>${escapeHtml(v.name.value)}</span>
         <button class="btn btn-outline-secondary btn-sm py-0 px-1 ms-auto"
           data-action="edit-volunteer-name"
-          data-volunteer-id="${v.id}"
-          data-name="${v.name.value}">✏️</button>
+          data-volunteer-id="${escapeHtml(v.id)}"
+          data-name="${escapeHtml(v.name.value)}">✏️</button>
         <button class="btn btn-outline-danger btn-sm py-0 px-1"
           data-action="delete-volunteer"
-          data-volunteer-id="${v.id}">🗑</button>
+          data-volunteer-id="${escapeHtml(v.id)}">🗑</button>
       </li>
     `).join('')}</ul>`
   }

@@ -1,3 +1,4 @@
+import { escapeHtml } from '../../../shared/escapeHtml'
 interface Registration {
   id: string
   personName: string
@@ -74,12 +75,12 @@ export class FestEntryForm extends HTMLElement {
       ${this.#registrations.map(r => `
         <li class="list-group-item d-flex align-items-center justify-content-between py-1 px-0 small">
           <span>
-            ${r.personName}
+            ${escapeHtml(r.personName)}
             ${r.waitlisted ? '<span class="badge bg-warning text-dark ms-1" data-waitlisted>liste d\'attente</span>' : ''}
           </span>
           <button class="btn btn-outline-danger btn-sm py-0 px-1"
             data-action="cancel-registration"
-            data-registration-id="${r.id}">✕</button>
+            data-registration-id="${escapeHtml(r.id)}">✕</button>
         </li>
       `).join('')}
     </ul>`

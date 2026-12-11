@@ -1,3 +1,4 @@
+import { escapeHtml } from '../../../shared/escapeHtml'
 interface SubCounterBatch {
   id: string
   timestamp: number
@@ -129,10 +130,10 @@ export class FestEntryCounter extends HTMLElement {
 
     this.innerHTML = `
       <div class="mb-3 p-3 bg-light rounded d-flex gap-4 text-center">
-        <div><div class="fs-4 fw-bold" data-total>${total}</div><div class="small text-muted">Total</div></div>
-        <div><div class="fs-4 fw-bold" data-total-adults>${totalAdults}</div><div class="small text-muted">Adultes</div></div>
-        <div><div class="fs-4 fw-bold" data-total-children>${totalChildren}</div><div class="small text-muted">Enfants</div></div>
-        <div><div class="fs-4 fw-bold">${totalFamilies}</div><div class="small text-muted">Familles</div></div>
+        <div><div class="fs-4 fw-bold" data-total>${escapeHtml(total)}</div><div class="small text-muted">Total</div></div>
+        <div><div class="fs-4 fw-bold" data-total-adults>${escapeHtml(totalAdults)}</div><div class="small text-muted">Adultes</div></div>
+        <div><div class="fs-4 fw-bold" data-total-children>${escapeHtml(totalChildren)}</div><div class="small text-muted">Enfants</div></div>
+        <div><div class="fs-4 fw-bold">${escapeHtml(totalFamilies)}</div><div class="small text-muted">Familles</div></div>
       </div>
 
       <div class="d-flex justify-content-between align-items-center mb-2">
@@ -148,16 +149,16 @@ export class FestEntryCounter extends HTMLElement {
 
   #renderSubCounter(sc: SubCounterData): string {
     return `
-      <div class="border rounded p-2 mb-2" data-sc-id="${sc.id}">
+      <div class="border rounded p-2 mb-2" data-sc-id="${escapeHtml(sc.id)}">
         <div class="d-flex justify-content-between align-items-center mb-2">
-          <span class="fw-semibold">${sc.label}</span>
+          <span class="fw-semibold">${escapeHtml(sc.label)}</span>
           <div class="d-flex align-items-center gap-3">
             <span class="small text-muted">
-              <span data-sc-total>${sc.total}</span> entrées
-              (${sc.totalAdults} adultes, ${sc.totalChildren} enfants)
+              <span data-sc-total>${escapeHtml(sc.total)}</span> entrées
+              (${escapeHtml(sc.totalAdults)} adultes, ${escapeHtml(sc.totalChildren)} enfants)
             </span>
             <button class="btn btn-outline-danger btn-sm py-0 px-2" type="button"
-              data-action="remove-sub-counter" data-sc-id="${sc.id}">✕</button>
+              data-action="remove-sub-counter" data-sc-id="${escapeHtml(sc.id)}">✕</button>
           </div>
         </div>
         <form class="d-flex gap-2 mb-2 align-items-end" data-add-form>
@@ -185,14 +186,14 @@ export class FestEntryCounter extends HTMLElement {
     return `
       <div class="d-flex flex-column gap-2 mb-2">
         ${[...batches].reverse().map(b => `
-          <form class="d-flex gap-2 align-items-center" data-batch-id="${b.id}">
+          <form class="d-flex gap-2 align-items-center" data-batch-id="${escapeHtml(b.id)}">
             <span class="text-muted small text-nowrap">${this.#fmtTime(b.timestamp)}</span>
-            <input class="form-control form-control-sm" type="number" name="adults" value="${b.adults}" min="0" />
-            <input class="form-control form-control-sm" type="number" name="children" value="${b.children}" min="0" />
-            <input class="form-control form-control-sm" type="number" name="families" value="${b.families}" min="0" />
+            <input class="form-control form-control-sm" type="number" name="adults" value="${escapeHtml(b.adults)}" min="0" />
+            <input class="form-control form-control-sm" type="number" name="children" value="${escapeHtml(b.children)}" min="0" />
+            <input class="form-control form-control-sm" type="number" name="families" value="${escapeHtml(b.families)}" min="0" />
             <button class="btn btn-outline-secondary btn-sm py-0 px-2" type="submit">✓</button>
             <button class="btn btn-outline-danger btn-sm py-0 px-2" type="button"
-              data-action="delete-sc-batch" data-batch-id="${b.id}" data-sc-id="${scId}">🗑</button>
+              data-action="delete-sc-batch" data-batch-id="${escapeHtml(b.id)}" data-sc-id="${escapeHtml(scId)}">🗑</button>
           </form>
         `).join('')}
       </div>

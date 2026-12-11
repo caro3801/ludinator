@@ -76,4 +76,14 @@ describe('CrewVolunteerList', () => {
     expect(el.querySelectorAll<HTMLLIElement>('li')).toHaveLength(2)
     expect(el.textContent).not.toContain('Alice')
   })
+
+  it('renders volunteer names and ids as text, never as HTML', async () => {
+    const XSS = '"><img src=x onerror="window.__xss=1">'
+    await el.refresh(repoWith([{ id: XSS, name: { value: XSS } }]))
+    expect(el.querySelector('img')).toBeNull()
+    expect(el.textContent).toContain(XSS)
+    const edit = el.querySelector<HTMLElement>('[data-action="edit-volunteer-name"]')!
+    expect(edit.dataset.name).toBe(XSS)
+    expect(edit.dataset.volunteerId).toBe(XSS)
+  })
 })

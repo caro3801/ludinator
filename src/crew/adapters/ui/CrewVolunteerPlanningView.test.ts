@@ -110,4 +110,16 @@ describe('CrewVolunteerPlanningView', () => {
     const text = el.textContent
     expect(text.indexOf('09:00')).toBeLessThan(text.indexOf('14:00'))
   })
+
+  it('renders days, post and volunteer names as text, never as HTML', async () => {
+    const XSS = '"><img src=x onerror="window.__xss=1">'
+    const volunteer = Volunteer.create(XSS)
+    const post = Post.create(XSS, 2)
+    const slot = post.addSlot(new TimeWindow(XSS, '09:00', '12:00'))
+    const schedule = Schedule.create('edition-2024')
+    schedule.assign(volunteer, slot)
+    await el.refresh(makeRepos({ schedule, volunteers: [volunteer], posts: [post] }), 'edition-2024')
+    expect(el.querySelector('img')).toBeNull()
+    expect(el.textContent).toContain(XSS)
+  })
 })

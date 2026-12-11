@@ -1,3 +1,4 @@
+import { escapeHtml } from '../../../shared/escapeHtml'
 import { ScheduleRepository } from '../../ports/ScheduleRepository'
 import { VolunteerRepository } from '../../ports/VolunteerRepository'
 import { PostRepository } from '../../ports/PostRepository'
@@ -77,8 +78,8 @@ export class CrewStatsView extends HTMLElement {
         </thead>
         <tbody>
           ${volunteerRows.map(r => `
-            <tr data-volunteer-id="${r.id}">
-              <td>${r.name}</td>
+            <tr data-volunteer-id="${escapeHtml(r.id)}">
+              <td>${escapeHtml(r.name)}</td>
               <td class="text-end">${(r.hours % 1 === 0 ? r.hours : r.hours.toFixed(1)) + 'h'}</td>
             </tr>
           `).join('')}
@@ -94,8 +95,8 @@ export class CrewStatsView extends HTMLElement {
         </thead>
         <tbody>
           ${postRows.map(r => `
-            <tr data-post-id="${r.id}">
-              <td>${r.name}</td>
+            <tr data-post-id="${escapeHtml(r.id)}">
+              <td>${escapeHtml(r.name)}</td>
               <td class="text-end">${r.assigned} / ${r.required}</td>
               <td class="text-end">${r.isComplete ? 'Complet' : 'Incomplet'}</td>
             </tr>

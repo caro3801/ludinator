@@ -96,4 +96,14 @@ describe('FestActivityList', () => {
     expect(el.textContent).not.toContain('Quiz')
     expect(el.textContent).toContain('Escape Game')
   })
+
+  it('renders activity names, locations, days and person names as text, never as HTML', async () => {
+    const XSS = '"><img src=x onerror="window.__xss=1">'
+    const a = Activity.create(XSS, XSS)
+    a.addSlot(new TimeWindow(XSS, '10:00', '12:00')).addRegistration(XSS)
+    await el.refresh(repoWith([a]))
+    expect(el.querySelector('img')).toBeNull()
+    expect(el.textContent).toContain(XSS)
+    expect(el.querySelector<HTMLElement>('[data-action="rename-activity"]')!.dataset.name).toBe(XSS)
+  })
 })

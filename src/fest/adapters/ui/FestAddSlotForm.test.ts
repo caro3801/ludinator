@@ -111,4 +111,13 @@ describe('FestAddSlotForm', () => {
     el.querySelector<HTMLFormElement>('form')?.dispatchEvent(new Event('submit'))
     await vi.waitFor(() => expect(errors[0].message).toContain('invalid time'))
   })
+
+  it('renders activity names and ids as text, never as HTML', () => {
+    const XSS = '"><img src=x onerror="window.__xss=1">'
+    el.activities = [{ id: XSS, name: { value: XSS } }]
+    expect(el.querySelector('img')).toBeNull()
+    const option = el.querySelector<HTMLOptionElement>('select[name="activityId"] option')!
+    expect(option.value).toBe(XSS)
+    expect(option.textContent).toBe(XSS)
+  })
 })

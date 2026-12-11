@@ -1,3 +1,4 @@
+import { escapeHtml } from '../../../shared/escapeHtml'
 import { ScheduleRepository } from '../../ports/ScheduleRepository'
 import { VolunteerRepository } from '../../ports/VolunteerRepository'
 import { PostRepository } from '../../ports/PostRepository'
@@ -46,15 +47,15 @@ export class CrewVolunteerPlanningView extends HTMLElement {
 
       return `
         <div class="mb-3">
-          <h6 class="fw-bold mb-1">${volunteer.name.value}</h6>
+          <h6 class="fw-bold mb-1">${escapeHtml(volunteer.name.value)}</h6>
           ${slots.length === 0
             ? '<p class="text-muted small mb-0">Aucun créneau assigné.</p>'
             : `<ul class="list-group list-group-flush">
                 ${slots.map(s => `
                   <li class="list-group-item py-1 px-0 small">
-                    <span class="badge bg-light text-dark border me-2">${s.window.day}</span>
-                    ${s.window.startTime}–${s.window.endTime}
-                    <span class="text-muted ms-1">· ${s.postName}</span>
+                    <span class="badge bg-light text-dark border me-2">${escapeHtml(s.window.day)}</span>
+                    ${escapeHtml(s.window.startTime)}–${escapeHtml(s.window.endTime)}
+                    <span class="text-muted ms-1">· ${escapeHtml(s.postName)}</span>
                   </li>
                 `).join('')}
               </ul>`

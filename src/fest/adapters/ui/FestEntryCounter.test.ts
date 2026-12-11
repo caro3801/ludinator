@@ -106,4 +106,13 @@ describe('FestEntryCounter', () => {
     el.querySelector<HTMLButtonElement>(`button[data-action="remove-sub-counter"][data-sc-id="${sc.id}"]`)?.click()
     await vi.waitFor(() => expect(events).toHaveLength(1))
   })
+
+  it('renders sub-counter labels and ids as text, never as HTML', () => {
+    const XSS = '"><img src=x onerror="window.__xss=1">'
+    const other = EntryLog.create('edition-2024')
+    other.addSubCounter(XSS).addBatch({ adults: 1, children: 0, families: 0 })
+    el.refresh(other)
+    expect(el.querySelector('img')).toBeNull()
+    expect(el.textContent).toContain(XSS)
+  })
 })

@@ -154,4 +154,16 @@ describe('CrewPostList', () => {
     expect(el.textContent).not.toContain('Accueil')
     expect(el.textContent).toContain('Bar')
   })
+
+  it('renders post names, ids and slot days as text, never as HTML', async () => {
+    const XSS = '"><img src=x onerror="window.__xss=1">'
+    const post = { ...makePost(XSS, 1, [{ id: XSS, window: { day: XSS, startTime: '09:00', endTime: '12:00' } }]), id: XSS }
+    const el = document.createElement('crew-post-list') as CrewPostList
+    document.body.appendChild(el)
+    await el.refresh(repoWith([post]))
+    expect(el.querySelector('img')).toBeNull()
+    expect(el.textContent).toContain(XSS)
+    expect(el.querySelector<HTMLElement>('[data-action="edit-post-name"]')!.dataset.name).toBe(XSS)
+    expect(JSON.parse(el.querySelector<HTMLElement>('[data-action="edit-slot"]')!.dataset.slot!).window.day).toBe(XSS)
+  })
 })

@@ -1,3 +1,4 @@
+import { escapeHtml } from '../../../shared/escapeHtml'
 import { PostRepository } from '../../ports/PostRepository'
 import { Post } from '../../domain/model/Post'
 import { PostId } from '../../../shared/types'
@@ -52,33 +53,33 @@ export class CrewPostList extends HTMLElement {
     this.innerHTML = `<ul class="list-group">${(posts as Post[]).map(p => `
       <li class="list-group-item">
         <div class="d-flex align-items-center gap-2">
-          <strong>${p.name.value}</strong>
-          <span class="badge bg-secondary">min ${p.minVolunteers}</span>
+          <strong>${escapeHtml(p.name.value)}</strong>
+          <span class="badge bg-secondary">min ${escapeHtml(p.minVolunteers)}</span>
           <button class="btn btn-outline-primary btn-sm py-0 px-1 ms-auto"
             data-action="copy-slots"
-            data-post-id="${p.id}">📋 Copier</button>
+            data-post-id="${escapeHtml(p.id)}">📋 Copier</button>
           <button class="btn btn-outline-secondary btn-sm py-0 px-1"
             data-action="edit-post-name"
-            data-post-id="${p.id}"
-            data-name="${p.name.value}">✏️ Nom</button>
+            data-post-id="${escapeHtml(p.id)}"
+            data-name="${escapeHtml(p.name.value)}">✏️ Nom</button>
           <button class="btn btn-outline-danger btn-sm py-0 px-1"
             data-action="delete-post"
-            data-post-id="${p.id}">🗑 Poste</button>
+            data-post-id="${escapeHtml(p.id)}">🗑 Poste</button>
         </div>
         ${p.slots.length > 0 ? `
           <ul class="mt-1 mb-0">
             ${p.slots.map(s => `
               <li class="small d-flex align-items-center gap-2 py-1">
-                <span class="text-muted">${s.window.day} ${s.window.startTime}–${s.window.endTime}</span>
+                <span class="text-muted">${escapeHtml(s.window.day)} ${escapeHtml(s.window.startTime)}–${escapeHtml(s.window.endTime)}</span>
                 <button class="btn btn-outline-secondary btn-sm py-0 px-1"
                   data-action="edit-slot"
-                  data-post-id="${p.id}"
-                  data-slot-id="${s.id}"
-                  data-slot='${JSON.stringify({ id: s.id, window: { day: s.window.day, startTime: s.window.startTime, endTime: s.window.endTime } })}'>✏️</button>
+                  data-post-id="${escapeHtml(p.id)}"
+                  data-slot-id="${escapeHtml(s.id)}"
+                  data-slot="${escapeHtml(JSON.stringify({ id: s.id, window: { day: s.window.day, startTime: s.window.startTime, endTime: s.window.endTime } }))}">✏️</button>
                 <button class="btn btn-outline-danger btn-sm py-0 px-1"
                   data-action="delete-slot"
-                  data-post-id="${p.id}"
-                  data-slot-id="${s.id}">🗑</button>
+                  data-post-id="${escapeHtml(p.id)}"
+                  data-slot-id="${escapeHtml(s.id)}">🗑</button>
               </li>
             `).join('')}
           </ul>` : ''}

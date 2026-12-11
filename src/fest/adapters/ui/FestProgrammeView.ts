@@ -1,3 +1,4 @@
+import { escapeHtml } from '../../../shared/escapeHtml'
 interface SlotData {
   day: string
   startTime: string
@@ -101,20 +102,20 @@ export class FestProgrammeView extends HTMLElement {
     }
 
     return Object.entries(byDay).sort(([a], [b]) => a.localeCompare(b)).map(([day, daySlots]) => `
-      <div class="mb-4" data-day="${day}">
-        <h6 class="text-uppercase text-secondary border-bottom pb-1">${day}</h6>
+      <div class="mb-4" data-day="${escapeHtml(day)}">
+        <h6 class="text-uppercase text-secondary border-bottom pb-1">${escapeHtml(day)}</h6>
         <div class="list-group list-group-flush">
           ${daySlots.map(s => `
             <div class="list-group-item px-0" data-slot>
               <div class="d-flex align-items-start gap-3">
-                <span class="text-nowrap fw-bold small">${s.startTime}–${s.endTime}</span>
+                <span class="text-nowrap fw-bold small">${escapeHtml(s.startTime)}–${escapeHtml(s.endTime)}</span>
                 <div class="flex-fill">
-                  <span class="fw-semibold">${s.activityName}</span>
-                  ${s.location ? `<span class="text-muted small ms-2">· ${s.location}</span>` : ''}
+                  <span class="fw-semibold">${escapeHtml(s.activityName)}</span>
+                  ${s.location ? `<span class="text-muted small ms-2">· ${escapeHtml(s.location)}</span>` : ''}
                 </div>
                 <span class="small ${s.isOverCapacity ? 'text-danger fw-bold' : 'text-muted'}"
                   ${s.isOverCapacity ? 'data-overcapacity' : ''}>
-                  ${s.registrationCount}${s.maxParticipants ? ` / ${s.maxParticipants}` : ''} inscrit${s.registrationCount !== 1 ? 's' : ''}${s.isOverCapacity ? ' ⚠' : ''}
+                  ${s.registrationCount}${s.maxParticipants ? ` / ${escapeHtml(s.maxParticipants)}` : ''} inscrit${s.registrationCount !== 1 ? 's' : ''}${s.isOverCapacity ? ' ⚠' : ''}
                 </span>
               </div>
             </div>

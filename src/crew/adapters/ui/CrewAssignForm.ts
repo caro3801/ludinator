@@ -1,3 +1,4 @@
+import { escapeHtml } from '../../../shared/escapeHtml'
 interface UseCase<T, R> {
   execute(params: T): Promise<R>
 }
@@ -84,10 +85,10 @@ export class CrewAssignForm extends HTMLElement {
     this.innerHTML = `
       <form>
         <select name="volunteerId" required>
-          ${sortedVolunteers.map(v => `<option value="${v.id}">${v.name.value}</option>`).join('')}
+          ${sortedVolunteers.map(v => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.name.value)}</option>`).join('')}
         </select>
         <select name="postId" required>
-          ${sortedPosts.map(p => `<option value="${p.id}">${p.name.value}</option>`).join('')}
+          ${sortedPosts.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name.value)}</option>`).join('')}
         </select>
         <select name="slotId" required>
           ${this.#slotsFor(firstPost?.id)}
@@ -117,7 +118,7 @@ export class CrewAssignForm extends HTMLElement {
     const post = this.#posts.find(p => p.id === postId)
     if (!post?.slots?.length) return ''
     return post.slots.map(s =>
-      `<option value="${s.id}">${s.window.day} ${s.window.startTime}–${s.window.endTime}</option>`
+      `<option value="${escapeHtml(s.id)}">${escapeHtml(s.window.day)} ${escapeHtml(s.window.startTime)}–${escapeHtml(s.window.endTime)}</option>`
     ).join('')
   }
 

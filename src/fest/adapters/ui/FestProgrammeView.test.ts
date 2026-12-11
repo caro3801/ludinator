@@ -110,4 +110,13 @@ describe('FestProgrammeView', () => {
       expect(Array.from(el.querySelectorAll('[data-slot]'))).toHaveLength(0)
     })
   })
+
+  it('renders activity names, locations and days as text, never as HTML', async () => {
+    const XSS = '"><img src=x onerror="window.__xss=1">'
+    const a = Activity.create(XSS, XSS)
+    a.addSlot(new TimeWindow(XSS, '10:00', '12:00'))
+    await el.refresh(repoWith([a]), { nowFn: AT_10H })
+    expect(el.querySelector('img')).toBeNull()
+    expect(el.textContent).toContain(XSS)
+  })
 })

@@ -152,4 +152,13 @@ describe('CrewAssignForm', () => {
       expect(el.querySelector<HTMLSelectElement>('select[name="slotId"]')?.value).toBe('s-2')
     })
   })
+
+  it('renders volunteer, post and slot labels as text, never as HTML', () => {
+    const XSS = '"><img src=x onerror="window.__xss=1">'
+    el.volunteers = [{ id: XSS, name: { value: XSS } }]
+    el.posts = [{ id: XSS, name: { value: XSS }, slots: [{ id: XSS, window: { day: XSS, startTime: '09:00', endTime: '12:00' } }] }]
+    expect(el.querySelector('img')).toBeNull()
+    const values = Array.from(el.querySelectorAll<HTMLOptionElement>('option')).map(o => o.value)
+    expect(values.filter(v => v === XSS)).toHaveLength(3)
+  })
 })

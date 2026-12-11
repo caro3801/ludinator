@@ -137,4 +137,13 @@ describe('CrewAddSlotForm', () => {
     el.querySelector('form')?.dispatchEvent(new Event('submit'))
     await vi.waitFor(() => expect(errors[0].message).toContain('startTime'))
   })
+
+  it('renders post names and ids as text, never as HTML', () => {
+    const XSS = '"><img src=x onerror="window.__xss=1">'
+    el.posts = [{ id: XSS, name: { value: XSS } }] as typeof posts
+    expect(el.querySelector('img')).toBeNull()
+    const option = el.querySelector<HTMLOptionElement>('select[name="postId"] option')!
+    expect(option.value).toBe(XSS)
+    expect(option.textContent).toBe(XSS)
+  })
 })

@@ -171,6 +171,23 @@ describe('ConnectionGateway', () => {
     expect(anonymous.sent).toEqual([])
   })
 
+  it('a malformed staff payload answers bad-request: no event, no broadcast', async () => {
+    const admin = await connect('admin-token')
+    const { activityId, slotId } = await createActivityWithSlot(admin)
+    const staff = await connect('staff-token')
+    const before = eventCount()
+
+    await gateway.message(staff, cmd('r1', 'fest', 'RegisterToActivity', { activityId, slotId, personName: 'x'.repeat(101) }))
+    await gateway.message(staff, cmd('r2', 'fest', 'RegisterToActivity', { activityId, slotId, personName: 42 }))
+
+    expect(staff.sent).toEqual([
+      { id: 'r1', ok: false, error: 'bad-request' },
+      { id: 'r2', ok: false, error: 'bad-request' },
+    ])
+    expect(admin.sent).toEqual([])
+    expect(eventCount()).toBe(before)
+  })
+
   it('expired identity is refused, then a new auth lets the same command pass', async () => {
     const admin = await connect('admin-token')
     const { activityId, slotId } = await createActivityWithSlot(admin)

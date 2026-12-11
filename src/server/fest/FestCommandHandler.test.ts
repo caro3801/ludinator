@@ -3,6 +3,7 @@ import { FestCommandHandler } from './FestCommandHandler'
 import { FestProjection } from './FestProjection'
 import { EventStore } from '../EventStore'
 import { CURRENT_EDITION } from '../../shared/edition'
+import { BadRequestError } from '../BadRequestError'
 
 describe('FestCommandHandler', () => {
   let store: EventStore
@@ -86,5 +87,12 @@ describe('FestCommandHandler', () => {
 
   it('throws on unknown action', () => {
     expect(() => handler.execute('UnknownAction', {})).toThrow('Unknown action')
+  })
+
+  it('a malformed staff payload throws BadRequestError before reaching the domain', () => {
+    expect(() => handler.execute('RegisterToActivity', { activityId: 'a', slotId: 's', personName: 'x'.repeat(101) }))
+      .toThrow(BadRequestError)
+    expect(() => handler.execute('RecordSubCounterEntries', { subCounterId: 'sc', adults: -1, children: 0, families: 0 }))
+      .toThrow(BadRequestError)
   })
 })

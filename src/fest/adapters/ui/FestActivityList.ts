@@ -1,3 +1,4 @@
+import { escapeHtml } from '../../../shared/escapeHtml'
 export class FestActivityList extends HTMLElement {
   connectedCallback() {
     this.addEventListener('click', (e: Event) => {
@@ -33,33 +34,33 @@ export class FestActivityList extends HTMLElement {
       return
     }
     this.innerHTML = activities.map(a => `
-      <div class="card mb-3" data-activity-item data-activity-id="${a.id}">
+      <div class="card mb-3" data-activity-item data-activity-id="${escapeHtml(a.id)}">
         <div class="card-header d-flex align-items-center gap-2">
-          <strong>${a.name.value}</strong>
-          ${a.location ? `<span class="text-muted small">· ${a.location}</span>` : ''}
+          <strong>${escapeHtml(a.name.value)}</strong>
+          ${a.location ? `<span class="text-muted small">· ${escapeHtml(a.location)}</span>` : ''}
           <div class="ms-auto d-flex gap-1">
             <button class="btn btn-outline-secondary btn-sm py-0 px-1"
               data-action="rename-activity"
-              data-activity-id="${a.id}"
-              data-name="${a.name.value}">✏️</button>
+              data-activity-id="${escapeHtml(a.id)}"
+              data-name="${escapeHtml(a.name.value)}">✏️</button>
             <button class="btn btn-outline-danger btn-sm py-0 px-1"
               data-action="delete-activity"
-              data-activity-id="${a.id}">🗑</button>
+              data-activity-id="${escapeHtml(a.id)}">🗑</button>
           </div>
         </div>
         ${a.slots.length ? `
           <ul class="list-group list-group-flush">
             ${a.slots.map(s => `
               <li class="list-group-item small d-flex align-items-center gap-2">
-                <span class="badge bg-secondary">${s.window.day}</span>
-                <span>${s.window.startTime}–${s.window.endTime}</span>
-                ${s.maxParticipants ? `<span class="text-muted">max ${s.maxParticipants}</span>` : ''}
+                <span class="badge bg-secondary">${escapeHtml(s.window.day)}</span>
+                <span>${escapeHtml(s.window.startTime)}–${escapeHtml(s.window.endTime)}</span>
+                ${s.maxParticipants ? `<span class="text-muted">max ${escapeHtml(s.maxParticipants)}</span>` : ''}
                 <span class="ms-auto d-flex align-items-center gap-3">
-                  <span class="${s.isOverCapacity ? 'text-danger fw-bold' : ''}">${s.registrationCount} inscrit${s.registrationCount > 1 ? 's' : ''}${s.maxParticipants ? ` / ${s.maxParticipants}` : ''}${s.isOverCapacity ? ' ⚠' : ''}</span>
+                  <span class="${s.isOverCapacity ? 'text-danger fw-bold' : ''}">${s.registrationCount} inscrit${s.registrationCount > 1 ? 's' : ''}${s.maxParticipants ? ` / ${escapeHtml(s.maxParticipants)}` : ''}${s.isOverCapacity ? ' ⚠' : ''}</span>
                   <button class="btn btn-outline-primary btn-sm py-0 px-2"
                     data-action="add-entry"
-                    data-activity-id="${a.id}"
-                    data-slot-id="${s.id}"
+                    data-activity-id="${escapeHtml(a.id)}"
+                    data-slot-id="${escapeHtml(s.id)}"
                     data-registrations="${encodeURIComponent(JSON.stringify(s.registrations.map(r => ({ id: r.id, personName: r.personName, waitlisted: r.waitlisted }))))}">+ Entrées</button>
                 </span>
               </li>
