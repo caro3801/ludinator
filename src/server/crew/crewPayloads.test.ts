@@ -80,4 +80,13 @@ describe('validateCrewPayload (SetEditionDays)', () => {
     for (const payload of [null, 'x', []]) rejects('SetEditionDays', payload)
     for (const dates of [undefined, 'x', 42, [1], ['a', null]]) rejects('SetEditionDays', { dates })
   })
+
+  it('TakeSlot and LeaveSlot require a non-empty slotId', () => {
+    for (const action of ['TakeSlot', 'LeaveSlot']) {
+      expect(() => validateCrewPayload(action, { slotId: 's1' })).not.toThrow()
+      expect(() => validateCrewPayload(action, { slotId: '' })).toThrow(BadRequestError)
+      expect(() => validateCrewPayload(action, {})).toThrow(BadRequestError)
+      expect(() => validateCrewPayload(action, null)).toThrow(BadRequestError)
+    }
+  })
 })

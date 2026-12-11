@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { EventStore } from '../EventStore'
 import { CommandDispatcher } from '../CommandDispatcher'
 import { ServerWebSocket, Server } from 'bun'
+import type { Actor } from '../auth/domain/Actor'
 
 describe('Crew integration', () => {
   let store: EventStore
@@ -191,5 +192,38 @@ describe('Crew integration', () => {
     ws1.send(JSON.stringify({ id: 'cmd-unlink', module: 'crew', action: 'UnlinkAccount', payload: { accountId: 'kc-1' } }))
     const unlinked = await unlinkedPromise
     expect(unlinked.accountLinks).toEqual([])
+  })
+})
+
+describe('Crew integration: staff taking the last place', () => {
+  it('the first TakeSlot succeeds, the second is refused with slot-full and the log holds one assignment', async () => {
+    const store = new EventStore(':memory:')
+    store.append({ id: 'days', module: 'crew', type: 'EditionDaysSet', aggregateId: null, payload: { dates: ['2026-07-04'] }, occurredAt: '2024-01-01T00:00:00.000Z' })
+    const dispatcher = new CommandDispatcher(store)
+    const admin: Actor = { id: 'admin-1', role: 'admin' }
+    const acks: { id: string, ok: boolean, error?: string }[] = []
+    const sink = { send: (m: string) => { const msg = JSON.parse(m); if ('ok' in msg) acks.push(msg) } }
+    const send = (id: string, action: string, payload: unknown, actor: Actor) =>
+      dispatcher.handle(sink, { id, module: 'crew', action, payload }, [], actor)
+    const state = () => dispatcher.snapshots().find(s => s.module === 'crew')!.data as {
+      volunteers: { id: string }[], posts: { id: string, slots: { id: string }[] }[], schedule: { assignments: unknown[] } | null }
+
+    await send('v1', 'CreateVolunteer', { name: 'Tom' }, admin)
+    await send('v2', 'CreateVolunteer', { name: 'Léa' }, admin)
+    const [tom, lea] = state().volunteers
+    await send('l1', 'LinkAccount', { accountId: 'u-tom', accountName: 'Tom', volunteerId: tom.id }, admin)
+    await send('l2', 'LinkAccount', { accountId: 'u-lea', accountName: 'Léa', volunteerId: lea.id }, admin)
+    await send('p1', 'CreatePost', { name: 'Bar', minVolunteers: 1 }, admin)
+    const postId = state().posts[0].id
+    await send('s1', 'AddSlotToPost', { postId, day: 'samedi', startTime: '19:00', endTime: '21:00' }, admin)
+    const slotId = state().posts[0].slots[0].id
+    acks.length = 0
+
+    await send('t1', 'TakeSlot', { slotId }, { id: 'u-tom', role: 'staff' })
+    await send('t2', 'TakeSlot', { slotId }, { id: 'u-lea', role: 'staff' })
+
+    expect(acks).toEqual([{ id: 't1', ok: true }, { id: 't2', ok: false, error: 'slot-full' }])
+    expect(state().schedule!.assignments).toHaveLength(1)
+    expect(store.replayModule('crew').filter(e => e.type === 'VolunteerAssigned')).toHaveLength(1)
   })
 })

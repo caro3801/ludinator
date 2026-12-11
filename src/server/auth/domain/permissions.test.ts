@@ -18,9 +18,12 @@ describe('canExecute', () => {
     expect(canExecute('staff', 'crew', 'UnlinkAccount')).toBe(false)
     expect(canExecute('admin', 'crew', 'UnlinkAccount')).toBe(true)
   })
-  it('volunteer presence is admin only', () => {
-    expect(canExecute('staff', 'crew', 'SetVolunteerPresence')).toBe(false)
-    expect(canExecute('admin', 'crew', 'SetVolunteerPresence')).toBe(true)
+  it('staff can take and leave slots and set presence (the handler checks ownership)', () => {
+    for (const action of ['TakeSlot', 'LeaveSlot', 'SetVolunteerPresence']) {
+      expect(canExecute('staff', 'crew', action)).toBe(true)
+      expect(canExecute('admin', 'crew', action)).toBe(true)
+    }
+    expect(canExecute('staff', 'crew', 'AssignVolunteer')).toBe(false)
   })
   it('post location and minimum are admin only', () => {
     for (const action of ['UpdatePostLocation', 'UpdatePostMinVolunteers']) {

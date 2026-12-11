@@ -393,4 +393,92 @@ describe('CrewCommandHandler', () => {
       await expect(handler.execute('UnlinkAccount', null, ADMIN)).rejects.toBeInstanceOf(BadRequestError)
     })
   })
+
+  describe('staff own slots', () => {
+    const STAFF: Actor = { id: 'u-tom', role: 'staff' }
+    let n = 0
+    const run = async (action: string, payload: unknown, actor: Actor = ADMIN) => {
+      const event = await handler.execute(action, payload, actor)
+      store.append({ ...event, id: `own-${++n}` })
+      return event
+    }
+    let tomId: string, leaId: string, slotId: string
+
+    beforeEach(async () => {
+      n = 0
+      await run('CreateVolunteer', { name: 'Tom' })
+      await run('CreateVolunteer', { name: 'Léa' })
+      const vs = projection.rebuild().volunteers
+      tomId = vs[0].id
+      leaId = vs[1].id
+      await run('LinkAccount', { accountId: 'u-tom', accountName: 'Tom', volunteerId: tomId })
+      await run('CreatePost', { name: 'Bar', minVolunteers: 2 })
+      const postId = projection.rebuild().posts[0].id
+      await run('AddSlotToPost', { postId, day: 'samedi', startTime: '19:00', endTime: '21:00' })
+      slotId = projection.rebuild().posts[0].slots[0].id
+    })
+
+    const assigned = () => (projection.rebuild().schedule?.assignments ?? []).map((a: { volunteerId: string }) => a.volunteerId)
+
+    it('TakeSlot assigns the volunteer linked to the account', async () => {
+      await run('TakeSlot', { slotId }, STAFF)
+      expect(assigned()).toEqual([tomId])
+    })
+
+    it('TakeSlot ignores a volunteerId in the payload', async () => {
+      await run('TakeSlot', { slotId, volunteerId: leaId }, STAFF)
+      expect(assigned()).toEqual([tomId])
+    })
+
+    it('an admin account with a link takes the slot for its own volunteer', async () => {
+      await run('LinkAccount', { accountId: 'admin-1', accountName: 'Léa', volunteerId: leaId })
+      await run('TakeSlot', { slotId, volunteerId: tomId }, ADMIN)
+      expect(assigned()).toEqual([leaId])
+    })
+
+    it('an account without link is refused with forbidden and nothing is appended', async () => {
+      const before = store.replayModule('crew').length
+      await expect(handler.execute('TakeSlot', { slotId }, { id: 'u-nobody', role: 'staff' })).rejects.toThrow('forbidden')
+      await expect(handler.execute('LeaveSlot', { slotId }, { id: 'u-nobody', role: 'staff' })).rejects.toThrow('forbidden')
+      await expect(handler.execute('TakeSlot', { slotId }, ADMIN)).rejects.toThrow('forbidden')
+      expect(store.replayModule('crew').length).toBe(before)
+    })
+
+    it('TakeSlot refuses an unknown slot', async () => {
+      await expect(handler.execute('TakeSlot', { slotId: 'nope' }, STAFF)).rejects.toThrow('Slot not found')
+    })
+
+    it('TakeSlot is refused with slot-full once the minimum is reached', async () => {
+      await run('AssignVolunteer', { volunteerId: leaId, slotId })
+      await run('CreateVolunteer', { name: 'Inès' })
+      const inesId = projection.rebuild().volunteers[2].id
+      await run('AssignVolunteer', { volunteerId: inesId, slotId })
+      await expect(handler.execute('TakeSlot', { slotId }, STAFF)).rejects.toThrow('slot-full')
+    })
+
+    it('LeaveSlot removes only the own assignment; leaving when not assigned is refused', async () => {
+      await run('AssignVolunteer', { volunteerId: leaId, slotId })
+      await expect(handler.execute('LeaveSlot', { slotId }, STAFF)).rejects.toThrow('not assigned')
+      await run('TakeSlot', { slotId }, STAFF)
+      await run('LeaveSlot', { slotId, volunteerId: leaId }, STAFF)
+      expect(assigned()).toEqual([leaId])
+    })
+
+    it('LeaveSlot with no schedule yet is refused with not assigned', async () => {
+      await expect(handler.execute('LeaveSlot', { slotId }, STAFF)).rejects.toThrow('not assigned')
+    })
+
+    it('rejects a missing slotId with BadRequestError', async () => {
+      await expect(handler.execute('TakeSlot', {}, STAFF)).rejects.toBeInstanceOf(BadRequestError)
+      await expect(handler.execute('LeaveSlot', { slotId: '' }, STAFF)).rejects.toBeInstanceOf(BadRequestError)
+    })
+
+    it('SetVolunteerPresence: staff for self accepted, for another forbidden, admin for anyone accepted', async () => {
+      const presence = { kind: 'allDay' }
+      expect((await handler.execute('SetVolunteerPresence', { volunteerId: tomId, day: 'samedi', presence }, STAFF)).type).toBe('VolunteerPresenceSet')
+      await expect(handler.execute('SetVolunteerPresence', { volunteerId: leaId, day: 'samedi', presence }, STAFF)).rejects.toThrow('forbidden')
+      await expect(handler.execute('SetVolunteerPresence', { volunteerId: tomId, day: 'samedi', presence }, { id: 'u-nobody', role: 'staff' })).rejects.toThrow('forbidden')
+      expect((await handler.execute('SetVolunteerPresence', { volunteerId: leaId, day: 'samedi', presence }, ADMIN)).type).toBe('VolunteerPresenceSet')
+    })
+  })
 })
