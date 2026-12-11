@@ -13,7 +13,8 @@ export interface StartedApp {
 
 export interface StartAppDeps {
   start?: () => Promise<AuthStart>
-  createWs?: (getToken: () => Promise<string>) => WsClient
+  /** `queueKey`: the user's own offline queue (`ludinator:queue:<sub>`). */
+  createWs?: (getToken: () => Promise<string>, queueKey: string) => WsClient
   /** The page's shell; `undefined` → the `<app-shell>` of the document, `null` → none. */
   shell?: AppShell | null
   /** Where `[data-requires-role]` elements are looked for; defaults to the document. */
@@ -21,9 +22,14 @@ export interface StartAppDeps {
 }
 
 /** Same URL as the pages use: the page host, `/ws`, secure when the page is. */
-function pageWsClient(getToken: () => Promise<string>): WsClient {
+function pageWsClient(getToken: () => Promise<string>, queueKey: string): WsClient {
   const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-  return new WsClient(`${wsProtocol}//${window.location.host}/ws`, { getToken })
+  return new WsClient(`${wsProtocol}//${window.location.host}/ws`, { getToken, queueKey })
+}
+
+/** One offline queue per account: a command typed by one user is never replayed under another. */
+function queueKeyFor(user: CurrentUser): string {
+  return `ludinator:queue:${user.id}`
 }
 
 const REQUIRES_ROLE = 'data-requires-role'
@@ -112,7 +118,7 @@ export async function startApp(deps: StartAppDeps = {}): Promise<StartedApp | nu
 
   const { session } = started
   const { user } = session
-  const ws = createWs(() => session.getToken())
+  const ws = createWs(() => session.getToken(), queueKeyFor(user))
   hideForbidden(root, user.role)
   if (shell) {
     shell.user = user
@@ -120,8 +126,13 @@ export async function startApp(deps: StartAppDeps = {}): Promise<StartedApp | nu
     shell.addEventListener(LOGOUT_REQUESTED, () => logout(() => session.logout()))
     // Only a refusal on rights: domain errors (overlap, validation) and 'internal' are not about rights.
     ws.onCommandRejected(rejection => { if (rejection.error === 'forbidden') shell.notifyRejected() })
-    // The role was removed mid-session; other auth errors keep retrying and show in the sync badge.
-    ws.onAuthFailed(error => { if (error === 'no-role') shell.problem = 'no-role' })
   }
+  // The role was removed mid-session: same blocked page as a no-role start.
+  // Other auth errors keep retrying and show in the sync badge.
+  ws.onAuthFailed(error => {
+    if (error !== 'no-role') return
+    hidePageContent(root, shell)
+    if (shell) shell.problem = 'no-role'
+  })
   return { user, ws }
 }

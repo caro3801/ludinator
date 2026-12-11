@@ -219,6 +219,55 @@ describe('WsClient identified connection', () => {
     return { client, ws, getToken }
   }
 
+  describe('per-user queue (queueKey)', () => {
+    const KEY_A = 'ludinator:queue:user-a'
+    const KEY_B = 'ludinator:queue:user-b'
+    const entry = (id: string, module = 'crew', action = 'CreatePost') =>
+      ({ id, module, action, payload: {}, timestamp: Date.now(), retries: 0 })
+
+    async function connectedAs(queueKey: string) {
+      const client = new WsClient('ws://localhost:8080/ws', { getToken: tokens(), queueKey })
+      const ws = MockWebSocket.getLast()!
+      open(ws)
+      await flush()
+      receive(ws, { type: 'auth', ok: true, user })
+      await flush()
+      return { client, ws }
+    }
+
+    it("persists and replays only the signed-in user's queue", async () => {
+      localStorage.setItem(KEY_A, JSON.stringify([entry('a1')]))
+      localStorage.setItem(KEY_B, JSON.stringify([entry('b1')]))
+      const { client, ws } = await connectedAs(KEY_B)
+      expect(commandsSent(ws).map(c => c.id)).toEqual(['b1'])
+      client.send('crew', 'CreatePost', {}).catch(() => {})
+      expect(JSON.parse(localStorage.getItem(KEY_B)!)).toHaveLength(2)
+      expect(JSON.parse(localStorage.getItem(KEY_A)!).map((c: { id: string }) => c.id)).toEqual(['a1'])
+    })
+
+    it('drops the legacy un-keyed queue on start, without replaying it', async () => {
+      localStorage.setItem('ludinator:queue', JSON.stringify([entry('legacy')]))
+      const { ws } = await connectedAs(KEY_A)
+      expect(localStorage.getItem('ludinator:queue')).toBeNull()
+      expect(commandsSent(ws)).toEqual([])
+    })
+
+    it('never replays a queued admin command: it is dropped and reported', async () => {
+      localStorage.setItem(KEY_A, JSON.stringify([entry('x1', 'admin', 'ResetModule'), entry('c1')]))
+      const rejected = vi.fn()
+      const client = new WsClient('ws://localhost:8080/ws', { getToken: tokens(), queueKey: KEY_A })
+      client.onCommandRejected(rejected)
+      const ws = MockWebSocket.getLast()!
+      open(ws)
+      await flush()
+      receive(ws, { type: 'auth', ok: true, user })
+      await flush()
+      expect(commandsSent(ws).map(c => c.id)).toEqual(['c1'])
+      expect(JSON.parse(localStorage.getItem(KEY_A)!).map((c: { id: string }) => c.id)).toEqual(['c1'])
+      expect(rejected).toHaveBeenCalledWith({ module: 'admin', action: 'ResetModule', error: 'not-replayed' })
+    })
+  })
+
   it('sends auth on open and no command before auth ok', async () => {
     const { client, ws } = await connected()
     client.send('crew', 'CreatePost', {}).catch(() => {})
@@ -707,16 +756,40 @@ describe('WsClient.sendNow (irreversible commands: never queued, never replayed)
     expect(rejected).toHaveBeenCalledWith({ module: 'admin', action: 'ResetModule', error: 'forbidden' })
   })
 
-  it('an expired token on the ack rejects (no silent replay later)', async () => {
+  it('an unauthenticated ack (server never ran it) re-identifies and retries the command once', async () => {
     const { client, ws } = await opened()
     receive(ws, { type: 'auth', ok: true, user })
     const promise = client.sendNow('admin', 'ResetModule', { module: 'crew' })
     const [cmd] = commandsSent(ws)
     receive(ws, { id: cmd.id, ok: false, error: 'unauthenticated' })
+    await flush()
+    const auths = ws.send.mock.calls.map(c => JSON.parse(c[0] as string)).filter(m => m.type === 'auth')
+    expect(auths).toHaveLength(2)
+    expect(commandsSent(ws)).toHaveLength(1)
+
+    receive(ws, { type: 'auth', ok: true, user })
+    await flush()
+    const sent = commandsSent(ws)
+    expect(sent).toHaveLength(2)
+    expect(sent[1]).toMatchObject({ module: 'admin', action: 'ResetModule', payload: { module: 'crew' } })
+    receive(ws, { id: sent[1].id, ok: true })
+    await expect(promise).resolves.toEqual({})
+    expect(rawQueue()).toBeNull()
+  })
+
+  it('a second unauthenticated ack rejects: only one retry, never more', async () => {
+    const { client, ws } = await opened()
+    receive(ws, { type: 'auth', ok: true, user })
+    const promise = client.sendNow('admin', 'ResetModule', { module: 'crew' })
+    receive(ws, { id: commandsSent(ws)[0].id, ok: false, error: 'unauthenticated' })
+    await flush()
+    receive(ws, { type: 'auth', ok: true, user })
+    await flush()
+    receive(ws, { id: commandsSent(ws)[1].id, ok: false, error: 'unauthenticated' })
     await expect(promise).rejects.toThrow('unauthenticated')
     receive(ws, { type: 'auth', ok: true, user })
     await flush()
-    expect(commandsSent(ws)).toHaveLength(1)
+    expect(commandsSent(ws)).toHaveLength(2)
   })
 
   it('a connection lost before the ack rejects with connection-lost (outcome unknown), never replays', async () => {

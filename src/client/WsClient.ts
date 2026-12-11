@@ -2,7 +2,8 @@ import { generateId } from '../shared/generateId'
 import { EventId } from '../shared/types'
 import type { Role } from '../shared/auth/role'
 
-const QUEUE_KEY = 'ludinator:queue'
+/** Pre-account queue key: shared by whoever used the browser. Dropped, never replayed, when a per-user key is used. */
+const LEGACY_QUEUE_KEY = 'ludinator:queue'
 const NOT_CONNECTED = 'WebSocket not connected'
 const OFFLINE = 'offline'
 const CONNECTION_LOST = 'connection-lost'
@@ -10,6 +11,11 @@ const CONNECTION_LOST = 'connection-lost'
 interface DirectCommand {
   module: string
   action: string
+  payload: unknown
+  /** True once retried after an `unauthenticated` ack. */
+  retried: boolean
+  /** Waiting for re-identification before its single retry. */
+  awaitingAuth: boolean
   resolve: (data: unknown) => void
   reject: (err: Error) => void
 }
@@ -58,19 +64,24 @@ export interface CommandRejection {
 
 export interface WsClientOptions {
   getToken?: () => Promise<string>
+  /** localStorage key of the offline queue, one per user (`ludinator:queue:<sub>`). */
+  queueKey?: string
 }
+
+/** Never replayed from the offline queue: irreversible, they go through sendNow only. */
+const NEVER_REPLAYED_MODULES: readonly string[] = ['admin']
 
 interface ConnectionInfo {
   connected: boolean
   queueLength: number
 }
 
-function loadQueue(): QueueCommand[] {
-  try { return JSON.parse(localStorage.getItem(QUEUE_KEY) ?? '[]') } catch { return [] }
+function readQueue(key: string): QueueCommand[] {
+  try { return JSON.parse(localStorage.getItem(key) ?? '[]') } catch { return [] }
 }
 
-function saveQueue(queue: QueueCommand[]): void {
-  localStorage.setItem(QUEUE_KEY, JSON.stringify(queue))
+function writeQueue(key: string, queue: QueueCommand[]): void {
+  localStorage.setItem(key, JSON.stringify(queue))
 }
 
 /**
@@ -80,6 +91,7 @@ function saveQueue(queue: QueueCommand[]): void {
  */
 export class WsClient {
   readonly #url: string
+  readonly #queueKey: string
   #ws: WebSocket | null = null
   #connected: boolean = false
   #pendingAcks: Map<EventId, { resolve: () => void; reject: (err: Error) => void }> = new Map()
@@ -103,10 +115,21 @@ export class WsClient {
   constructor(url: string, options: WsClientOptions = {}) {
     this.#url = url
     this.#getToken = options.getToken
+    this.#queueKey = options.queueKey ?? LEGACY_QUEUE_KEY
+    // Another user's commands (or nobody's) must never be replayed under this identity.
+    if (this.#queueKey !== LEGACY_QUEUE_KEY) localStorage.removeItem(LEGACY_QUEUE_KEY)
     this.#connectionPromise = new Promise((resolve) => {
       this.#connectionResolve = resolve
     })
     this.#connect()
+  }
+
+  #loadQueue(): QueueCommand[] {
+    return readQueue(this.#queueKey)
+  }
+
+  #saveQueue(queue: QueueCommand[]): void {
+    writeQueue(this.#queueKey, queue)
   }
 
   #markConnected(): void {
@@ -115,6 +138,7 @@ export class WsClient {
     this.#notifyConnection()
     this.#connectionResolve?.()
     this.#connectionResolve = null
+    this.#retryDirect()
     this.#flushQueue()
   }
 
@@ -229,7 +253,7 @@ export class WsClient {
           this.#authenticate()
           return
         }
-        const queued = loadQueue().find(c => c.id === ackMsg.id)
+        const queued = this.#loadQueue().find(c => c.id === ackMsg.id)
         this.#removeFromQueue(ackMsg.id)
         this.#notifyConnection()
         if (!ackMsg.ok && queued) {
@@ -272,15 +296,32 @@ export class WsClient {
       return true
     }
     const error = ackMsg.error ?? 'Unknown error'
-    if (error === 'unauthenticated' && this.#getToken) {
-      // Token expired: re-identify, but never replay this command behind the caller's back.
+    if (error === 'unauthenticated' && this.#getToken && !direct.retried) {
+      // Token expired: the server did not run it. Re-identify, then retry it once (see #retryDirect).
+      this.#direct.set(ackMsg.id, { ...direct, retried: true, awaitingAuth: true })
       this.#markDisconnected()
       this.#authenticate()
-    } else {
+      return true
+    }
+    if (error !== 'unauthenticated') {
       for (const h of this.#rejectedHandlers) h({ module: direct.module, action: direct.action, error })
+    } else {
+      this.#markDisconnected()
+      this.#authenticate()
     }
     direct.reject(new Error(error))
     return true
+  }
+
+  /** After re-identification, resends the sendNow commands refused as unauthenticated (once each). */
+  #retryDirect(): void {
+    const ws = this.#ws
+    if (!ws || ws.readyState !== WebSocket.OPEN) return
+    for (const [id, direct] of this.#direct) {
+      if (!direct.awaitingAuth) continue
+      this.#direct.set(id, { ...direct, awaitingAuth: false })
+      ws.send(JSON.stringify({ id, module: direct.module, action: direct.action, payload: direct.payload }))
+    }
   }
 
   #rejectDirect(error: Error): void {
@@ -298,22 +339,22 @@ export class WsClient {
   }
 
   #notifyConnection(): void {
-    const queue = loadQueue()
+    const queue = this.#loadQueue()
     for (const h of this.#connectionHandlers) {
       h({ connected: this.#connected, queueLength: queue.length })
     }
   }
 
   #removeFromQueue(id: EventId): void {
-    const queue = loadQueue()
+    const queue = this.#loadQueue()
     const updated = queue.filter(c => c.id !== id)
-    saveQueue(updated)
+    this.#saveQueue(updated)
   }
 
   #incrementRetry(id: EventId): void {
-    const queue = loadQueue()
+    const queue = this.#loadQueue()
     const updated = queue.map(c => c.id === id ? { ...c, retries: c.retries + 1 } : c)
-    saveQueue(updated)
+    this.#saveQueue(updated)
   }
 
   /** Registers a waiter on an ack; a replayed command keeps its original caller waiting on the same ack. */
@@ -338,12 +379,16 @@ export class WsClient {
   }
 
   async #flushQueue(): Promise<void> {
-    const queue = loadQueue()
+    const queue = this.#loadQueue()
     if (queue.length === 0) return
 
     for (const cmd of queue) {
+      if (NEVER_REPLAYED_MODULES.includes(cmd.module)) {
+        this.#dropUnreplayable(cmd)
+        continue
+      }
       if (this.#sending.has(cmd.id)) continue
-      if (!loadQueue().some(c => c.id === cmd.id)) continue
+      if (!this.#loadQueue().some(c => c.id === cmd.id)) continue
         
       try {
         this.#sending.add(cmd.id)
@@ -354,6 +399,13 @@ export class WsClient {
         this.#notifyConnection()
       }
     }
+  }
+
+  /** An irreversible command found in the queue: removed, never sent, and reported. */
+  #dropUnreplayable(cmd: QueueCommand): void {
+    this.#removeFromQueue(cmd.id)
+    this.#notifyConnection()
+    for (const h of this.#rejectedHandlers) h({ module: cmd.module, action: cmd.action, error: 'not-replayed' })
   }
 
   async send(module: string, action: string, payload: unknown = {}): Promise<unknown> {
@@ -367,9 +419,9 @@ export class WsClient {
     }
     
     // Always queue the command for persistence
-    const queue = loadQueue()
+    const queue = this.#loadQueue()
     queue.push(cmd)
-    saveQueue(queue)
+    this.#saveQueue(queue)
     this.#notifyConnection()
     
     // If connected, send immediately
@@ -410,7 +462,7 @@ export class WsClient {
     if (!this.#connected || !ws || ws.readyState !== WebSocket.OPEN) throw new Error(OFFLINE)
     const id = generateId()
     return new Promise((resolve, reject) => {
-      this.#direct.set(id, { module, action, resolve, reject })
+      this.#direct.set(id, { module, action, payload, retried: false, awaitingAuth: false, resolve, reject })
       ws.send(JSON.stringify({ id, module, action, payload }))
     })
   }

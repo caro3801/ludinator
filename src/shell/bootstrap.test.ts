@@ -28,7 +28,7 @@ class FakeWs {
   readonly rejected: Array<(r: CommandRejection) => void> = []
   readonly authFailed: Array<(error: string) => void> = []
   readonly connection: Array<(info: { connected: boolean; queueLength: number }) => void> = []
-  constructor(readonly getToken: () => Promise<string>) {}
+  constructor(readonly getToken: () => Promise<string>, readonly queueKey: string) {}
   onCommandRejected(cb: (r: CommandRejection) => void): void { this.rejected.push(cb) }
   onAuthFailed(cb: (error: string) => void): void { this.authFailed.push(cb) }
   onConnectionChange(cb: (info: { connected: boolean; queueLength: number }) => void): void { this.connection.push(cb) }
@@ -59,12 +59,12 @@ function ready(user: CurrentUser): { session: FakeAuthSession; start: () => Prom
   return { session, start: async () => ({ kind: 'ready', session }) }
 }
 
-function fakeWsFactory(): { created: FakeWs[]; createWs: (getToken: () => Promise<string>) => WsClient } {
+function fakeWsFactory(): { created: FakeWs[]; createWs: (getToken: () => Promise<string>, queueKey: string) => WsClient } {
   const created: FakeWs[] = []
   return {
     created,
-    createWs: getToken => {
-      const ws = new FakeWs(getToken)
+    createWs: (getToken, queueKey) => {
+      const ws = new FakeWs(getToken, queueKey)
       created.push(ws)
       return ws as unknown as WsClient
     },
@@ -85,6 +85,12 @@ describe('startApp', () => {
       expect(created).toHaveLength(1)
       expect(await created[0]!.getToken()).toBe('tok')
       expect(result).toEqual({ user: STAFF, ws: created[0] })
+    })
+
+    it("keys the offline queue by the signed-in user's id", async () => {
+      const { created, createWs } = fakeWsFactory()
+      await startApp({ start: ready(STAFF).start, createWs, shell: mountShell() })
+      expect(created[0]!.queueKey).toBe('ludinator:queue:u-staff')
     })
 
     it('gives the shell the user and the connection', async () => {
@@ -200,6 +206,18 @@ describe('startApp', () => {
       expect(shell.problem).toBe('no-role')
     })
 
+    it('hides the page content when the role is removed mid-session, not on other auth errors', async () => {
+      const shell = mountShell()
+      const root = page()
+      const { created, createWs } = fakeWsFactory()
+      await startApp({ start: ready(ADMIN).start, createWs, shell, root })
+      created[0]!.failAuth('invalid-token')
+      expect(hidden('everyone')).toBe(false)
+      created[0]!.failAuth('no-role')
+      expect(hidden('everyone')).toBe(true)
+      expect(hidden('admin-only')).toBe(true)
+    })
+
     it('uses the <app-shell> of the page by default', async () => {
       const shell = mountShell()
       await startApp({ start: ready(ADMIN).start, createWs: fakeWsFactory().createWs })
@@ -231,6 +249,12 @@ describe('startApp', () => {
         const result = await startApp({ start: ready(STAFF).start, shell: null })
         expect(result!.ws).toBeInstanceOf(WsClient)
         expect(FakeWebSocket.urls).toEqual([`ws://${location.host}/ws`])
+      })
+
+      it('the default WsClient uses the per-user queue key and drops the legacy queue', async () => {
+        localStorage.setItem('ludinator:queue', '[]')
+        await startApp({ start: ready(STAFF).start, shell: null })
+        expect(localStorage.getItem('ludinator:queue')).toBeNull()
       })
     })
   })
