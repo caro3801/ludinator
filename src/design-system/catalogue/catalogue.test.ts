@@ -200,6 +200,73 @@ describe('catalogue', () => {
     expect(media).toMatch(/select\.ds-field__input\s*\{[^}]*background-image: none/)
   })
 
+  it('has a Puce de filtre section: a pressed chip with a check icon, an unpressed one without, a warning chip, in a named group', () => {
+    mount()
+    expect(document.getElementById('ds-chips')?.textContent).toBe('Puce de filtre')
+    const group = document.querySelector('.ds-chips[role="group"]')!
+    expect(group.getAttribute('aria-label')).toBeTruthy()
+    const chips = [...group.querySelectorAll<HTMLButtonElement>('button.ds-chip')]
+    expect(chips.length).toBeGreaterThanOrEqual(3)
+    for (const c of chips) {
+      expect(c.type).toBe('button')
+      expect(['true', 'false']).toContain(c.getAttribute('aria-pressed'))
+      const hasCheck = c.querySelector('ds-icon[name="check"]') !== null
+      expect(hasCheck).toBe(c.getAttribute('aria-pressed') === 'true')
+    }
+    expect(chips.some(c => c.getAttribute('aria-pressed') === 'true')).toBe(true)
+    expect(chips.some(c => c.getAttribute('aria-pressed') === 'false')).toBe(true)
+    // The warning variant: unpressed shows the warning icon, pressed shows the check like any chip.
+    expect(group.querySelector('.ds-chip.ds-chip--warning[aria-pressed="false"] ds-icon[name="warning"]')).not.toBeNull()
+    const pressedWarning = group.querySelector('.ds-chip.ds-chip--warning[aria-pressed="true"]')
+    expect(pressedWarning?.querySelector('ds-icon[name="check"]')).not.toBeNull()
+    expect(pressedWarning?.querySelector('ds-icon[name="warning"]')).toBeNull()
+  })
+
+  it('has a Section repliable section: details > summary with a chevron icon', () => {
+    mount()
+    expect(document.getElementById('ds-disclosures')?.textContent).toBe('Section repliable')
+    const d = document.querySelector('details.ds-disclosure')!
+    const summary = d.querySelector(':scope > summary.ds-disclosure__summary')!
+    expect(summary.querySelector('ds-icon[name="chevron-down"]')).not.toBeNull()
+    expect(summary.textContent?.trim()).not.toBe('')
+    expect(d.children.length).toBeGreaterThan(1)
+  })
+
+  it('has a Zone de texte section: a labelled textarea styled as a field with its error container', () => {
+    mount()
+    expect(document.getElementById('ds-textareas')?.textContent).toBe('Zone de texte')
+    const area = document.querySelector<HTMLTextAreaElement>('textarea.ds-field__input')!
+    expect(area.labels?.[0].textContent).toBeTruthy()
+    expect(area.closest('.ds-field')?.querySelector('.ds-field__error[aria-live]')).not.toBeNull()
+  })
+
+  it('chip.css: 44px target, bold pressed state, warning variant, focus-free of literals, imported by index.css', () => {
+    const css = readFileSync('src/design-system/components/chip.css', 'utf8')
+    expect(css).toMatch(ruleSetting('.ds-chip', 'min-block-size:\\s*var\\(--target-min\\)'))
+    expect(css).toMatch(ruleSetting('.ds-chip[aria-pressed="true"]', 'font-weight:\\s*var\\(--font-weight-bold\\)'))
+    // Pressed is unmistakable: a filled accent chip (like the selected segmented option), whatever the variant.
+    expect(css).toMatch(ruleSetting('.ds-chip[aria-pressed="true"]', 'background:\\s*var\\(--color-accent\\);'))
+    expect(css).toMatch(ruleSetting('.ds-chip[aria-pressed="true"]', 'color:\\s*var\\(--color-on-accent\\)'))
+    expect(css).toMatch(ruleSetting('.ds-chip[aria-pressed="true"]', 'border-color:\\s*var\\(--color-accent\\)'))
+    expect(css).toContain('.ds-chip--warning')
+    expect(css).toMatch(ruleSetting('.ds-chips', 'flex-wrap:\\s*wrap'))
+    expect(readFileSync('src/design-system/index.css', 'utf8')).toContain('./components/chip.css')
+  })
+
+  it('disclosure.css: hides the native marker, rotates the chevron when open, min target, imported by index.css', () => {
+    const css = readFileSync('src/design-system/components/disclosure.css', 'utf8')
+    expect(css).toMatch(ruleSetting('.ds-disclosure__summary', 'min-block-size:\\s*var\\(--target-min\\)'))
+    expect(css).toMatch(ruleSetting('.ds-disclosure__summary', 'list-style:\\s*none'))
+    expect(css).toContain('::-webkit-details-marker')
+    expect(css).toMatch(/\.ds-disclosure\[open\][^{]*ds-icon[^{]*\{[^}]*rotate/)
+    expect(readFileSync('src/design-system/index.css', 'utf8')).toContain('./components/disclosure.css')
+  })
+
+  it('field.css: a textarea has a 6-line minimum height', () => {
+    const css = readFileSync('src/design-system/components/field.css', 'utf8')
+    expect(css).toMatch(ruleSetting('textarea.ds-field__input', 'min-block-size:\\s*calc\\(6 \\* 1lh\\)'))
+  })
+
   it('has unique ids in the catalogue', () => {
     mount()
     const ids = [...document.querySelectorAll('[id]')].map(e => e.id)

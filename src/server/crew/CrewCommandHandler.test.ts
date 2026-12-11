@@ -15,6 +15,8 @@ describe('CrewCommandHandler', () => {
     store = new EventStore(':memory:')
     projection = new CrewProjection(store)
     handler = new CrewCommandHandler(projection)
+    // Slots only sit on festival days: 2026-07-04 is a samedi.
+    store.append({ id: 'days', module: 'crew', type: 'EditionDaysSet', aggregateId: null, payload: { dates: ['2026-07-04'] }, occurredAt: '2024-01-01T00:00:00.000Z' })
   })
 
   it('CreateVolunteer returns VolunteerCreated', async () => {
@@ -37,6 +39,44 @@ describe('CrewCommandHandler', () => {
   it('AddSlotToPost throws when post not found', async () => {
     await expect(handler.execute('AddSlotToPost', { postId: 'x', day: 'samedi', startTime: '09:00', endTime: '12:00' }))
       .rejects.toThrow('Post not found')
+  })
+
+  describe('slot input validation (new input strict, old log lenient)', () => {
+    const seedLegacyPost = () => {
+      const badSlot = { id: 's-old', postId: 'p-old', window: { day: '', startTime: '', endTime: '' } }
+      store.append({ id: 'e1', module: 'crew', type: 'PostCreated', aggregateId: 'p-old', payload: { id: 'p-old', name: 'Bar', minVolunteers: 1, slots: [] }, occurredAt: '2024-01-01T10:00:00.000Z' })
+      store.append({ id: 'e2', module: 'crew', type: 'SlotAddedToPost', aggregateId: 'p-old', payload: { id: 'p-old', name: 'Bar', minVolunteers: 1, slots: [badSlot] }, occurredAt: '2024-01-01T10:00:01.000Z' })
+    }
+
+    it.each([
+      { day: '', startTime: '09:00', endTime: '12:00' },
+      { day: 'samedi', startTime: '', endTime: '12:00' },
+      { day: 'samedi', startTime: '09:00', endTime: '25:00' },
+    ])('AddSlotToPost refuses %j with a ValidationError', async input => {
+      const postEvent = await handler.execute('CreatePost', { name: 'Accueil', minVolunteers: 1 })
+      store.append({ ...postEvent, id: 'p', occurredAt: new Date().toISOString() })
+      const postId = projection.rebuild().posts[0].id
+      await expect(handler.execute('AddSlotToPost', { postId, ...input })).rejects.toBeInstanceOf(ValidationError)
+    })
+
+    it('an old log holding a malformed slot still replays and accepts new valid slots', async () => {
+      seedLegacyPost()
+      expect(projection.rebuild().posts[0].slots).toHaveLength(1)
+      const event = await handler.execute('AddSlotToPost', { postId: 'p-old', day: 'samedi', startTime: '09:00', endTime: '12:00' })
+      expect((event.payload as { slots: unknown[] }).slots).toHaveLength(2)
+    })
+
+    it('assigning to a valid slot works next to an old malformed slot', async () => {
+      seedLegacyPost()
+      const slotEvent = await handler.execute('AddSlotToPost', { postId: 'p-old', day: 'samedi', startTime: '09:00', endTime: '12:00' })
+      store.append({ ...slotEvent, id: 'e3', occurredAt: '2024-01-01T10:00:02.000Z' })
+      const volEvent = await handler.execute('CreateVolunteer', { name: 'Alice' })
+      store.append({ ...volEvent, id: 'e4', occurredAt: '2024-01-01T10:00:03.000Z' })
+      const state = projection.rebuild()
+      const slotId = state.posts[0].slots.find(s => s.id !== 's-old')!.id
+      const event = await handler.execute('AssignVolunteer', { volunteerId: state.volunteers[0].id, slotId })
+      expect(event.type).toBe('VolunteerAssigned')
+    })
   })
 
   it('AssignVolunteer throws when volunteer not found', async () => {
@@ -91,6 +131,31 @@ describe('CrewCommandHandler', () => {
     expect((event.payload as { editionId: string }).editionId).toBe(CURRENT_EDITION.id)
   })
 
+  it('AssignVolunteer and UpdateSlotInPost refuse overlaps', async () => {
+    let n = 0
+    const apply = async (action: string, payload: unknown) => {
+      const event = await handler.execute(action, payload)
+      store.append({ ...event, id: String(++n), occurredAt: new Date().toISOString() })
+    }
+    await apply('CreatePost', { name: 'Bar', minVolunteers: 1 })
+    const postId = projection.rebuild().posts[0].id
+    await apply('AddSlotToPost', { postId, day: 'samedi', startTime: '10:00', endTime: '12:00' })
+    await apply('AddSlotToPost', { postId, day: 'samedi', startTime: '19:00', endTime: '21:00' })
+    await apply('CreateVolunteer', { name: 'Alice' })
+    const { volunteers, posts } = projection.rebuild()
+    const [s1, s2] = posts[0].slots
+    await apply('AssignVolunteer', { volunteerId: volunteers[0].id, slotId: s1.id })
+    await apply('AssignVolunteer', { volunteerId: volunteers[0].id, slotId: s2.id })
+    // moving s1 onto 18:00-20:00 would overlap Alice's other slot s2
+    await expect(handler.execute('UpdateSlotInPost', { postId, slotId: s1.id, day: 'samedi', startTime: '18:00', endTime: '20:00' }))
+      .rejects.toThrow(volunteers[0].id)
+    // a slot moved onto Alice's window blocks assigning her to it
+    await apply('AddSlotToPost', { postId, day: 'samedi', startTime: '11:00', endTime: '13:00' })
+    const s3 = projection.rebuild().posts[0].slots.find(s => s.window.startTime === '11:00')!
+    await expect(handler.execute('AssignVolunteer', { volunteerId: volunteers[0].id, slotId: s3.id }))
+      .rejects.toThrow('already has a slot overlapping')
+  })
+
   it('CopySlotsToPost throws when source post not found', async () => {
     const targetPost = await handler.execute('CreatePost', { name: 'Bar', minVolunteers: 1 })
     store.append({ ...targetPost, id: '1', occurredAt: new Date().toISOString() })
@@ -135,6 +200,153 @@ describe('CrewCommandHandler', () => {
   it('throws on unknown action', () => {
     expect(() => handler.execute('UnknownAction', {})).toThrow('Unknown action')
   })
+  describe('volunteer presence', () => {
+    const appendEvent = (event: { type: string; module: string; aggregateId: string | null; payload: unknown; occurredAt: string }, id: string) =>
+      store.append({ ...event, id })
+
+    it('SetVolunteerPresence returns VolunteerPresenceSet and projects it, lowercasing the day', async () => {
+      appendEvent(await handler.execute('CreateVolunteer', { name: 'Alice' }), '1')
+      const volunteerId = projection.rebuild().volunteers[0].id
+      const event = await handler.execute('SetVolunteerPresence', { volunteerId, day: 'Samedi', presence: { kind: 'absent' } })
+      expect(event.type).toBe('VolunteerPresenceSet')
+      appendEvent(event, '2')
+      expect(projection.rebuild().presences).toEqual({ [volunteerId]: { samedi: { kind: 'absent' } } })
+    })
+
+    it('refuses an unknown volunteer and a reversed range with ValidationError', async () => {
+      await expect(handler.execute('SetVolunteerPresence', { volunteerId: 'x', day: 'samedi', presence: { kind: 'allDay' } }))
+        .rejects.toBeInstanceOf(ValidationError)
+      appendEvent(await handler.execute('CreateVolunteer', { name: 'Alice' }), '1')
+      const volunteerId = projection.rebuild().volunteers[0].id
+      await expect(handler.execute('SetVolunteerPresence', { volunteerId, day: 'samedi', presence: { kind: 'range', from: '17:00', to: '14:00' } }))
+        .rejects.toBeInstanceOf(ValidationError)
+    })
+
+    it('rejects a malformed payload with BadRequestError', async () => {
+      await expect(handler.execute('SetVolunteerPresence', { volunteerId: 'v1', day: 'samedi', presence: { kind: 'maybe' } }))
+        .rejects.toBeInstanceOf(BadRequestError)
+    })
+  })
+
+  describe('edition days', () => {
+    it('SetEditionDays returns EditionDaysSet built from the normalised dates, and projects it', async () => {
+      const event = await handler.execute('SetEditionDays', { dates: ['2026-07-05', '2026-07-04'], extra: 'x' })
+      expect(event.type).toBe('EditionDaysSet')
+      expect(event.payload).toEqual({ dates: ['2026-07-04', '2026-07-05'] })
+      store.append({ ...event, id: '1' })
+      expect(projection.rebuild().editionDays).toEqual(['2026-07-04', '2026-07-05'])
+    })
+
+    it('refuses invalid or same-named dates with ValidationError and a malformed payload with BadRequestError', async () => {
+      await expect(handler.execute('SetEditionDays', { dates: ['2026-02-30'] })).rejects.toBeInstanceOf(ValidationError)
+      await expect(handler.execute('SetEditionDays', { dates: ['2026-07-04', '2026-07-11'] })).rejects.toBeInstanceOf(ValidationError)
+      await expect(handler.execute('SetEditionDays', { dates: 'x' })).rejects.toBeInstanceOf(BadRequestError)
+    })
+  })
+
+  describe('festival days only', () => {
+    let n = 0
+    const apply = async (action: string, payload: unknown) => {
+      const event = await handler.execute(action, payload)
+      store.append({ ...event, id: `fd-${++n}`, occurredAt: new Date().toISOString() })
+    }
+    const postWithSlot = async () => {
+      await apply('CreatePost', { name: 'Bar', minVolunteers: 1 })
+      const postId = projection.rebuild().posts[0].id
+      await apply('AddSlotToPost', { postId, day: 'samedi', startTime: '10:00', endTime: '12:00' })
+      return postId
+    }
+
+    it('AddSlotToPost refuses a day outside the festival', async () => {
+      await apply('CreatePost', { name: 'Bar', minVolunteers: 1 })
+      const postId = projection.rebuild().posts[0].id
+      await expect(handler.execute('AddSlotToPost', { postId, day: 'dimanche', startTime: '10:00', endTime: '12:00' }))
+        .rejects.toThrow(new ValidationError('Ce jour ne fait pas partie du festival.'))
+    })
+
+    it('AddSlotToPost asks for the festival days when none is configured', async () => {
+      const bareStore = new EventStore(':memory:')
+      const bareProjection = new CrewProjection(bareStore)
+      const bareHandler = new CrewCommandHandler(bareProjection)
+      const created = await bareHandler.execute('CreatePost', { name: 'Bar', minVolunteers: 1 })
+      bareStore.append({ ...created, id: 'b1', occurredAt: new Date().toISOString() })
+      await expect(bareHandler.execute('AddSlotToPost', { postId: bareProjection.rebuild().posts[0].id, day: 'samedi', startTime: '10:00', endTime: '12:00' }))
+        .rejects.toThrow(new ValidationError("Indique d'abord les jours du festival."))
+    })
+
+    it('UpdateSlotInPost refuses moving a slot outside the festival', async () => {
+      const postId = await postWithSlot()
+      const slotId = projection.rebuild().posts[0].slots[0].id
+      await expect(handler.execute('UpdateSlotInPost', { postId, slotId, day: 'lundi', startTime: '10:00', endTime: '12:00' }))
+        .rejects.toThrow(new ValidationError('Ce jour ne fait pas partie du festival.'))
+    })
+
+    it('SetEditionDays can add a day while uncovered legacy slots exist', async () => {
+      store.append({ id: 'l1', module: 'crew', type: 'PostCreated', aggregateId: 'p-old', payload: { id: 'p-old', name: 'Old', minVolunteers: 1, slots: [] }, occurredAt: '2024-01-01T10:00:00.000Z' })
+      store.append({ id: 'l2', module: 'crew', type: 'SlotAddedToPost', aggregateId: 'p-old', payload: { id: 'p-old', name: 'Old', minVolunteers: 1, slots: [{ id: 's-old', postId: 'p-old', window: { day: 'lundi', startTime: '09:00', endTime: '10:00' } }] }, occurredAt: '2024-01-01T10:00:01.000Z' })
+      expect((await handler.execute('SetEditionDays', { dates: ['2026-07-04', '2026-07-05'] })).type).toBe('EditionDaysSet')
+    })
+
+    it('SetEditionDays refuses removing a day that still has slots, then accepts once the slot is gone', async () => {
+      const postId = await postWithSlot()
+      await expect(handler.execute('SetEditionDays', { dates: ['2026-07-05'] }))
+        .rejects.toThrow(new ValidationError("Ce jour a encore 1 créneau : supprime-les ou déplace-les d'abord."))
+      const slotId = projection.rebuild().posts[0].slots[0].id
+      await apply('RemoveSlotFromPost', { postId, slotId })
+      expect((await handler.execute('SetEditionDays', { dates: ['2026-07-05'] })).type).toBe('EditionDaysSet')
+    })
+
+    it('CopySlotsToPost refuses legacy slots outside the festival, and replay stays lenient', async () => {
+      store.append({ id: 'l1', module: 'crew', type: 'PostCreated', aggregateId: 'p-old', payload: { id: 'p-old', name: 'Old', minVolunteers: 1, slots: [] }, occurredAt: '2024-01-01T10:00:00.000Z' })
+      store.append({ id: 'l2', module: 'crew', type: 'SlotAddedToPost', aggregateId: 'p-old', payload: { id: 'p-old', name: 'Old', minVolunteers: 1, slots: [{ id: 's-old', postId: 'p-old', window: { day: 'lundi', startTime: '09:00', endTime: '10:00' } }] }, occurredAt: '2024-01-01T10:00:01.000Z' })
+      await apply('CreatePost', { name: 'New', minVolunteers: 1 })
+      const target = projection.rebuild().posts.find(p => p.name === 'New')!.id
+      expect(projection.rebuild().posts.find(p => p.id === 'p-old')!.slots).toHaveLength(1)
+      await expect(handler.execute('CopySlotsToPost', { sourcePostId: 'p-old', targetPostId: target }))
+        .rejects.toThrow(new ValidationError('Ce jour ne fait pas partie du festival.'))
+    })
+  })
+
+  describe('post location and minimum', () => {
+    const appendEvent = (event: { type: string; module: string; aggregateId: string | null; payload: unknown; occurredAt: string }, id: string) =>
+      store.append({ ...event, id })
+
+    it('UpdatePostLocation trims, projects, and survives a later slot change', async () => {
+      appendEvent(await handler.execute('CreatePost', { name: 'Accueil', minVolunteers: 1 }), '1')
+      const postId = projection.rebuild().posts[0].id
+      const event = await handler.execute('UpdatePostLocation', { postId, location: '  Grande tente, côté scène ', extra: 'x' })
+      expect(event.type).toBe('PostLocationUpdated')
+      expect(event.payload).toEqual({ postId, location: 'Grande tente, côté scène' })
+      appendEvent(event, '2')
+      appendEvent(await handler.execute('AddSlotToPost', { postId, day: 'samedi', startTime: '09:00', endTime: '12:00' }), '3')
+      const post = projection.rebuild().posts[0]
+      expect(post.location).toBe('Grande tente, côté scène')
+      expect(post.slots).toHaveLength(1)
+    })
+
+    it('UpdatePostLocation refuses 121 characters and an unknown post', async () => {
+      appendEvent(await handler.execute('CreatePost', { name: 'Accueil', minVolunteers: 1 }), '1')
+      const postId = projection.rebuild().posts[0].id
+      await expect(handler.execute('UpdatePostLocation', { postId, location: 'a'.repeat(121) })).rejects.toBeInstanceOf(ValidationError)
+      await expect(handler.execute('UpdatePostLocation', { postId: 'nope', location: 'x' })).rejects.toThrow()
+    })
+
+    it('UpdatePostMinVolunteers projects 3 and refuses 0', async () => {
+      appendEvent(await handler.execute('CreatePost', { name: 'Accueil', minVolunteers: 1 }), '1')
+      const postId = projection.rebuild().posts[0].id
+      await expect(handler.execute('UpdatePostMinVolunteers', { postId, minVolunteers: 0 })).rejects.toBeInstanceOf(ValidationError)
+      const event = await handler.execute('UpdatePostMinVolunteers', { postId, minVolunteers: 3 })
+      expect(event.payload).toEqual({ postId, minVolunteers: 3 })
+      appendEvent(event, '2')
+      expect(projection.rebuild().posts[0].minVolunteers).toBe(3)
+    })
+
+    it('rejects malformed payloads with BadRequestError', async () => {
+      await expect(handler.execute('UpdatePostLocation', { postId: 'p', location: 3 })).rejects.toBeInstanceOf(BadRequestError)
+      await expect(handler.execute('UpdatePostMinVolunteers', { postId: 'p', minVolunteers: '3' })).rejects.toBeInstanceOf(BadRequestError)
+    })
+  })
+
   describe('account links', () => {
     const appendEvent = (event: { type: string; module: string; aggregateId: string | null; payload: unknown; occurredAt: string }, id: string) =>
       store.append({ ...event, id })

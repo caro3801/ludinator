@@ -12,6 +12,8 @@ describe('Crew integration', () => {
 
   beforeAll(async () => {
     store = new EventStore(':memory:')
+    // Slots only sit on festival days: 2026-07-04 is a samedi.
+    store.append({ id: 'days', module: 'crew', type: 'EditionDaysSet', aggregateId: null, payload: { dates: ['2026-07-04'] }, occurredAt: '2024-01-01T00:00:00.000Z' })
     dispatcher = new CommandDispatcher(store)
     const clients = new Set<ServerWebSocket<unknown>>()
 
@@ -119,6 +121,38 @@ describe('Crew integration', () => {
 
     expect(finalState.schedule.assignments).toHaveLength(1)
     expect(finalState.schedule.assignments[0].volunteerId).toBe(volunteerId)
+  })
+
+  it('an overlapping AssignVolunteer is refused with ok:false and nothing is appended', async () => {
+    const state = dispatcher.snapshots().find(s => s.module === 'crew')!.data as { posts: { id: string }[], volunteers: { id: string }[] }
+    const postId = state.posts[0].id
+    const volunteerId = state.volunteers[0].id
+
+    // Alice is already on samedi 10:00-14:00: add a slot overlapping it
+    const slotAck = new Promise<{ ok: boolean }>(resolve => {
+      ws1.addEventListener('message', ({ data }) => {
+        const msg = JSON.parse(data as string)
+        if (msg.id === 'cmd-overlap-slot') resolve(msg)
+      })
+    })
+    ws1.send(JSON.stringify({ id: 'cmd-overlap-slot', module: 'crew', action: 'AddSlotToPost', payload: { postId, day: 'samedi', startTime: '13:00', endTime: '15:00' } }))
+    expect((await slotAck).ok).toBe(true)
+    const slots = (dispatcher.snapshots().find(s => s.module === 'crew')!.data as { posts: { slots: { id: string }[] }[] }).posts[0].slots
+    const overlapping = slots[1].id
+
+    const before = store.replayModule('crew').length
+    const ackPromise = new Promise<{ ok: boolean, error?: string }>(resolve => {
+      ws1.addEventListener('message', ({ data }) => {
+        const msg = JSON.parse(data as string)
+        if (msg.id === 'cmd-overlap') resolve(msg)
+      })
+    })
+    ws1.send(JSON.stringify({ id: 'cmd-overlap', module: 'crew', action: 'AssignVolunteer', payload: { volunteerId, slotId: overlapping } }))
+    const ack = await ackPromise
+
+    expect(ack.ok).toBe(false)
+    expect(ack.error).toContain(volunteerId)
+    expect(store.replayModule('crew')).toHaveLength(before)
   })
 
   it('validation error returns ok:false ack', async () => {

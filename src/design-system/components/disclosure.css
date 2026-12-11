@@ -1,0 +1,21 @@
+/* Collapsible section: <details class="ds-disclosure"><summary class="ds-disclosure__summary"><ds-icon name="chevron-down">…</summary>…</details> */
+.ds-disclosure {
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.ds-disclosure__summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--target-min);
+  padding: var(--space-2) var(--space-4);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text);
+  list-style: none;
+  cursor: pointer;
+}
+.ds-disclosure__summary::-webkit-details-marker { display: none; }
+.ds-disclosure__summary ds-icon { transition: transform var(--duration); }
+.ds-disclosure[open] > .ds-disclosure__summary ds-icon { transform: rotate(180deg); }
+.ds-disclosure > :not(summary) { padding: var(--space-2) var(--space-4) var(--space-4); }

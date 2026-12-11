@@ -1,5 +1,8 @@
 import { Assignment } from './Assignment'
 import { TimeWindow } from './TimeWindow'
+import { findOverlap, SlotWindows } from './overlap'
+import { ConflictError } from '../errors/ConflictError'
+import { ValidationError } from '../errors/ValidationError'
 import { generateId } from '../../../shared/generateId'
 import { EditionId, ScheduleId } from '../../../shared/types'
 
@@ -17,7 +20,13 @@ export class Schedule {
   get id(): ScheduleId { return this.#id }
   get editionId(): EditionId { return this.#editionId }
 
-  assign(volunteer: { id: string }, slot: { id: string, window: TimeWindow }): Assignment {
+  assign(volunteer: { id: string }, slot: { id: string, window: TimeWindow }, windows: SlotWindows): Assignment {
+    if (this.#assignments.some(a => a.volunteerId === volunteer.id && a.slotId === slot.id)) {
+      throw new ValidationError('already assigned')
+    }
+    if (findOverlap(volunteer.id, slot.window, this.#assignments, windows) !== null) {
+      throw new ConflictError(volunteer.id, slot.window)
+    }
     const assignment = Assignment.create(volunteer.id, slot.id, slot.window)
     this.#assignments.push(assignment)
     return assignment
@@ -41,29 +50,6 @@ export class Schedule {
 
   removeAssignmentsForVolunteer(volunteerId: string): void {
     this.#assignments = this.#assignments.filter(a => a.volunteerId !== volunteerId)
-  }
-
-  getConflicts(): { volunteerId: string, slotIdA: string, slotIdB: string }[] {
-    const conflicts: { volunteerId: string, slotIdA: string, slotIdB: string }[] = []
-    const byVolunteer: Record<string, Assignment[]> = {}
-    for (const a of this.#assignments) {
-      byVolunteer[a.volunteerId] ??= []
-      byVolunteer[a.volunteerId].push(a)
-    }
-    for (const assignments of Object.values(byVolunteer)) {
-      for (let i = 0; i < assignments.length; i++) {
-        for (let j = i + 1; j < assignments.length; j++) {
-          if (assignments[i].window.overlaps(assignments[j].window)) {
-            conflicts.push({
-              volunteerId: assignments[i].volunteerId,
-              slotIdA: assignments[i].slotId,
-              slotIdB: assignments[j].slotId,
-            })
-          }
-        }
-      }
-    }
-    return conflicts
   }
 
   toJSON(): { id: ScheduleId, editionId: EditionId, assignments: unknown[] } {

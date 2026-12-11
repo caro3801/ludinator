@@ -1,4 +1,5 @@
 import { VolunteerId, PostId, ScheduleId, SlotId, EditionId } from '../../shared/types'
+import type { Presence } from './model/Presence'
 
 interface VolunteerJSON {
   id: VolunteerId
@@ -9,6 +10,7 @@ interface PostJSON {
   id: PostId
   name: string
   minVolunteers: number
+  location?: string
   slots: { id: SlotId, postId: PostId, window: { day: string, startTime: string, endTime: string } }[]
 }
 
@@ -84,6 +86,34 @@ export class PostNameUpdated {
   constructor({ post, occurredAt = new Date().toISOString() }: { post: PostJSON; occurredAt?: string }) {
     this.aggregateId = post.id
     this.payload = post
+    this.occurredAt = occurredAt
+  }
+}
+
+export class PostLocationUpdated {
+  readonly type = 'PostLocationUpdated'
+  readonly module = 'crew'
+  readonly aggregateId: PostId
+  readonly payload: { postId: PostId; location: string }
+  readonly occurredAt: string
+
+  constructor({ postId, location, occurredAt = new Date().toISOString() }: { postId: PostId; location: string; occurredAt?: string }) {
+    this.aggregateId = postId
+    this.payload = { postId, location }
+    this.occurredAt = occurredAt
+  }
+}
+
+export class PostMinVolunteersUpdated {
+  readonly type = 'PostMinVolunteersUpdated'
+  readonly module = 'crew'
+  readonly aggregateId: PostId
+  readonly payload: { postId: PostId; minVolunteers: number }
+  readonly occurredAt: string
+
+  constructor({ postId, minVolunteers, occurredAt = new Date().toISOString() }: { postId: PostId; minVolunteers: number; occurredAt?: string }) {
+    this.aggregateId = postId
+    this.payload = { postId, minVolunteers }
     this.occurredAt = occurredAt
   }
 }
@@ -217,6 +247,33 @@ export class AccountUnlinked {
   constructor({ accountId, occurredAt = new Date().toISOString() }: { accountId: string; occurredAt?: string }) {
     this.aggregateId = accountId
     this.payload = { accountId }
+    this.occurredAt = occurredAt
+  }
+}
+
+export class VolunteerPresenceSet {
+  readonly type = 'VolunteerPresenceSet'
+  readonly module = 'crew'
+  readonly aggregateId: VolunteerId
+  readonly payload: { volunteerId: VolunteerId; day: string; presence: Presence }
+  readonly occurredAt: string
+
+  constructor({ volunteerId, day, presence, occurredAt = new Date().toISOString() }: { volunteerId: VolunteerId; day: string; presence: Presence; occurredAt?: string }) {
+    this.aggregateId = volunteerId
+    this.payload = { volunteerId, day, presence }
+    this.occurredAt = occurredAt
+  }
+}
+
+export class EditionDaysSet {
+  readonly type = 'EditionDaysSet'
+  readonly module = 'crew'
+  readonly aggregateId = null
+  readonly payload: { dates: string[] }
+  readonly occurredAt: string
+
+  constructor({ dates, occurredAt = new Date().toISOString() }: { dates: string[]; occurredAt?: string }) {
+    this.payload = { dates: [...dates] }
     this.occurredAt = occurredAt
   }
 }

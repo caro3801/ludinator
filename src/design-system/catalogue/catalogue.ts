@@ -196,6 +196,47 @@ function selectSection(): HTMLElement {
   return section('ds-selects', 'Liste déroulante', wrapper)
 }
 
+function chip(label: string, opts: { pressed?: boolean; warning?: boolean } = {}): HTMLButtonElement {
+  const b = el('button', { type: 'button' })
+  b.className = opts.warning ? 'ds-chip ds-chip--warning' : 'ds-chip'
+  b.setAttribute('aria-pressed', String(opts.pressed === true))
+  if (opts.pressed) b.append(icon('check'))
+  else if (opts.warning) b.append(icon('warning'))
+  b.append(label)
+  return b
+}
+
+function chipSection(): HTMLElement {
+  const group = el('div', {},
+    chip('Samedi', { pressed: true }),
+    chip('Dimanche'),
+    chip('À compléter (3)', { warning: true }),
+    chip('À compléter (3)', { warning: true, pressed: true }),
+  )
+  group.className = 'ds-chips'
+  group.setAttribute('role', 'group')
+  group.setAttribute('aria-label', 'Jours')
+  return section('ds-chips', 'Puce de filtre', group)
+}
+
+function disclosureSection(): HTMLElement {
+  const summary = el('summary', {}, icon('chevron-down'), el('span', { textContent: 'Indisponibles (3)' }))
+  summary.className = 'ds-disclosure__summary'
+  const details = el('details', {}, summary, el('p', { textContent: 'Camille, Sam et Alex ne sont pas présents à ce créneau.' }))
+  details.className = 'ds-disclosure'
+  return section('ds-disclosures', 'Section repliable', details)
+}
+
+function textareaSection(): HTMLElement {
+  const wrapper = field('ds-textarea-note', 'Note', { hint: 'Même rendu que le champ, au moins 6 lignes.' })
+  const input = wrapper.querySelector('.ds-field__input')!
+  const area = el('textarea', { id: 'ds-textarea-note' })
+  area.className = 'ds-field__input'
+  area.setAttribute('aria-describedby', input.getAttribute('aria-describedby') ?? '')
+  input.replaceWith(area)
+  return section('ds-textareas', 'Zone de texte', wrapper)
+}
+
 function statusSection(): HTMLElement {
   const tones: [string, string][] = [
     ['neutral', '0 / 3'],
@@ -415,7 +456,7 @@ function navigationSection(): HTMLElement {
 type SectionRenderer = () => HTMLElement
 
 // Add a new brick's section: write one function above and add one line here.
-const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, selectSection, statusSection, noticeSection, pageSection, stepperSection, segmentedSection, listSection, drawerSection, toastSection, navigationSection]
+const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, selectSection, textareaSection, chipSection, disclosureSection, statusSection, noticeSection, pageSection, stepperSection, segmentedSection, listSection, drawerSection, toastSection, navigationSection]
 
 export function renderCatalogue(root: HTMLElement, store: ThemeStore = new LocalStorageThemeStore()): void {
   root.replaceChildren(

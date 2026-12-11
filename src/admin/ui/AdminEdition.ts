@@ -1,0 +1,171 @@
+import type { WsClient } from '../../client/WsClient'
+import { frenchDateLabel } from '../../crew/domain/edition/editionDays'
+import { CURRENT_EDITION } from '../../shared/edition'
+
+const FORBIDDEN = 'forbidden'
+const SAVED = 'Jours du festival enregistrés'
+const FRAGMENT = '#edition'
+
+let viewIds = 0
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className?: string,
+  ...children: Array<Node | string>
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag)
+  if (className) node.className = className
+  node.append(...children)
+  return node
+}
+
+/** The page's single toaster lives in the shell. */
+function shellNotify(message: string): void {
+  document.querySelector('app-shell')?.notify(message)
+}
+
+/**
+ * Admin page section « Édition »: the festival days of the current edition (ISO dates).
+ * Each change is a `SetEditionDays` command carrying the full sorted list; the days shown come
+ * from the projected Crew state (`editionDays`). The `#edition` fragment focuses the title.
+ */
+export class AdminEdition extends HTMLElement {
+  ws: Pick<WsClient, 'send'> | null = null
+  /** Passing messages; defaults to the shell's toaster. */
+  notify: (message: string) => void = shellNotify
+
+  private days: string[] = []
+  private heading?: HTMLElement
+  private list?: HTMLUListElement
+  private input?: HTMLInputElement
+  private error?: HTMLElement
+  private errorText?: HTMLElement
+  private readonly ids = `admin-edition-${++viewIds}`
+  private readonly onHashChange = (): void => this.focusOnFragment()
+
+  get editionDays(): string[] {
+    return this.days
+  }
+
+  set editionDays(dates: string[]) {
+    this.days = [...dates].sort()
+    if (this.isConnected) this.renderList()
+  }
+
+  connectedCallback(): void {
+    if (!this.id) this.id = 'edition'
+    this.build()
+    window.addEventListener('hashchange', this.onHashChange)
+    this.focusOnFragment()
+  }
+
+  disconnectedCallback(): void {
+    window.removeEventListener('hashchange', this.onHashChange)
+  }
+
+  private focusOnFragment(): void {
+    if (location.hash !== FRAGMENT || !this.heading) return
+    this.heading.focus()
+    this.heading.scrollIntoView?.()
+  }
+
+  /** Built once: the field (and its permanent live region) survives state broadcasts. */
+  private build(): void {
+    const heading = el('h2', undefined, 'Édition')
+    heading.id = `${this.ids}-title`
+    heading.tabIndex = -1
+    this.heading = heading
+    this.list = el('ul', 'ds-list')
+
+    const inputId = `${this.ids}-date`
+    const errorId = `${this.ids}-error`
+    const input = el('input', 'ds-field__input')
+    input.type = 'date'
+    input.id = inputId
+    input.setAttribute('aria-describedby', errorId)
+    input.addEventListener('input', () => this.clearError())
+    this.input = input
+    const label = el('label', 'ds-field__label', 'Ajouter un jour')
+    label.htmlFor = inputId
+    const errorText = el('span')
+    const error = el('p', 'ds-field__error')
+    error.id = errorId
+    error.setAttribute('aria-live', 'polite')
+    this.error = error
+    this.errorText = errorText
+    const add = el('button', 'ds-button ds-button--primary', 'Ajouter')
+    add.type = 'button'
+    add.addEventListener('click', () => void this.add())
+    const field = el('div', 'ds-field', label, input, error)
+
+    const section = el('section', undefined, heading, el('p', undefined, CURRENT_EDITION.label), this.list, field, add)
+    section.setAttribute('aria-labelledby', heading.id)
+    this.replaceChildren(section)
+    this.renderList()
+  }
+
+  private renderList(): void {
+    if (!this.list) return
+    if (this.days.length === 0) {
+      this.list.replaceChildren(el('li', undefined, el('div', 'ds-list__item', el('span', 'ds-list__title', 'Aucun jour configuré.'))))
+      return
+    }
+    this.list.replaceChildren(...this.days.map(date => this.row(date)))
+  }
+
+  private row(date: string): HTMLLIElement {
+    const label = frenchDateLabel(date, { year: true })
+    const remove = el('button', 'ds-button ds-button--secondary', 'Retirer')
+    remove.type = 'button'
+    remove.setAttribute('aria-label', `Retirer ${label}`)
+    remove.addEventListener('click', () => void this.save(this.days.filter(d => d !== date), true))
+    return el('li', undefined,
+      el('div', 'ds-list__item', el('span', 'ds-list__title', label)),
+      el('div', 'ds-list__actions', remove))
+  }
+
+  private async add(): Promise<void> {
+    const date = this.input?.value ?? ''
+    if (!date || this.days.includes(date)) return
+    await this.save([...this.days, date].sort(), false)
+  }
+
+  private async save(dates: string[], removal: boolean): Promise<void> {
+    if (!this.ws) return
+    try {
+      await this.ws.send('crew', 'SetEditionDays', { dates })
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : ''
+      // 'forbidden' is already announced by the shell's « Action refusée » toast.
+      if (reason && reason !== FORBIDDEN) this.showError(reason)
+      return
+    }
+    this.clearError()
+    if (this.input && !removal) this.input.value = ''
+    // The removed row is gone: keep the focus inside the section.
+    if (removal) this.heading?.focus()
+    this.notify(SAVED)
+  }
+
+  private showError(message: string): void {
+    if (!this.error || !this.errorText || !this.input) return
+    const icon = document.createElement('ds-icon')
+    icon.setAttribute('name', 'warning')
+    this.errorText.textContent = message
+    this.error.replaceChildren(icon, this.errorText)
+    this.input.setAttribute('aria-invalid', 'true')
+  }
+
+  private clearError(): void {
+    this.error?.replaceChildren()
+    this.input?.removeAttribute('aria-invalid')
+  }
+}
+
+if (!customElements.get('admin-edition')) customElements.define('admin-edition', AdminEdition)
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'admin-edition': AdminEdition
+  }
+}

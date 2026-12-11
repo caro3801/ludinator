@@ -95,6 +95,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
   ```
 - **Erreurs annoncées (spec 4.9)** : **le conteneur d'erreur existe toujours, on remplit son texte.** Chaque champ a dès le départ son `<p class="ds-field__error" aria-live="polite">` (vide s'il n'y a pas d'erreur) et l'`id` de ce conteneur est toujours dans `aria-describedby`. Pour afficher une erreur : remplir le conteneur (icône `warning` + texte) et poser `aria-invalid="true"` ; pour l'effacer : vider le conteneur et retirer `aria-invalid`. Ne jamais créer ni remplacer le conteneur au moment de l'erreur : une région live insérée à ce moment n'est pas annoncée. (Le catalogue montre la démo « Code postal ».)
 - **Liste déroulante** : `<select class="ds-field__input">` dans le même `.ds-field` (même bordure, hauteur ≥ 44 px, focus visible, deux thèmes). La flèche est dessinée en CSS avec les jetons (`--color-text`, `--space-*`), sans image ni nouvelle couleur. Catalogue : section « Liste déroulante ».
+- **Zone de texte** : `<textarea class="ds-field__input">` dans le même `.ds-field` (même rendu que l'input, hauteur minimale de 6 lignes, redimensionnable en hauteur seulement). Catalogue : section « Zone de texte ».
 - a11y : vrai `<label for>` ; aide et erreur reliées par `aria-describedby` ; erreur = `aria-invalid="true"` + texte + icône `warning`, dans une région `aria-live` permanente.
 
 ### Badge d'état — `<ds-status>`
@@ -136,6 +137,17 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 - Markup : `<ds-segmented label="Vue" value="todo"><button value="todo">À compléter</button><button value="grid">Grille</button></ds-segmented>` ; émet `change` (`detail.value`).
 - a11y : `radiogroup` nommé, options `radio` avec `aria-checked`, flèches clavier ; l'option choisie est en gras, avec une barre plate en bas (soulignée en plus en fort contraste), pas seulement colorée ; en couleurs forcées, la barre devient une vraie bordure.
 - Forme : les options des extrémités prennent la courbe intérieure du cadre (`calc(var(--radius-md) - var(--border-width))`), pour que le fond de l'option choisie épouse l'arrondi.
+
+### Puce de filtre — classes `.ds-chip`
+- Quand : filtrer une liste (jour, bénévole…) ; chaque puce est un bouton à bascule.
+- Markup : `<div class="ds-chips" role="group" aria-label="Jours"><button type="button" class="ds-chip" aria-pressed="false">Dimanche</button><button type="button" class="ds-chip" aria-pressed="true"><ds-icon name="check"></ds-icon>Samedi</button></div>`. Variante `.ds-chip--warning` (« À compléter (3) ») avec une icône `warning` tant qu'elle n'est pas pressée. Pressée, toute puce (variante comprise) est **pleine** (fond `--color-accent`, texte `--color-on-accent`, gras) et commence par l'icône `check` : l'état activé ne se confond jamais avec la variante.
+- **Icône posée par le markup** : l'écran qui bascule `aria-pressed` ajoute ou retire l'icône `check` ; la puce active est aussi en gras (soulignée en fort contraste), la couleur n'est jamais le seul signal.
+- a11y : `<button type="button">` avec `aria-pressed` ; groupe nommé (`role="group"` + `aria-label`) ; cible ≥ 44 px ; retour à la ligne si trop de puces.
+
+### Section repliable — classes `.ds-disclosure`
+- Quand : masquer une liste secondaire (« Indisponibles (3) »).
+- Markup : `<details class="ds-disclosure"><summary class="ds-disclosure__summary"><ds-icon name="chevron-down"></ds-icon><span>Indisponibles (3)</span></summary>…contenu…</details>`.
+- a11y : `<details>/<summary>` natifs (clavier et état annoncés par le navigateur) ; le chevron (décoratif) tourne à l'ouverture ; cible ≥ 44 px ; focus visible.
 
 ### Liste — classes `.ds-list`
 - Markup : `<ul class="ds-list">` ; chaque `<li>` contient un `.ds-list__item` (bouton ou lien, avec `.ds-list__title` et `.ds-list__meta`) et éventuellement `.ds-list__actions` (boutons icône nommés : « Modifier Bar ») ; dernier `<li>` : `<button class="ds-list__add">` (« + Nouveau… »).
@@ -202,6 +214,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 | `tokensOnly.test.ts` — `[hidden]` | `base.css` force `display: none` sur `[hidden]`, même sur une brique qui fixe son `display`. |
 | `tokensOnly.test.ts` — `z-index` | Aucun `z-index` numérique en dur : uniquement `--z-raised`, `--z-overlay`, `--z-toast`. |
 | `catalogue/catalogue.test.ts` | Catalogue sans violation axe, sans attribut `style`, une pastille (et une règle CSS) par token de couleur, chaque icône et chaque variante présentes ; chaque `.ds-field` a un seul `.ds-field__error`, région live permanente reliée par `aria-describedby` ; navigation : liens nommés, un seul `aria-current="page"` par `nav`, `nav.css` contient l'état actif, le point d'arrêt 40rem, `var(--z-overlay)`, la réserve `padding-block-end`, la marge de défilement `scroll-padding-block-end` sur `html`, la hauteur minimale (jamais fixe) de la barre du bas, les toasts remontés et les actions de la barre cachées sous 40rem, et seul l'actif souligné en fort contraste ; `app-bar.css` : barre collante, opaque, `--z-overlay`, `--app-bar-height`, `scroll-padding-block-start` sur `html`, `.ds-app-bar-host` en `display: contents` ; `notice.css` : marge `--space-N` sur `.ds-notice-slot > .ds-notice`, aucune sur le conteneur ; `page.css` : `.ds-page` centrée, `--page-max-width`, marge intérieure en token, section « Page » (démo en `div`) ; `notice.css` : pas de double gouttière dans une `.ds-page` ; variante de confirmation en ligne présente ; `list.css` : pointeur et survol réservés à `button`/`a.ds-list__item` (ligne statique). |
+| `catalogue/catalogue.test.ts` — puce, section repliable, zone de texte | Sections « Puce de filtre » (active avec icône `check`, inactive sans, `--warning` avec `warning`, groupe nommé), « Section repliable » (`details > summary` + chevron), « Zone de texte » ; `chip.css` : cible `--target-min`, gras si pressée ; `disclosure.css` : marqueur natif masqué, chevron tourné ouvert ; `field.css` : `textarea` de 6 lignes minimum. |
 | Tests des briques (`components/*.test.ts`) | Rôles, noms accessibles, clavier, retour du focus, minuteries. |
 
 ## Ajouter un token

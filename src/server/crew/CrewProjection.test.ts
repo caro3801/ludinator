@@ -5,6 +5,7 @@ import { ResetModule } from '../application/usecases/ResetModule'
 import { Volunteer } from '../../crew/domain/model/Volunteer'
 import { Post } from '../../crew/domain/model/Post'
 import { Schedule } from '../../crew/domain/model/Schedule'
+import { conflictsOf } from '../../crew/domain/model/overlap'
 import { TimeWindow } from '../../crew/domain/model/TimeWindow'
 
 describe('CrewProjection', () => {
@@ -32,7 +33,7 @@ describe('CrewProjection', () => {
     p.addSlot(new TimeWindow('samedi', '09:00', '12:00'))
     const slot = p.slots[0]
     const schedule = Schedule.create('edition-2024')
-    schedule.assign(volunteer, slot)
+    schedule.assign(volunteer, slot, new Map())
 
     store.append({ id: '1', module: 'crew', type: 'VolunteerCreated', aggregateId: volunteer.id, payload: volunteer.toJSON(), occurredAt: '2024-01-01T10:00:00.000Z' })
     store.append({ id: '2', module: 'crew', type: 'VolunteerAssigned', aggregateId: schedule.id, payload: schedule.toJSON(), occurredAt: '2024-01-01T10:00:01.000Z' })
@@ -52,6 +53,85 @@ describe('CrewProjection', () => {
     expect(state.posts[0].name).toBe('Bar')
   })
 
+  it('an old PostCreated without location replays as an empty location', () => {
+    const store = new EventStore(':memory:')
+    const old = { id: 'p1', name: 'Bar', minVolunteers: 1, slots: [] }
+    store.append({ id: '1', module: 'crew', type: 'PostCreated', aggregateId: 'p1', payload: old, occurredAt: new Date().toISOString() })
+    expect(new CrewProjection(store).rebuild().posts[0].location).toBe('')
+  })
+
+  it('PostLocationUpdated and PostMinVolunteersUpdated modify the post', () => {
+    const store = new EventStore(':memory:')
+    const post = Post.create('Bar', 1).toJSON()
+    store.append({ id: '1', module: 'crew', type: 'PostCreated', aggregateId: post.id, payload: post, occurredAt: '2024-01-01T10:00:00.000Z' })
+    store.append({ id: '2', module: 'crew', type: 'PostLocationUpdated', aggregateId: post.id, payload: { postId: post.id, location: 'Scène' }, occurredAt: '2024-01-01T10:00:01.000Z' })
+    store.append({ id: '3', module: 'crew', type: 'PostMinVolunteersUpdated', aggregateId: post.id, payload: { postId: post.id, minVolunteers: 4 }, occurredAt: '2024-01-01T10:00:02.000Z' })
+    const [p] = new CrewProjection(store).rebuild().posts
+    expect(p.location).toBe('Scène')
+    expect(p.minVolunteers).toBe(4)
+    expect(p.name).toBe('Bar')
+  })
+
+  it('keeps the location after a slot is added or updated (full-post events)', () => {
+    const store = new EventStore(':memory:')
+    const post = Post.create('Bar', 1)
+    store.append({ id: '1', module: 'crew', type: 'PostCreated', aggregateId: post.id, payload: post.toJSON(), occurredAt: '2024-01-01T10:00:00.000Z' })
+    post.updateLocation('Scène')
+    store.append({ id: '2', module: 'crew', type: 'PostLocationUpdated', aggregateId: post.id, payload: { postId: post.id, location: 'Scène' }, occurredAt: '2024-01-01T10:00:01.000Z' })
+    const slot = post.addSlot(new TimeWindow('samedi', '09:00', '12:00'))
+    store.append({ id: '3', module: 'crew', type: 'SlotAddedToPost', aggregateId: post.id, payload: post.toJSON(), occurredAt: '2024-01-01T10:00:02.000Z' })
+    post.updateSlotWindow(slot.id, new TimeWindow('samedi', '10:00', '12:00'))
+    store.append({ id: '4', module: 'crew', type: 'SlotUpdatedInPost', aggregateId: post.id, payload: post.toJSON(), occurredAt: '2024-01-01T10:00:03.000Z' })
+    const [p] = new CrewProjection(store).rebuild().posts
+    expect(p.location).toBe('Scène')
+    expect(p.slots[0].window.startTime).toBe('10:00')
+  })
+
+  describe('legacy logs without location', () => {
+    const slot = { id: 's1', postId: 'p1', window: { day: 'samedi', startTime: '09:00', endTime: '12:00' } }
+    const legacy = (slots: unknown[] = [], name = 'Bar', id = 'p1') => ({ id, name, minVolunteers: 1, slots })
+    const replay = (events: { type: string; payload: unknown }[]) => {
+      const store = new EventStore(':memory:')
+      events.forEach((e, i) => store.append({ id: String(i), module: 'crew', type: e.type, aggregateId: 'p1', payload: e.payload, occurredAt: `2024-01-01T10:00:0${i}.000Z` }))
+      return new CrewProjection(store).rebuild().posts
+    }
+
+    it('PostCreated, SlotAddedToPost, PostNameUpdated all replay as an empty location', () => {
+      const posts = replay([
+        { type: 'PostCreated', payload: legacy() },
+        { type: 'SlotAddedToPost', payload: legacy([slot]) },
+        { type: 'PostNameUpdated', payload: legacy([slot], 'Buvette') },
+      ])
+      expect(posts[0].name).toBe('Buvette')
+      expect(posts[0].location).toBe('')
+    })
+
+    it('SlotUpdatedInPost replays as an empty location', () => {
+      const posts = replay([
+        { type: 'PostCreated', payload: legacy([slot]) },
+        { type: 'SlotUpdatedInPost', payload: legacy([slot]) },
+      ])
+      expect(posts[0].location).toBe('')
+    })
+
+    it('SlotRemovedFromPost replays as an empty location', () => {
+      const posts = replay([
+        { type: 'PostCreated', payload: legacy([slot]) },
+        { type: 'SlotRemovedFromPost', payload: { post: legacy([]), slotId: 's1' } },
+      ])
+      expect(posts[0].location).toBe('')
+    })
+
+    it('SlotsCopiedToPost replays both posts with an empty location', () => {
+      const posts = replay([
+        { type: 'PostCreated', payload: legacy([slot]) },
+        { type: 'PostCreated', payload: legacy([], 'Cible', 'p2') },
+        { type: 'SlotsCopiedToPost', payload: { sourcePost: legacy([slot]), targetPost: legacy([slot], 'Cible', 'p2'), copiedSlotCount: 1 } },
+      ])
+      expect(posts.map(p => p.location)).toEqual(['', ''])
+    })
+  })
+
   it('removes post from PostDeleted and cascades slot assignments', () => {
     const store = new EventStore(':memory:')
     const volunteer = Volunteer.create('Alice')
@@ -59,7 +139,7 @@ describe('CrewProjection', () => {
     p.addSlot(new TimeWindow('samedi', '09:00', '12:00'))
     const slot = p.slots[0]
     const schedule = Schedule.create('edition-2024')
-    schedule.assign(volunteer, slot)
+    schedule.assign(volunteer, slot, new Map())
 
     store.append({ id: '1', module: 'crew', type: 'PostCreated', aggregateId: p.id, payload: p.toJSON(), occurredAt: '2024-01-01T10:00:00.000Z' })
     store.append({ id: '2', module: 'crew', type: 'VolunteerAssigned', aggregateId: schedule.id, payload: schedule.toJSON(), occurredAt: '2024-01-01T10:00:01.000Z' })
@@ -77,7 +157,7 @@ describe('CrewProjection', () => {
     p.addSlot(new TimeWindow('samedi', '09:00', '12:00'))
     const slot = p.slots[0]
     const schedule = Schedule.create('edition-2024')
-    schedule.assign(volunteer, slot)
+    schedule.assign(volunteer, slot, new Map())
 
     store.append({ id: '1', module: 'crew', type: 'VolunteerAssigned', aggregateId: schedule.id, payload: schedule.toJSON(), occurredAt: new Date().toISOString() })
     const state = new CrewProjection(store).rebuild()
@@ -175,6 +255,92 @@ describe('CrewProjection', () => {
       store.append(linked('2', { accountId: 'kc-1', volunteerId: 'v1' }, 1))
       await new ResetModule(store).execute('crew')
       expect(new CrewProjection(store).rebuild().accountLinks).toEqual([])
+    })
+  })
+
+  describe('volunteer presences', () => {
+    const at = (n: number) => `2024-01-01T10:00:0${n}.000Z`
+    const created = (id: string, v: { id: string; name: string }, n: number) =>
+      ({ id, module: 'crew', type: 'VolunteerCreated', aggregateId: v.id, payload: v, occurredAt: at(n) })
+    const presenceSet = (id: string, volunteerId: string, day: string, presence: object, n: number) =>
+      ({ id, module: 'crew', type: 'VolunteerPresenceSet', aggregateId: volunteerId, payload: { volunteerId, day, presence }, occurredAt: at(n) })
+
+    it('an old log projects presences: {}', () => {
+      const store = new EventStore(':memory:')
+      store.append(created('1', { id: 'v1', name: 'Léa' }, 0))
+      expect(new CrewProjection(store).rebuild().presences).toEqual({})
+    })
+
+    it('the last VolunteerPresenceSet for a volunteer and day wins', () => {
+      const store = new EventStore(':memory:')
+      store.append(created('1', { id: 'v1', name: 'Léa' }, 0))
+      store.append(presenceSet('2', 'v1', 'samedi', { kind: 'absent' }, 1))
+      expect(new CrewProjection(store).rebuild().presences).toEqual({ v1: { samedi: { kind: 'absent' } } })
+      store.append(presenceSet('3', 'v1', 'samedi', { kind: 'allDay' }, 2))
+      store.append(presenceSet('4', 'v1', 'dimanche', { kind: 'range', from: '14:00', to: '17:00' }, 3))
+      expect(new CrewProjection(store).rebuild().presences).toEqual({
+        v1: { samedi: { kind: 'allDay' }, dimanche: { kind: 'range', from: '14:00', to: '17:00' } },
+      })
+    })
+
+    it('VolunteerDeleted removes the presences of that volunteer only', () => {
+      const store = new EventStore(':memory:')
+      store.append(created('1', { id: 'v1', name: 'Léa' }, 0))
+      store.append(created('2', { id: 'v2', name: 'Paul' }, 1))
+      store.append(presenceSet('3', 'v1', 'samedi', { kind: 'absent' }, 2))
+      store.append(presenceSet('4', 'v2', 'samedi', { kind: 'absent' }, 3))
+      store.append({ id: '5', module: 'crew', type: 'VolunteerDeleted', aggregateId: 'v1', payload: { volunteerId: 'v1' }, occurredAt: at(4) })
+      expect(new CrewProjection(store).rebuild().presences).toEqual({ v2: { samedi: { kind: 'absent' } } })
+    })
+
+    it('a crew reset clears the presences', async () => {
+      const store = new EventStore(':memory:')
+      store.append(created('1', { id: 'v1', name: 'Léa' }, 0))
+      store.append(presenceSet('2', 'v1', 'samedi', { kind: 'absent' }, 1))
+      await new ResetModule(store).execute('crew')
+      expect(new CrewProjection(store).rebuild().presences).toEqual({})
+    })
+  })
+
+  it('replays an old log that already contains overlapping assignments without error', () => {
+    const store = new EventStore(':memory:')
+    const window = { day: 'samedi', startTime: '18:00', endTime: '20:00' }
+    const overlapping = { day: 'samedi', startTime: '19:00', endTime: '21:00' }
+    const post = { id: 'p1', name: 'Bar', minVolunteers: 1, slots: [
+      { id: 's1', postId: 'p1', window }, { id: 's2', postId: 'p1', window: overlapping },
+    ] }
+    const a1 = { id: 'a1', volunteerId: 'v1', slotId: 's1', window }
+    const a2 = { id: 'a2', volunteerId: 'v1', slotId: 's2', window: overlapping }
+    store.append({ id: '1', module: 'crew', type: 'PostCreated', aggregateId: 'p1', payload: post, occurredAt: '2024-01-01T10:00:00.000Z' })
+    store.append({ id: '2', module: 'crew', type: 'VolunteerAssigned', aggregateId: 'sch', payload: { id: 'sch', editionId: 'e', assignments: [a1] }, occurredAt: '2024-01-01T10:00:01.000Z' })
+    store.append({ id: '3', module: 'crew', type: 'VolunteerAssigned', aggregateId: 'sch', payload: { id: 'sch', editionId: 'e', assignments: [a1, a2] }, occurredAt: '2024-01-01T10:00:02.000Z' })
+
+    const state = new CrewProjection(store).rebuild()
+    expect(state.schedule!.assignments).toHaveLength(2)
+    expect(conflictsOf(state)).toEqual([{ volunteerId: 'v1', slotIdA: 's1', slotIdB: 's2' }])
+  })
+
+  describe('edition days', () => {
+    const at = (n: number) => `2024-01-01T10:00:0${n}.000Z`
+    const daysSet = (id: string, dates: string[], n: number) =>
+      ({ id, module: 'crew', type: 'EditionDaysSet', aggregateId: null, payload: { dates }, occurredAt: at(n) })
+
+    it('an old log projects editionDays: []', () => {
+      expect(new CrewProjection(new EventStore(':memory:')).rebuild().editionDays).toEqual([])
+    })
+
+    it('the last EditionDaysSet wins', () => {
+      const store = new EventStore(':memory:')
+      store.append(daysSet('1', ['2026-07-04'], 0))
+      store.append(daysSet('2', ['2026-07-04', '2026-07-05'], 1))
+      expect(new CrewProjection(store).rebuild().editionDays).toEqual(['2026-07-04', '2026-07-05'])
+    })
+
+    it('a crew reset clears them', async () => {
+      const store = new EventStore(':memory:')
+      store.append(daysSet('1', ['2026-07-04'], 0))
+      await new ResetModule(store).execute('crew')
+      expect(new CrewProjection(store).rebuild().editionDays).toEqual([])
     })
   })
 })

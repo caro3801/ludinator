@@ -17,6 +17,12 @@
   font: inherit;
 }
 
+/* Textarea: same box as the input, at least 6 lines tall, resizable vertically only. */
+textarea.ds-field__input {
+  min-block-size: calc(6 * 1lh);
+  resize: vertical;
+}
+
 /* Native select: same box as the input, arrow drawn by a token-coloured triangle (no image, no colour literal). */
 select.ds-field__input {
   appearance: none;

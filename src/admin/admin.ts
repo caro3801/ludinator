@@ -3,6 +3,7 @@ import { startApp } from '../shell/bootstrap'
 import { HttpAccountsApi } from './adapters/HttpAccountsApi'
 import './ui/AdminPanel'
 import './ui/AdminAccounts'
+import './ui/AdminEdition'
 import type { CrewAccountsState } from './ui/AdminAccounts'
 
 const app = await startApp()
@@ -19,7 +20,14 @@ if (app) {
       app.ws.onState('crew', data => {
         accounts.crew = data as CrewAccountsState
       })
+      const edition = document.createElement('admin-edition')
+      edition.id = 'edition'
+      edition.ws = app.ws
+      app.ws.onState('crew', data => {
+        edition.editionDays = (data as { editionDays?: string[] }).editionDays ?? []
+      })
       panel.accounts = accounts
+      panel.edition = edition
       // The panel was rendered when the user was set: render again to place the view.
       panel.user = app.user
     }

@@ -1,0 +1,334 @@
+import type { ToastOptions } from '../../../../design-system/components/DsToaster'
+import type { CrewView } from '../../../application/planning/CrewView'
+import type { PlanningFilters } from '../../../application/planning/filters'
+import { withoutPending } from '../../../application/planning/withoutPending'
+import type { DsDrawer } from '../../../../design-system/components/DsDrawer'
+import '../../../../design-system/components/DsDrawer'
+import { findSlot, knownDays } from '../../../application/planning/filters'
+import { el, shellToast } from './dom'
+import { PendingDeletions } from './pendingDeletions'
+import { ASSIGN_COMPLETE, type AssignDrawer } from './AssignDrawer'
+import './AssignDrawer'
+import { HEADING_CHANGE, type PostDrawer } from './PostDrawer'
+import './PostDrawer'
+import { FILTERS_CHANGE, type PlanningFiltersBar } from './PlanningFiltersBar'
+import './PlanningFiltersBar'
+import type { PostsViewList } from './PostsViewList'
+import './PostsViewList'
+import type { VolunteersViewList } from './VolunteersViewList'
+import './VolunteersViewList'
+import type { VolunteerDrawer } from './VolunteerDrawer'
+import './VolunteerDrawer'
+import type { DerouleView } from './DerouleView'
+import './DerouleView'
+import type { CrewStatsView } from '../CrewStatsView'
+import '../CrewStatsView'
+
+type Section = 'planning' | 'stats'
+type PlanningVue = 'posts' | 'volunteers' | 'deroule'
+
+function segmented(label: string, value: string, options: ReadonlyArray<[string, string]>): HTMLElement {
+  const seg = el('ds-segmented', undefined, ...options.map(([v, text]) => {
+    const b = el('button', undefined, text)
+    b.value = v
+    return b
+  }))
+  seg.setAttribute('label', label)
+  seg.setAttribute('value', value)
+  return seg
+}
+
+/**
+ * Crew planning screen: « Crew » sub-tabs (Planning / Statistiques), the « Vue » switch
+ * (Postes / Bénévoles / Déroulé), the shared filters and the active view.
+ * Emits `open-post` ({ postId | null }), `open-volunteer` ({ volunteerId | null }) and
+ * `assign` ({ slotId }). `open-post` opens the post drawer and `assign` the assign drawer (admin only); deletions announced by a toast
+ * stay hidden until the toast closes (see PendingDeletions).
+ */
+export class CrewPlanningScreen extends HTMLElement {
+  private currentView: CrewView | null = null
+  private isReadonly = false
+  private section: Section = 'planning'
+  private vue: PlanningVue = 'posts'
+  private days: ReadonlySet<string> = new Set()
+  private todoOverride: boolean | null = null
+  private search = ''
+
+  private planningPane?: HTMLElement
+  private statsPane?: HTMLElement
+  private noticeSlot?: HTMLElement
+  private bar?: PlanningFiltersBar
+  private postsList?: PostsViewList
+  private volunteersList?: VolunteersViewList
+  private derouleView?: DerouleView
+  private statsView?: CrewStatsView
+  private vuePane?: HTMLElement
+  private drawer?: DsDrawer
+  private postDrawer?: PostDrawer
+  private assignDrawer?: AssignDrawer
+  private volunteerDrawer?: VolunteerDrawer
+  /** Where the focus goes when the drawer closes: the opener, then each fallback that still exists. */
+  private focusKeys: string[] = []
+  private readonly deletions = new PendingDeletions({
+    send: (action, payload) => this.send(action, payload),
+    toast: o => this.toast(o),
+    changed: () => this.update(),
+  })
+
+  send: (action: string, payload: unknown) => Promise<unknown> = () => Promise.reject(new Error('not connected'))
+  /** Injectable for tests; defaults to the shell's toaster. */
+  toast: (options: ToastOptions) => void = shellToast
+
+  set view(view: CrewView) {
+    this.currentView = view
+    this.update()
+  }
+
+  set readonly(readonly: boolean) {
+    this.isReadonly = readonly
+    this.update()
+  }
+
+  private get filters(): PlanningFilters {
+    return { days: this.days, todoOnly: this.todoOverride ?? !this.isReadonly, search: this.search }
+  }
+
+  private readonly onPageHide = (): void => this.deletions.commitAll()
+
+  connectedCallback(): void {
+    if (!this.planningPane) this.build()
+    // Leaving the page (link, tab switch to Fest, reload) must not silently cancel a pending deletion.
+    window.addEventListener('pagehide', this.onPageHide)
+    this.update()
+  }
+
+  disconnectedCallback(): void {
+    window.removeEventListener('pagehide', this.onPageHide)
+  }
+
+  private build(): void {
+    const crew = segmented('Crew', this.section, [['planning', 'Planning'], ['stats', 'Statistiques']])
+    crew.addEventListener('change', e => {
+      this.section = (e as CustomEvent<{ value: Section }>).detail.value
+      this.showSection()
+    })
+    const vue = segmented('Vue', this.vue, [['posts', 'Postes'], ['volunteers', 'Bénévoles'], ['deroule', 'Déroulé']])
+    vue.addEventListener('change', e => {
+      this.vue = (e as CustomEvent<{ value: PlanningVue }>).detail.value
+      this.showVue()
+    })
+
+    this.noticeSlot = el('div')
+    this.bar = document.createElement('planning-filters-bar')
+    this.bar.addEventListener(FILTERS_CHANGE, e => {
+      const next = (e as CustomEvent<PlanningFilters>).detail
+      this.days = next.days
+      this.todoOverride = next.todoOnly
+      this.search = next.search
+      this.update()
+    })
+    this.postsList = document.createElement('posts-view-list')
+    this.postsList.addEventListener('open-post', e => {
+      if (this.isReadonly) return
+      this.openPost((e as CustomEvent<{ postId: string | null }>).detail.postId)
+    })
+    this.postsList.addEventListener('assign', e => {
+      if (this.isReadonly) return
+      this.openAssign((e as CustomEvent<{ slotId: string }>).detail.slotId)
+    })
+    this.volunteersList = document.createElement('volunteers-view-list')
+    this.volunteersList.send = (action, payload) => this.send(action, payload)
+    this.volunteersList.toast = o => this.toast(o)
+    this.volunteersList.addEventListener('open-volunteer', e => {
+      if (this.isReadonly) return
+      this.openVolunteer((e as CustomEvent<{ volunteerId: string }>).detail.volunteerId)
+    })
+    this.derouleView = document.createElement('deroule-view')
+    this.derouleView.addEventListener('assign', e => {
+      if (this.isReadonly) return
+      this.openAssign((e as CustomEvent<{ slotId: string }>).detail.slotId)
+    })
+    this.statsView = document.createElement('crew-stats-view')
+    this.vuePane = el('div')
+
+    this.planningPane = el('div', undefined, vue, this.noticeSlot, this.bar, this.vuePane)
+    this.statsPane = el('div', undefined, this.statsView)
+    // The page's h1: the shell has none, and the « Crew » segmented control only names itself.
+    this.replaceChildren(el('h1', 'ds-visually-hidden', 'Crew'), crew, this.planningPane, this.statsPane)
+    this.showSection()
+    this.showVue()
+  }
+
+  private showSection(): void {
+    if (!this.planningPane || !this.statsPane) return
+    this.planningPane.hidden = this.section !== 'planning'
+    this.statsPane.hidden = this.section !== 'stats'
+  }
+
+  private showVue(): void {
+    if (!this.vuePane || !this.postsList || !this.volunteersList || !this.derouleView || !this.bar) return
+    this.vuePane.replaceChildren(
+      this.vue === 'posts' ? this.postsList : this.vue === 'volunteers' ? this.volunteersList : this.derouleView)
+    this.bar.slotFiltersHidden = this.vue === 'volunteers'
+  }
+
+  private update(): void {
+    const raw = this.currentView
+    if (!raw || !this.bar || !this.postsList || !this.volunteersList || !this.derouleView || !this.statsView || !this.noticeSlot) return
+    const view = withoutPending(raw, this.deletions)
+    this.days = knownDays(view, this.days)
+    const filters = this.filters
+    // Only the drawer shown in the ds-drawer: a closed one must not rename the drawer (I1).
+    if (this.postDrawer?.isConnected) this.postDrawer.view = view
+    this.bar.setState({ view, filters })
+    // One render per update; the lists not shown are detached and skip it.
+    const state = { view, filters, readonly: this.isReadonly }
+    this.postsList.setState(state)
+    this.volunteersList.setState(state)
+    this.derouleView.setState(state)
+    this.statsView.view = view
+    if (this.volunteerDrawer?.isConnected) this.volunteerDrawer.view = view
+    // After the list: a completed slot closes the drawer, and focus needs the rebuilt buttons.
+    // Even closed: a pending « Annuler » waits for the view holding the assignment (it renders only when shown).
+    if (this.assignDrawer) this.assignDrawer.view = view
+    this.noticeSlot.replaceChildren(...(view.editionDays.length === 0 && !this.isReadonly ? [this.daysNotice()] : []))
+  }
+
+  private openPost(postId: string | null): void {
+    const raw = this.currentView
+    if (!raw || !this.postsList) return
+    const drawer = this.ensureDrawer()
+    const postDrawer = this.ensurePostDrawer()
+    this.focusKeys = postId ? [`post:${postId}`, 'add-post'] : ['add-post']
+    postDrawer.postId = postId
+    postDrawer.view = withoutPending(raw, this.deletions)
+    drawer.body.replaceChildren(postDrawer)
+    drawer.open(this.byKey(this.focusKeys[0]) ?? undefined)
+  }
+
+  private openAssign(slotId: string): void {
+    const raw = this.currentView
+    if (!raw || !this.postsList) return
+    const view = withoutPending(raw, this.deletions)
+    const found = findSlot(view, slotId)
+    if (!found) return
+    const drawer = this.ensureDrawer()
+    const assignDrawer = this.ensureAssignDrawer()
+    this.focusKeys = this.vue === 'deroule'
+      ? [`deroule:${slotId}`, 'deroule:first-day', 'deroule:view']
+      : [`assign:${slotId}`, `post:${found.post.id}`, 'add-post']
+    drawer.body.replaceChildren(assignDrawer)
+    assignDrawer.slotId = slotId
+    assignDrawer.view = view
+    drawer.open(this.byKey(this.focusKeys[0]) ?? undefined)
+  }
+
+  private openVolunteer(volunteerId: string): void {
+    const raw = this.currentView
+    if (!raw || !this.volunteersList) return
+    const drawer = this.ensureDrawer()
+    const volunteerDrawer = this.ensureVolunteerDrawer()
+    this.focusKeys = [`volunteer:${volunteerId}`, 'add-volunteer']
+    drawer.body.replaceChildren(volunteerDrawer)
+    volunteerDrawer.volunteerId = volunteerId
+    volunteerDrawer.view = withoutPending(raw, this.deletions)
+    drawer.open(this.byKey(this.focusKeys[0]) ?? undefined)
+  }
+
+  /** The current element with this `data-key`, in whichever list holds it. */
+  private byKey(key: string): HTMLElement | null {
+    return this.postsList?.byKey(key) ?? this.volunteersList?.byKey(key) ?? this.derouleView?.byKey(key) ?? null
+  }
+
+  private ensureDrawer(): DsDrawer {
+    if (this.drawer) return this.drawer
+    const drawer = document.createElement('ds-drawer')
+    // The list is rebuilt by every broadcast: the opener the drawer remembers may be gone.
+    drawer.addEventListener('close', () => {
+      this.postDrawer?.remove()
+      this.assignDrawer?.remove()
+      this.volunteerDrawer?.remove()
+      const target = this.focusKeys.map(k => this.byKey(k)).find(e => e)
+      if (target && document.activeElement !== target) target.focus()
+    })
+    this.append(drawer)
+    this.drawer = drawer
+    return drawer
+  }
+
+  private ensureAssignDrawer(): AssignDrawer {
+    if (this.assignDrawer) return this.assignDrawer
+    const assignDrawer = document.createElement('assign-drawer')
+    assignDrawer.send = (action, payload) => this.send(action, payload)
+    assignDrawer.toast = o => this.toast(o)
+    assignDrawer.addEventListener(HEADING_CHANGE, e => {
+      this.setHeading(e)
+    })
+    assignDrawer.addEventListener(ASSIGN_COMPLETE, () => this.drawer?.close())
+    this.assignDrawer = assignDrawer
+    return assignDrawer
+  }
+
+  private ensureVolunteerDrawer(): VolunteerDrawer {
+    if (this.volunteerDrawer) return this.volunteerDrawer
+    const volunteerDrawer = document.createElement('volunteer-drawer')
+    volunteerDrawer.send = (action, payload) => this.send(action, payload)
+    volunteerDrawer.toast = o => this.toast(o)
+    volunteerDrawer.deletions = {
+      request: (item, message) => {
+        this.deletions.request(item, message)
+        this.drawer?.close()
+      },
+    }
+    volunteerDrawer.addEventListener(HEADING_CHANGE, e => {
+      this.setHeading(e)
+    })
+    this.volunteerDrawer = volunteerDrawer
+    return volunteerDrawer
+  }
+
+  private ensurePostDrawer(): PostDrawer {
+    if (this.postDrawer) return this.postDrawer
+    const postDrawer = document.createElement('post-drawer')
+    postDrawer.send = (action, payload) => this.send(action, payload)
+    postDrawer.deletions = {
+      request: (item, message) => {
+        this.deletions.request(item, message)
+        if (item.kind === 'post') this.drawer?.close()
+      },
+    }
+    postDrawer.addEventListener(HEADING_CHANGE, e => {
+      this.setHeading(e)
+    })
+    this.postDrawer = postDrawer
+    return postDrawer
+  }
+
+  /** Takes the heading of the drawer shown in the ds-drawer only. */
+  private setHeading(e: Event): void {
+    const source = e.currentTarget as HTMLElement
+    if (!this.drawer || !this.drawer.body.contains(source)) return
+    this.drawer.setAttribute('heading', (e as CustomEvent<{ heading: string }>).detail.heading)
+  }
+
+  private daysNotice(): HTMLElement {
+    const title = el('h2', 'ds-notice__title', 'Indique les jours du festival')
+    title.id = 'planning-days-notice-title'
+    const link = el('a', 'ds-button ds-button--secondary', "Configurer l'édition")
+    link.href = '/admin.html#edition'
+    const section = el('section', 'ds-notice ds-notice--info',
+      title,
+      el('p', 'ds-notice__body', 'Ils servent aux horaires de « Mes créneaux ».'),
+      el('div', 'ds-notice__actions', link))
+    section.setAttribute('aria-labelledby', title.id)
+    return section
+  }
+}
+
+if (!customElements.get('crew-planning-screen')) customElements.define('crew-planning-screen', CrewPlanningScreen)
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'crew-planning-screen': CrewPlanningScreen
+  }
+}

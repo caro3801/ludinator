@@ -1,0 +1,721 @@
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import axe from 'axe-core'
+import './CrewPlanningScreen'
+import type { CrewPlanningScreen } from './CrewPlanningScreen'
+import { fixtureA } from '../../../application/planning/fixtureA'
+import type { CrewView } from '../../../application/planning/CrewView'
+import type { ToastOptions } from '../../../../design-system/components/DsToaster'
+
+function mount(view: CrewView = fixtureA, readonly = false) {
+  const screen = document.createElement('crew-planning-screen') as CrewPlanningScreen
+  const send = vi.fn().mockResolvedValue({})
+  screen.send = send
+  screen.toast = vi.fn()
+  screen.readonly = readonly
+  screen.view = view
+  const main = document.createElement('main')
+  main.className = 'ds-page'
+  main.append(screen)
+  document.body.append(main)
+  return { screen, send }
+}
+
+function button(root: ParentNode, label: string): HTMLButtonElement {
+  const found = [...root.querySelectorAll('button')].find(b => b.textContent?.trim() === label)
+  if (!found) throw new Error(`no button « ${label} »`)
+  return found
+}
+
+function chip(root: ParentNode, label: string): HTMLButtonElement {
+  const found = [...root.querySelectorAll<HTMLButtonElement>('.ds-chip')]
+    .find(b => b.textContent?.trim() === label || b.getAttribute('aria-label') === label)
+  if (!found) throw new Error(`no chip « ${label} »`)
+  return found
+}
+
+function rowsText(root: ParentNode): string[] {
+  return [...root.querySelectorAll('posts-view-list li')].map(li => li.textContent?.replace(/\s+/g, ' ').trim() ?? '')
+}
+
+beforeAll(() => {
+  const proto = HTMLDialogElement.prototype
+  if (!proto.showModal) proto.showModal = function (this: HTMLDialogElement) { this.setAttribute('open', '') }
+  if (!proto.close) {
+    proto.close = function (this: HTMLDialogElement) {
+      if (!this.hasAttribute('open')) return
+      this.removeAttribute('open')
+      queueMicrotask(() => this.dispatchEvent(new Event('close')))
+    }
+  }
+})
+
+afterEach(() => document.body.replaceChildren())
+
+const showVolunteersView = (screen: ParentNode) =>
+  [...screen.querySelectorAll('ds-segmented')][1]!.querySelector<HTMLButtonElement>('button[value="volunteers"]')!.click()
+
+describe('CrewPlanningScreen', () => {
+  it('starts with a single visually hidden h1 « Crew » (the page has no other heading of level 1)', () => {
+    const { screen } = mount()
+    const h1s = screen.querySelectorAll('h1')
+    expect(h1s).toHaveLength(1)
+    expect(h1s[0]!.textContent).toBe('Crew')
+    expect(h1s[0]!.classList.contains('ds-visually-hidden')).toBe(true)
+    expect(screen.firstElementChild).toBe(h1s[0])
+  })
+
+  it('has the Crew and Vue segmented controls with their labels', () => {
+    const { screen } = mount()
+    const [crew, vue] = [...screen.querySelectorAll('ds-segmented')]
+    expect(crew!.getAttribute('label')).toBe('Crew')
+    expect([...crew!.querySelectorAll('button')].map(b => [b.value, b.textContent])).toEqual([
+      ['planning', 'Planning'], ['stats', 'Statistiques'],
+    ])
+    expect(vue!.getAttribute('label')).toBe('Vue')
+    expect([...vue!.querySelectorAll('button')].map(b => [b.value, b.textContent])).toEqual([
+      ['posts', 'Postes'], ['volunteers', 'Bénévoles'], ['deroule', 'Déroulé'],
+    ])
+  })
+
+  it('has day chips with short text and full aria-label, and an À compléter chip', () => {
+    const { screen } = mount()
+    const days = [...screen.querySelectorAll<HTMLElement>('.ds-chips[aria-label="Jours"] .ds-chip')]
+    expect(days.map(c => c.textContent?.trim())).toEqual(['Ven', 'Sam', 'Dim'])
+    expect(days.map(c => c.getAttribute('aria-label'))).toEqual(['Vendredi', 'Samedi', 'Dimanche'])
+    const todo = chip(screen, 'À compléter (5)')
+    expect(todo.classList.contains('ds-chip--warning')).toBe(true)
+  })
+
+  it('shows the check icon on À compléter when pressed, the warning icon when not', () => {
+    const { screen } = mount()
+    const todo = chip(screen, 'À compléter (5)')
+    expect(todo.getAttribute('aria-pressed')).toBe('true')
+    expect([...todo.querySelectorAll('ds-icon')].map(i => i.getAttribute('name'))).toEqual(['check'])
+    todo.click()
+    const off = chip(screen, 'À compléter (5)')
+    expect(off.getAttribute('aria-pressed')).toBe('false')
+    expect([...off.querySelectorAll('ds-icon')].map(i => i.getAttribute('name'))).toEqual(['warning'])
+  })
+
+  it('presses À compléter by default for an admin, not in read-only', () => {
+    expect(chip(mount().screen, 'À compléter (5)').getAttribute('aria-pressed')).toBe('true')
+    document.body.replaceChildren()
+    const ro = mount(fixtureA, true).screen
+    expect(chip(ro, 'À compléter (5)').getAttribute('aria-pressed')).toBe('false')
+    expect([...ro.querySelectorAll('button')].map(b => b.textContent?.trim()))
+      .not.toContain('+ Nouveau poste')
+    expect(ro.querySelectorAll('[aria-label^="Affecter sur"]')).toHaveLength(0)
+  })
+
+  it('a day chip toggles aria-pressed with a check icon and filters the rows', () => {
+    const { screen } = mount(fixtureA, true)
+    const sam = chip(screen, 'Samedi')
+    sam.click()
+    expect(sam.getAttribute('aria-pressed')).toBe('true')
+    expect(sam.querySelector('ds-icon[name="check"]')).not.toBeNull()
+    const text = rowsText(screen).join('|')
+    expect(text).toContain('18:00–20:00')
+    expect(text).not.toContain('14:00–18:00')
+    expect(text).not.toContain('10:00–12:00')
+    sam.click()
+    expect(sam.getAttribute('aria-pressed')).toBe('false')
+    expect(sam.querySelector('ds-icon[name="check"]')).toBeNull()
+  })
+
+  it('updates the À compléter count with the day filter', () => {
+    const { screen } = mount()
+    chip(screen, 'Samedi').click()
+    expect(chip(screen, 'À compléter (2)')).toBeTruthy()
+  })
+
+  it('forgets a pressed day whose chip disappeared after the festival days changed', () => {
+    const { screen } = mount(fixtureA, true)
+    chip(screen, 'Samedi').click()
+    expect(rowsText(screen).join('|')).not.toContain('10:00–12:00')
+    screen.view = { ...fixtureA, editionDays: ['2026-07-03', '2026-07-05'] }
+    expect(screen.querySelector('.ds-chips[aria-label="Jours"] [aria-pressed="true"]')).toBeNull()
+    expect(rowsText(screen).join('|')).toContain('10:00–12:00')
+  })
+
+  it('renders the active view and the filters bar once per update', () => {
+    const { screen } = mount()
+    const list = screen.querySelector('posts-view-list')!
+    const todo = chip(screen, 'À compléter (5)')
+    const listRenders = vi.spyOn(list, 'replaceChildren')
+    const todoRenders = vi.spyOn(todo, 'replaceChildren')
+    screen.view = { ...fixtureA }
+    expect(listRenders).toHaveBeenCalledTimes(1)
+    expect(todoRenders).toHaveBeenCalledTimes(1)
+    showVolunteersView(screen)
+    const rows = screen.querySelector('volunteers-view-list')!.firstElementChild!
+    const rowRenders = vi.spyOn(rows, 'replaceChildren')
+    screen.view = { ...fixtureA }
+    expect(rowRenders).toHaveBeenCalledTimes(1)
+  })
+
+  it('searches by text without losing focus', () => {
+    const { screen } = mount(fixtureA, true)
+    const input = screen.querySelector<HTMLInputElement>('input[type="search"]')!
+    expect(screen.querySelector(`label[for="${input.id}"]`)!.textContent).toBe('Rechercher')
+    input.focus()
+    input.value = 'cuisine'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(document.activeElement).toBe(input)
+    expect(screen.querySelectorAll('posts-view-list .ds-list')).toHaveLength(1)
+    expect(rowsText(screen).join('|')).toContain('Cuisine')
+  })
+
+  it('shows Aucun créneau for a post without slot', () => {
+    const { screen } = mount()
+    const parking = [...screen.querySelectorAll('posts-view-list ul')].find(ul => ul.textContent?.includes('Parking'))!
+    expect(parking.textContent).toContain('Aucun créneau')
+  })
+
+  it('shows status tones and labels', () => {
+    const { screen } = mount()
+    const statuses = [...screen.querySelectorAll('ds-status')]
+    expect(statuses.find(s => s.textContent?.includes('1 / 3'))!.getAttribute('tone')).toBe('warning')
+    chip(screen, 'À compléter (5)').click() // show everything
+    const done = [...screen.querySelectorAll('ds-status')].find(s => s.textContent?.includes('1 / 1'))!
+    expect(done.getAttribute('tone')).toBe('success')
+  })
+
+  it('Affecter emits assign with the slot id and names the slot', () => {
+    const { screen } = mount()
+    const heard = vi.fn()
+    screen.addEventListener('assign', e => heard((e as CustomEvent).detail))
+    const btn = screen.querySelector<HTMLButtonElement>('[aria-label="Affecter sur Bar samedi 18:00–20:00"]')!
+    expect(btn.textContent?.trim()).toBe('+ Affecter')
+    btn.click()
+    expect(heard).toHaveBeenCalledWith({ slotId: 'bar-sam-18' })
+  })
+
+  it('post button and + Nouveau poste emit open-post', () => {
+    const { screen } = mount()
+    const heard = vi.fn()
+    screen.addEventListener('open-post', e => heard((e as CustomEvent).detail))
+    const header = [...screen.querySelectorAll('button')].find(b => b.textContent?.includes('Bar'))!
+    expect(header.textContent).toContain('min 3')
+    header.click()
+    button(screen, '+ Nouveau poste').click()
+    expect(heard.mock.calls).toEqual([[{ postId: 'bar' }], [{ postId: null }]])
+    expect(button(screen, '+ Nouveau poste').classList.contains('ds-list__add')).toBe(true)
+  })
+
+  it('shows Aucun poste pour l\'instant. and the button for an empty list', () => {
+    const { screen } = mount({ ...fixtureA, posts: [], schedule: null })
+    expect(screen.textContent).toContain('Aucun poste pour l\'instant.')
+    expect(button(screen, '+ Nouveau poste')).toBeTruthy()
+  })
+
+  it('says no slot matches (not no post) when filters hide every post', () => {
+    const complete: CrewView = {
+      ...fixtureA,
+      posts: [{ id: 'p', name: 'Bar', minVolunteers: 1, location: '', slots: [{ id: 's', postId: 'p', window: { day: 'samedi', startTime: '10:00', endTime: '12:00' } }] }],
+      schedule: { id: 'sc', editionId: 'e', assignments: [{ id: 'a', volunteerId: 'lea', slotId: 's' }] },
+    }
+    const { screen } = mount(complete)
+    expect(screen.textContent).toContain('Aucun créneau ne correspond aux filtres.')
+    expect(screen.textContent).not.toContain('Aucun poste pour l\'instant.')
+    expect(button(screen, '+ Nouveau poste')).toBeTruthy()
+    document.body.replaceChildren()
+    const ro = mount(fixtureA, true).screen
+    const input = ro.querySelector<HTMLInputElement>('input[type="search"]')!
+    input.value = 'zzzz'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(ro.textContent).toContain('Aucun créneau ne correspond aux filtres.')
+    expect(ro.textContent).not.toContain('Aucun poste pour l\'instant.')
+    expect([...ro.querySelectorAll('button')].map(b => b.textContent?.trim())).not.toContain('+ Nouveau poste')
+  })
+
+  it('read-only: post headers are static rows, not buttons', () => {
+    const { screen } = mount(fixtureA, true)
+    expect(screen.querySelectorAll('posts-view-list button')).toHaveLength(0)
+    const header = [...screen.querySelectorAll('posts-view-list div.ds-list__item')].find(d => d.textContent?.includes('Bar'))!
+    expect(header.querySelector('.ds-list__title')!.textContent).toBe('Bar')
+    expect(header.querySelector('.ds-list__meta')!.textContent).toBe('min 3')
+  })
+
+  it('shows a conflict status', () => {
+    const view: CrewView = {
+      ...fixtureA,
+      schedule: {
+        ...fixtureA.schedule!,
+        assignments: [...fixtureA.schedule!.assignments, { id: 'a9', volunteerId: 'lea', slotId: 'accueil-sam' }],
+      },
+    }
+    const { screen } = mount(view)
+    const conflict = [...screen.querySelectorAll('ds-status')].filter(s => s.getAttribute('tone') === 'danger')
+    expect(conflict.length).toBeGreaterThan(0)
+    expect(conflict[0]!.textContent).toContain('Conflit')
+  })
+
+  it('shows the edition days notice only when none are configured and not read-only', () => {
+    const none: CrewView = { ...fixtureA, editionDays: [] }
+    const { screen } = mount(none)
+    const notice = screen.querySelector('.ds-notice--info')!
+    expect(notice.querySelector('.ds-notice__title')!.textContent).toBe('Indique les jours du festival')
+    expect(notice.querySelector('.ds-notice__body')!.textContent).toBe('Ils servent aux horaires de « Mes créneaux ».')
+    const link = notice.querySelector('a')!
+    expect(link.textContent).toBe('Configurer l\'édition')
+    expect(link.getAttribute('href')).toBe('/admin.html#edition')
+    document.body.replaceChildren()
+    expect(mount(none, true).screen.querySelector('.ds-notice')).toBeNull()
+    document.body.replaceChildren()
+    expect(mount(fixtureA).screen.querySelector('.ds-notice')).toBeNull()
+  })
+
+  it('has no axe violation, no style attribute, no Bootstrap class', async () => {
+    const { screen } = mount({ ...fixtureA, editionDays: [] })
+    const res = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })
+    expect(res.violations).toEqual([])
+    expect(screen.querySelectorAll('[style]')).toHaveLength(0)
+    for (const cls of ['btn', 'card', 'nav-link', 'tab-pane']) expect(screen.querySelector(`.${cls}`)).toBeNull()
+  })
+
+  describe('post drawer', () => {
+    const toastOf = (screen: CrewPlanningScreen) => screen.toast as unknown as ReturnType<typeof vi.fn>
+    const lastToast = (screen: CrewPlanningScreen) => toastOf(screen).mock.calls.at(-1)![0] as ToastOptions
+    const header = (screen: ParentNode, name: string) =>
+      [...screen.querySelectorAll<HTMLButtonElement>('posts-view-list [data-key^="post:"]')].find(b => b.textContent?.includes(name))!
+    const drawerOf = (screen: ParentNode) => screen.querySelector('ds-drawer') as HTMLElement & { close(): void }
+
+    it('opens a drawer headed by the post name with the post drawer inside', () => {
+      const { screen } = mount()
+      header(screen, 'Bar').click()
+      const drawer = drawerOf(screen)
+      expect(drawer.getAttribute('heading')).toBe('Bar')
+      expect(drawer.querySelector('.ds-drawer__body post-drawer')).not.toBeNull()
+      expect(drawer.querySelector('dialog')!.hasAttribute('open')).toBe(true)
+    })
+
+    it('opens « Nouveau poste » for + Nouveau poste', () => {
+      const { screen } = mount()
+      button(screen, '+ Nouveau poste').click()
+      expect(drawerOf(screen).getAttribute('heading')).toBe('Nouveau poste')
+    })
+
+    it('slot deletion: hidden at once, nothing sent on Annuler, restored', () => {
+      const { screen, send } = mount()
+      header(screen, 'Bar').click()
+      const del = () => drawerOf(screen).querySelector<HTMLButtonElement>('[aria-label="Supprimer le créneau samedi 18:00–20:00"]')
+      del()!.click()
+      const toast = lastToast(screen)
+      expect(toast.message).toBe('Créneau supprimé')
+      expect(toast.actionLabel).toBe('Annuler')
+      expect(del()).toBeNull()
+      expect(screen.querySelector('[aria-label="Affecter sur Bar samedi 18:00–20:00"]')).toBeNull()
+      toast.onAction!()
+      toast.onClose!('action')
+      expect(send).not.toHaveBeenCalled()
+      expect(del()).not.toBeNull()
+      expect(screen.querySelector('[aria-label="Affecter sur Bar samedi 18:00–20:00"]')).not.toBeNull()
+    })
+
+    it.each(['dismiss', 'replaced', 'disconnect'] as const)('slot deletion is sent when the toast closes (%s)', reason => {
+      const { screen, send } = mount()
+      header(screen, 'Bar').click()
+      drawerOf(screen).querySelector<HTMLButtonElement>('[aria-label="Supprimer le créneau samedi 18:00–20:00"]')!.click()
+      expect(send).not.toHaveBeenCalled()
+      lastToast(screen).onClose!(reason)
+      expect(send).toHaveBeenCalledWith('RemoveSlotFromPost', { postId: 'bar', slotId: 'bar-sam-18' })
+    })
+
+    it('post deletion closes the drawer, hides the post, and sends DeletePost when the toast closes', () => {
+      const { screen, send } = mount()
+      header(screen, 'Bar').click()
+      button(drawerOf(screen), 'Supprimer le poste').click()
+      const toast = lastToast(screen)
+      expect(toast.message).toBe('Poste supprimé')
+      expect(toast.actionLabel).toBe('Annuler')
+      expect(drawerOf(screen).querySelector('dialog')!.hasAttribute('open')).toBe(false)
+      expect(header(screen, 'Bar')).toBeUndefined()
+      expect(send).not.toHaveBeenCalled()
+      toast.onClose!('dismiss')
+      expect(send).toHaveBeenCalledWith('DeletePost', { postId: 'bar' })
+    })
+
+    it('sends a pending deletion when the page is left (pagehide), not again when the toast closes', () => {
+      const { screen, send } = mount()
+      header(screen, 'Bar').click()
+      button(drawerOf(screen), 'Supprimer le poste').click()
+      expect(send).not.toHaveBeenCalledWith('DeletePost', { postId: 'bar' })
+      window.dispatchEvent(new Event('pagehide'))
+      expect(send).toHaveBeenCalledWith('DeletePost', { postId: 'bar' })
+      lastToast(screen).onClose!('dismiss')
+      expect(send.mock.calls.filter(c => c[0] === 'DeletePost')).toHaveLength(1)
+    })
+
+    it('stops listening to pagehide once removed from the page', () => {
+      const { screen, send } = mount()
+      header(screen, 'Bar').click()
+      button(drawerOf(screen), 'Supprimer le poste').click()
+      screen.remove()
+      window.dispatchEvent(new Event('pagehide'))
+      expect(send).not.toHaveBeenCalledWith('DeletePost', { postId: 'bar' })
+    })
+
+    it('restores a hidden item and toasts the message when the deletion is refused', async () => {
+      const { screen, send } = mount()
+      send.mockRejectedValue(new Error('Post not found: bar'))
+      header(screen, 'Bar').click()
+      button(drawerOf(screen), 'Supprimer le poste').click()
+      lastToast(screen).onClose!('dismiss')
+      await new Promise(r => setTimeout(r, 0))
+      expect(toastOf(screen)).toHaveBeenLastCalledWith({ message: "Cet élément n'existe plus." })
+      expect(header(screen, 'Bar')).toBeDefined()
+    })
+
+    it('does not toast forbidden', async () => {
+      const { screen, send } = mount()
+      send.mockRejectedValue(new Error('forbidden'))
+      header(screen, 'Bar').click()
+      button(drawerOf(screen), 'Supprimer le poste').click()
+      const calls = toastOf(screen).mock.calls.length
+      lastToast(screen).onClose!('dismiss')
+      await new Promise(r => setTimeout(r, 0))
+      expect(toastOf(screen).mock.calls.length).toBe(calls)
+    })
+
+    it('keeps focus on the same « + Affecter » or header button after a new view', () => {
+      const { screen } = mount()
+      const affecter = screen.querySelector<HTMLButtonElement>('[aria-label="Affecter sur Bar samedi 18:00–20:00"]')!
+      affecter.focus()
+      screen.view = { ...fixtureA }
+      const next = screen.querySelector<HTMLButtonElement>('[aria-label="Affecter sur Bar samedi 18:00–20:00"]')!
+      expect(next).not.toBe(affecter)
+      expect(document.activeElement).toBe(next)
+      header(screen, 'Montage').focus()
+      screen.view = { ...fixtureA }
+      expect(document.activeElement).toBe(header(screen, 'Montage'))
+      const add = button(screen, '+ Nouveau poste')
+      add.focus()
+      screen.view = { ...fixtureA }
+      expect(document.activeElement).toBe(button(screen, '+ Nouveau poste'))
+    })
+
+    it('returns focus to the current header button when the drawer closes after a new view', () => {
+      const { screen } = mount()
+      const old = header(screen, 'Bar')
+      old.focus()
+      old.click()
+      const nom = [...drawerOf(screen).querySelectorAll('label')].find(l => l.textContent === 'Nom')!
+      drawerOf(screen).querySelector<HTMLInputElement>(`#${nom.htmlFor}`)!.focus() // focus is inside the drawer
+      screen.view = { ...fixtureA }
+      const current = header(screen, 'Bar')
+      expect(current).not.toBe(old)
+      expect(document.activeElement).not.toBe(current)
+      drawerOf(screen).close()
+      expect(document.activeElement).toBe(current)
+    })
+
+    it('falls back to + Nouveau poste when the opener post is gone at close', () => {
+      const { screen } = mount()
+      const old = header(screen, 'Bar')
+      old.focus()
+      old.click()
+      const nom = [...drawerOf(screen).querySelectorAll('label')].find(l => l.textContent === 'Nom')!
+      drawerOf(screen).querySelector<HTMLInputElement>(`#${nom.htmlFor}`)!.focus()
+      screen.view = { ...fixtureA, posts: fixtureA.posts.filter(p => p.id !== 'bar') }
+      drawerOf(screen).close()
+      expect(document.activeElement).toBe(button(screen, '+ Nouveau poste'))
+    })
+
+    it('feeds the drawer the latest view', () => {
+      const { screen } = mount()
+      header(screen, 'Bar').click()
+      screen.view = { ...fixtureA, posts: fixtureA.posts.map(p => p.id === 'bar' ? { ...p, location: 'Chapiteau' } : p) }
+      const lieu = [...drawerOf(screen).querySelectorAll('label')].find(l => l.textContent === 'Lieu')!
+      expect(drawerOf(screen).querySelector<HTMLInputElement>(`#${lieu.htmlFor}`)!.value).toBe('Chapiteau')
+    })
+  })
+  describe('assign drawer', () => {
+    const drawerOf = (screen: ParentNode) => screen.querySelector('ds-drawer') as HTMLElement & { close(): void }
+    const assignBtn = (screen: ParentNode, slotId: string) =>
+      screen.querySelector<HTMLButtonElement>(`posts-view-list [data-key="assign:${slotId}"]`)
+    const filled = (...slots: string[]): CrewView => ({
+      ...fixtureA,
+      schedule: {
+        ...fixtureA.schedule!,
+        assignments: [...fixtureA.schedule!.assignments, ...slots.map((slotId, i) => ({ id: `n${i}`, volunteerId: ['tom', 'ines', 'karim'][i], slotId }))],
+      },
+    })
+
+    it('« Annuler » after the drawer closed still unassigns once the assignment shows up', async () => {
+      const { screen, send } = mount()
+      assignBtn(screen, 'bar-sam-18')!.click()
+      drawerOf(screen).querySelector<HTMLButtonElement>('[aria-label="Affecter Tom"]')!.click()
+      await new Promise(r => setTimeout(r, 0))
+      const undo = (screen.toast as unknown as ReturnType<typeof vi.fn>).mock.calls.at(-1)![0] as ToastOptions
+      drawerOf(screen).close()
+      await Promise.resolve()
+      undo.onAction!()
+      screen.view = filled('bar-sam-18')
+      expect(send).toHaveBeenLastCalledWith('UnassignVolunteer', { assignmentId: 'n0' })
+    })
+
+    it('opens a drawer headed Affecter · Bar 18:00–20:00 with the assign drawer inside', () => {
+      const { screen } = mount()
+      assignBtn(screen, 'bar-sam-18')!.click()
+      const drawer = drawerOf(screen)
+      expect(drawer.getAttribute('heading')).toBe('Affecter · Bar 18:00–20:00')
+      expect(drawer.querySelector('.ds-drawer__body assign-drawer')).not.toBeNull()
+      expect(drawer.querySelector('dialog')!.hasAttribute('open')).toBe(true)
+    })
+
+    it('sends the assignment through the screen', () => {
+      const { screen, send } = mount()
+      assignBtn(screen, 'bar-sam-18')!.click()
+      drawerOf(screen).querySelector<HTMLButtonElement>('[aria-label="Affecter Tom"]')!.click()
+      expect(send).toHaveBeenCalledWith('AssignVolunteer', { volunteerId: 'tom', slotId: 'bar-sam-18' })
+    })
+
+    it('closes when the minimum is reached and focuses the current « + Affecter »', () => {
+      const { screen } = mount()
+      chip(screen, 'À compléter (5)').click() // show everything: the completed slot stays listed
+      assignBtn(screen, 'bar-sam-18')!.click()
+      screen.view = filled('bar-sam-18')
+      expect(drawerOf(screen).querySelector('dialog')!.hasAttribute('open')).toBe(true)
+      screen.view = filled('bar-sam-18', 'bar-sam-18')
+      expect(drawerOf(screen).querySelector('dialog')!.hasAttribute('open')).toBe(false)
+      expect(document.activeElement).toBe(assignBtn(screen, 'bar-sam-18'))
+    })
+
+    it('falls back to the post header button when the filter hid the completed slot', () => {
+      const { screen } = mount()
+      assignBtn(screen, 'bar-sam-18')!.click()
+      screen.view = filled('bar-sam-18')
+      screen.view = filled('bar-sam-18', 'bar-sam-18')
+      // todoOnly is the default: bar-sam-18 is hidden, the post still has todo slots.
+      expect(assignBtn(screen, 'bar-sam-18')).toBeNull()
+      expect(document.activeElement).toBe(screen.querySelector('posts-view-list [data-key="post:bar"]'))
+    })
+
+    it('falls back to + Nouveau poste when the post disappears too', () => {
+      const view: CrewView = {
+        ...fixtureA,
+        posts: fixtureA.posts.map(p => p.id === 'bar' ? { ...p, minVolunteers: 2, slots: [p.slots[1]] } : p),
+      }
+      const { screen } = mount(view)
+      assignBtn(screen, 'bar-sam-18')!.click()
+      // Bar is complete with one more person: with todoOnly, the whole post leaves the list.
+      screen.view = { ...view, schedule: { ...view.schedule!, assignments: [...view.schedule!.assignments, { id: 'z', volunteerId: 'tom', slotId: 'bar-sam-18' }] } }
+      expect(screen.querySelector('posts-view-list [data-key="post:bar"]')).toBeNull()
+      expect(document.activeElement).toBe(button(screen, '+ Nouveau poste'))
+    })
+
+    it('stays open when opened on an already complete slot', () => {
+      const { screen } = mount(filled('bar-sam-18', 'bar-sam-18'))
+      chip(screen, 'À compléter (4)').click()
+      assignBtn(screen, 'bar-sam-18')!.click()
+      screen.view = filled('bar-sam-18', 'bar-sam-18')
+      expect(drawerOf(screen).querySelector('dialog')!.hasAttribute('open')).toBe(true)
+    })
+  })
+  describe('volunteers view', () => {
+    const lastToast = (screen: CrewPlanningScreen) =>
+      (screen.toast as unknown as ReturnType<typeof vi.fn>).mock.calls.at(-1)![0] as ToastOptions
+    const drawerOf = (screen: ParentNode) => screen.querySelector('ds-drawer') as HTMLElement & { close(): void }
+    const showVolunteers = (screen: ParentNode) =>
+      [...screen.querySelectorAll('ds-segmented')][1]!.querySelector<HTMLButtonElement>('button[value="volunteers"]')!.click()
+    const row = (screen: ParentNode, id: string) =>
+      screen.querySelector<HTMLButtonElement>(`volunteers-view-list [data-key="volunteer:${id}"]`)
+
+    it('shows the volunteers list instead of the posts', () => {
+      const { screen } = mount()
+      expect(screen.querySelector('volunteers-view-list')).toBeNull()
+      showVolunteers(screen)
+      expect(screen.querySelector('posts-view-list')).toBeNull()
+      expect(row(screen, 'karim')).not.toBeNull()
+    })
+
+    it('hides the day chips and « À compléter » in the Bénévoles view, keeps the search and the filter state (R31)', () => {
+      const { screen } = mount()
+      chip(screen, 'Samedi').click()
+      const days = screen.querySelector<HTMLElement>('.ds-chips[aria-label="Jours"]')!
+      const filters = screen.querySelector<HTMLElement>('.ds-chips[aria-label="Filtres"]')!
+      expect(days.hidden || filters.hidden).toBe(false)
+      showVolunteers(screen)
+      expect(days.hidden).toBe(true)
+      expect(filters.hidden).toBe(true)
+      expect(screen.querySelector<HTMLInputElement>('input[type="search"]')!.closest('[hidden]')).toBeNull()
+      ;[...screen.querySelectorAll('ds-segmented')][1]!.querySelector<HTMLButtonElement>('button[value="posts"]')!.click()
+      expect(days.hidden).toBe(false)
+      expect(filters.hidden).toBe(false)
+      expect(chip(screen, 'Samedi').getAttribute('aria-pressed')).toBe('true')
+    })
+
+    it('search applies to the volunteers', () => {
+      const { screen } = mount()
+      showVolunteers(screen)
+      const input = screen.querySelector<HTMLInputElement>('input[type="search"]')!
+      input.value = 'kar'
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      expect(screen.querySelectorAll('volunteers-view-list [data-key^="volunteer:"]')).toHaveLength(1)
+    })
+
+    it('opens the volunteer drawer headed by the name', () => {
+      const { screen } = mount()
+      showVolunteers(screen)
+      row(screen, 'karim')!.click()
+      const drawer = drawerOf(screen)
+      expect(drawer.getAttribute('heading')).toBe('Karim')
+      expect(drawer.querySelector('.ds-drawer__body volunteer-drawer')).not.toBeNull()
+      expect(drawer.querySelector('dialog')!.hasAttribute('open')).toBe(true)
+    })
+
+    it('a closed volunteer drawer never renames the post drawer opened next (heading stays « Bar »)', async () => {
+      const { screen } = mount()
+      showVolunteers(screen)
+      row(screen, 'ines')!.click()
+      expect(drawerOf(screen).getAttribute('heading')).toBe('Inès')
+      drawerOf(screen).close()
+      await Promise.resolve()
+      ;[...screen.querySelectorAll('ds-segmented')][1]!.querySelector<HTMLButtonElement>('button[value="posts"]')!.click()
+      screen.querySelector<HTMLButtonElement>('posts-view-list [data-key="post:bar"]')!.click()
+      expect(drawerOf(screen).getAttribute('heading')).toBe('Bar')
+      screen.view = { ...fixtureA }
+      expect(drawerOf(screen).getAttribute('heading')).toBe('Bar')
+    })
+
+    it('read-only: no add zone and no clickable row', () => {
+      const { screen } = mount(fixtureA, true)
+      showVolunteers(screen)
+      expect(screen.querySelector('volunteers-view-list button')).toBeNull()
+      expect(screen.querySelector('ds-drawer')).toBeNull()
+    })
+
+    it('chain add sends through the screen', () => {
+      const { screen, send } = mount()
+      showVolunteers(screen)
+      const input = screen.querySelector<HTMLInputElement>('[data-key="add-volunteer"]')!
+      input.value = 'Léa2'
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+      expect(send).toHaveBeenCalledWith('CreateVolunteer', { name: 'Léa2' })
+    })
+
+    it('deletion: closes the drawer, hides the volunteer, sends DeleteVolunteer when the toast closes', () => {
+      const { screen, send } = mount()
+      showVolunteers(screen)
+      row(screen, 'karim')!.click()
+      ;[...drawerOf(screen).querySelectorAll('button')].find(b => b.textContent === 'Supprimer le bénévole')!.click()
+      const toast = lastToast(screen)
+      expect(toast.message).toBe('Bénévole supprimé')
+      expect(toast.actionLabel).toBe('Annuler')
+      expect(drawerOf(screen).querySelector('dialog')!.hasAttribute('open')).toBe(false)
+      expect(row(screen, 'karim')).toBeNull()
+      expect(send).not.toHaveBeenCalled()
+      toast.onClose!('dismiss')
+      expect(send).toHaveBeenCalledWith('DeleteVolunteer', { volunteerId: 'karim' })
+    })
+
+    it('deletion cancelled: nothing sent and the volunteer is back', () => {
+      const { screen, send } = mount()
+      showVolunteers(screen)
+      row(screen, 'karim')!.click()
+      ;[...drawerOf(screen).querySelectorAll('button')].find(b => b.textContent === 'Supprimer le bénévole')!.click()
+      const toast = lastToast(screen)
+      toast.onAction!()
+      toast.onClose!('action')
+      expect(send).not.toHaveBeenCalled()
+      expect(row(screen, 'karim')).not.toBeNull()
+    })
+
+    it('returns the focus to the volunteer row on close, else to the add field', () => {
+      const { screen } = mount()
+      showVolunteers(screen)
+      const old = row(screen, 'tom')!
+      old.focus()
+      old.click()
+      screen.view = { ...fixtureA }
+      drawerOf(screen).close()
+      expect(document.activeElement).toBe(row(screen, 'tom'))
+
+      row(screen, 'tom')!.click()
+      screen.view = { ...fixtureA, volunteers: fixtureA.volunteers.filter(v => v.id !== 'tom') }
+      drawerOf(screen).close()
+      expect(document.activeElement).toBe(screen.querySelector('[data-key="add-volunteer"]'))
+    })
+
+    it('has no axe violation, no style attribute, no Bootstrap class', async () => {
+      const { screen } = mount()
+      showVolunteers(screen)
+      row(screen, 'lea')!.click()
+      const res = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })
+      expect(res.violations).toEqual([])
+      expect(screen.querySelectorAll('[style]')).toHaveLength(0)
+    })
+  })
+  describe('déroulé and statistiques', () => {
+    const drawerOf = (screen: ParentNode) => screen.querySelector('ds-drawer') as HTMLElement & { close(): void }
+    const showDeroule = (screen: ParentNode) => {
+      const vue = screen.querySelectorAll('ds-segmented')[1]
+      const b = [...vue.querySelectorAll('button')].find(x => x.value === 'deroule')!
+      b.click()
+    }
+    const derouleRow = (screen: ParentNode, slotId: string) =>
+      screen.querySelector<HTMLButtonElement>(`deroule-view [data-key="deroule:${slotId}"]`)
+
+    it('fills the Déroulé view with the shared filters (À compléter by default for admin)', () => {
+      const { screen } = mount()
+      showDeroule(screen)
+      expect(screen.querySelector('deroule-view')).not.toBeNull()
+      expect(derouleRow(screen, 'bar-sam-18')).not.toBeNull()
+      expect(derouleRow(screen, 'accueil-sam')).toBeNull() // complete, hidden by todoOnly
+      chip(screen, 'Samedi').click()
+      expect([...screen.querySelectorAll('deroule-view h2')].map(h => h.textContent)).toEqual(['Samedi 4 juillet'])
+    })
+
+    it('read-only: the Déroulé rows are static', () => {
+      const { screen } = mount(fixtureA, true)
+      showDeroule(screen)
+      expect(screen.querySelector('deroule-view button')).toBeNull()
+      expect(screen.querySelector('deroule-view [data-key="deroule:accueil-sam"]')!.tagName).toBe('DIV')
+    })
+
+    it('opens the assign drawer from a Déroulé row, and gives the focus back to it', () => {
+      const { screen, send } = mount()
+      showDeroule(screen)
+      derouleRow(screen, 'bar-sam-18')!.click()
+      expect(drawerOf(screen).getAttribute('heading')).toBe('Affecter · Bar 18:00–20:00')
+      drawerOf(screen).querySelector<HTMLButtonElement>('[aria-label="Affecter Tom"]')!.click()
+      expect(send).toHaveBeenCalledWith('AssignVolunteer', { volunteerId: 'tom', slotId: 'bar-sam-18' })
+      screen.view = { ...fixtureA }
+      drawerOf(screen).close()
+      expect(document.activeElement).toBe(derouleRow(screen, 'bar-sam-18'))
+    })
+
+    it('falls back to the first day heading when the row left the Déroulé', () => {
+      const { screen } = mount()
+      showDeroule(screen)
+      derouleRow(screen, 'bar-sam-18')!.click()
+      const full: CrewView = {
+        ...fixtureA,
+        schedule: { ...fixtureA.schedule!, assignments: [...fixtureA.schedule!.assignments,
+          { id: 'n1', volunteerId: 'tom', slotId: 'bar-sam-18' }, { id: 'n2', volunteerId: 'ines', slotId: 'bar-sam-18' }] },
+      }
+      screen.view = full
+      expect(derouleRow(screen, 'bar-sam-18')).toBeNull()
+      drawerOf(screen).close()
+      expect(document.activeElement).toBe(screen.querySelector('deroule-view h2'))
+    })
+
+    it('shows the statistics under « Statistiques »', () => {
+      const { screen } = mount()
+      const crew = screen.querySelectorAll('ds-segmented')[0]
+      ;[...crew.querySelectorAll('button')].find(x => x.value === 'stats')!.click()
+      const stats = screen.querySelector('crew-stats-view')!
+      expect(stats.closest('[hidden]')).toBeNull()
+      expect(stats.querySelector('li')!.textContent).toContain('Karim')
+      screen.view = { ...fixtureA, volunteers: [{ id: 'zed', name: 'Zed' }], schedule: null }
+      expect(stats.textContent).toContain('Zed')
+    })
+
+    it('has no axe violation on the Déroulé view', async () => {
+      const { screen } = mount()
+      showDeroule(screen)
+      const res = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })
+      expect(res.violations).toEqual([])
+    })
+  })
+})

@@ -26,7 +26,7 @@ describe('UnassignVolunteer', () => {
     p.addSlot(new TimeWindow('samedi', '09:00', '12:00'))
     const slot = p.slots[0]
     const schedule = Schedule.create('edition-2024')
-    schedule.assign(volunteer, slot)
+    schedule.assign(volunteer, slot, new Map())
     const assignmentId = (schedule.toJSON() as ScheduleJSON).assignments[0].id
 
     const event = new UnassignVolunteer().execute({ schedule: schedule.toJSON() as ScheduleJSON, assignmentId })

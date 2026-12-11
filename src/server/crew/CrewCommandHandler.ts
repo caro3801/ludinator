@@ -3,6 +3,8 @@ import { UpdateVolunteerName } from '../../crew/application/usecases/UpdateVolun
 import { DeleteVolunteer } from '../../crew/application/usecases/DeleteVolunteer'
 import { CreatePost } from '../../crew/application/usecases/CreatePost'
 import { UpdatePostName } from '../../crew/application/usecases/UpdatePostName'
+import { UpdatePostLocation } from '../../crew/application/usecases/UpdatePostLocation'
+import { UpdatePostMinVolunteers } from '../../crew/application/usecases/UpdatePostMinVolunteers'
 import { DeletePost } from '../../crew/application/usecases/DeletePost'
 import { AddSlotToPost } from '../../crew/application/usecases/AddSlotToPost'
 import { RemoveSlotFromPost } from '../../crew/application/usecases/RemoveSlotFromPost'
@@ -12,6 +14,9 @@ import { UnassignVolunteer } from '../../crew/application/usecases/UnassignVolun
 import { CopySlotsToPost } from '../../crew/application/usecases/CopySlotsToPost'
 import { LinkAccount } from '../../crew/application/usecases/LinkAccount'
 import { UnlinkAccount } from '../../crew/application/usecases/UnlinkAccount'
+import { SetVolunteerPresence } from '../../crew/application/usecases/SetVolunteerPresence'
+import { SetEditionDays } from '../../crew/application/usecases/SetEditionDays'
+import type { Presence } from '../../crew/domain/model/Presence'
 import type { AccountLink } from '../../crew/domain/accounts/AccountLink'
 import { validateCrewPayload } from './crewPayloads'
 import { CrewProjection } from './CrewProjection'
@@ -61,6 +66,8 @@ interface CrewState {
   posts: Post[]
   schedule: Schedule | null
   accountLinks: AccountLink[]
+  presences: Record<VolunteerId, Record<string, Presence>>
+  editionDays: string[]
 }
 
 type CrewDomainEvent = {
@@ -76,6 +83,8 @@ type UpdateVolunteerNamePayload = { volunteerId: VolunteerId; name: string }
 type DeleteVolunteerPayload = { volunteerId: VolunteerId }
 type CreatePostPayload = { name: string; minVolunteers: number }
 type UpdatePostNamePayload = { postId: PostId; name: string }
+type UpdatePostLocationPayload = { postId: PostId; location: string }
+type UpdatePostMinVolunteersPayload = { postId: PostId; minVolunteers: number }
 type DeletePostPayload = { postId: PostId }
 type AddSlotToPostPayload = { postId: PostId; day: string; startTime: string; endTime: string }
 type RemoveSlotFromPostPayload = { postId: PostId; slotId: CrewSlotId }
@@ -85,6 +94,8 @@ type UnassignVolunteerPayload = { assignmentId: string }
 type CopySlotsToPostPayload = { sourcePostId: PostId; targetPostId: PostId }
 type LinkAccountPayload = { accountId: string; accountName: string; volunteerId?: VolunteerId }
 type UnlinkAccountPayload = { accountId: string }
+type SetEditionDaysPayload = { dates: string[] }
+type SetVolunteerPresencePayload = { volunteerId: VolunteerId; day: string; presence: Presence }
 
 /**
  * Handles commands for the Crew module
@@ -96,6 +107,8 @@ export const CREW_ACTIONS = [
   'DeleteVolunteer',
   'CreatePost',
   'UpdatePostName',
+  'UpdatePostLocation',
+  'UpdatePostMinVolunteers',
   'DeletePost',
   'AddSlotToPost',
   'RemoveSlotFromPost',
@@ -105,6 +118,8 @@ export const CREW_ACTIONS = [
   'CopySlotsToPost',
   'LinkAccount',
   'UnlinkAccount',
+  'SetVolunteerPresence',
+  'SetEditionDays',
 ] as const
 
 export class CrewCommandHandler {
@@ -155,6 +170,20 @@ export class CrewCommandHandler {
         return new UpdatePostName().execute({ post, name: p.name })
       }
 
+      case 'UpdatePostLocation': {
+        const p = payload as UpdatePostLocationPayload
+        const post = state.posts.find((p2) => p2.id === p.postId)
+        if (!post) throw new Error(`Post not found: ${p.postId}`)
+        return new UpdatePostLocation().execute({ post, location: p.location })
+      }
+
+      case 'UpdatePostMinVolunteers': {
+        const p = payload as UpdatePostMinVolunteersPayload
+        const post = state.posts.find((p2) => p2.id === p.postId)
+        if (!post) throw new Error(`Post not found: ${p.postId}`)
+        return new UpdatePostMinVolunteers().execute({ post, minVolunteers: p.minVolunteers })
+      }
+
       case 'DeletePost':
         return new DeletePost().execute(payload as DeletePostPayload)
 
@@ -162,7 +191,7 @@ export class CrewCommandHandler {
         const p = payload as AddSlotToPostPayload
         const post = state.posts.find((p2) => p2.id === p.postId)
         if (!post) throw new Error(`Post not found: ${p.postId}`)
-        return new AddSlotToPost().execute({ post, day: p.day, startTime: p.startTime, endTime: p.endTime })
+        return new AddSlotToPost().execute({ post, day: p.day, startTime: p.startTime, endTime: p.endTime, editionDays: state.editionDays })
       }
 
       case 'RemoveSlotFromPost': {
@@ -176,7 +205,7 @@ export class CrewCommandHandler {
         const p = payload as UpdateSlotInPostPayload
         const post = state.posts.find((p2) => p2.id === p.postId)
         if (!post) throw new Error(`Post not found: ${p.postId}`)
-        return new UpdateSlotInPost().execute({ post, slotId: p.slotId, day: p.day, startTime: p.startTime, endTime: p.endTime })
+        return new UpdateSlotInPost().execute({ post, slotId: p.slotId, day: p.day, startTime: p.startTime, endTime: p.endTime, schedule: state.schedule, posts: state.posts, editionDays: state.editionDays })
       }
 
       case 'AssignVolunteer': {
@@ -189,7 +218,7 @@ export class CrewCommandHandler {
           if (found) { slot = { id: found.id, postId: post.id, window: found.window }; break }
         }
         if (!slot) throw new Error(`Slot not found: ${p.slotId}`)
-        return new AssignVolunteer().execute({ volunteer, slot, schedule: state.schedule, editionId: EDITION_ID })
+        return new AssignVolunteer().execute({ volunteer, slot, schedule: state.schedule, editionId: EDITION_ID, posts: state.posts })
       }
 
       case 'UnassignVolunteer': {
@@ -204,7 +233,7 @@ export class CrewCommandHandler {
         const targetPost = state.posts.find((post) => post.id === p.targetPostId)
         if (!sourcePost) throw new Error(`Source post not found: ${p.sourcePostId}`)
         if (!targetPost) throw new Error(`Target post not found: ${p.targetPostId}`)
-        return new CopySlotsToPost().execute({ sourcePost, targetPost })
+        return new CopySlotsToPost().execute({ sourcePost, targetPost, editionDays: state.editionDays })
       }
 
       case 'LinkAccount': {
@@ -218,6 +247,16 @@ export class CrewCommandHandler {
       case 'UnlinkAccount': {
         const p = payload as UnlinkAccountPayload
         return new UnlinkAccount().execute({ accountId: p.accountId, accountLinks: state.accountLinks })
+      }
+
+      case 'SetVolunteerPresence': {
+        const p = payload as SetVolunteerPresencePayload
+        return new SetVolunteerPresence().execute({ volunteerId: p.volunteerId, day: p.day, presence: p.presence, volunteers: state.volunteers })
+      }
+
+      case 'SetEditionDays': {
+        const p = payload as SetEditionDaysPayload
+        return new SetEditionDays().execute({ dates: p.dates, posts: state.posts, currentDates: state.editionDays })
       }
 
       default:

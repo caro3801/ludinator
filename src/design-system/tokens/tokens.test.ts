@@ -105,6 +105,7 @@ describe('tokens', () => {
       'color-danger/color-warning-bg/ui', // danger button fill against the notice
       'color-border-strong/color-warning-bg/ui', // secondary button border against the notice
       'color-focus/color-warning-bg/ui', // focus ring on either button
+      'color-focus/color-accent-subtle/ui', // focus ring on a pressed filter chip
     ]))
   })
 })
