@@ -47,6 +47,8 @@ export class VolunteerDrawer extends HTMLElement {
     this.build()
     this.currentId = id
     this.name.control.value = ''
+    this.name.setError(null)
+    this.presenceEditor.reset()
     this.refresh()
   }
 

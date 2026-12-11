@@ -38,6 +38,13 @@ export class PresenceEditor extends HTMLElement {
     this.render()
   }
 
+  /** Forgets every unsaved draft and error (the editor is reused for another volunteer). */
+  reset(): void {
+    this.drafts.clear()
+    this.errors.clear()
+    this.current = {}
+  }
+
   connectedCallback(): void {
     this.render()
   }

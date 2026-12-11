@@ -161,6 +161,31 @@ describe('VolunteerDrawer', () => {
     expect(send).not.toHaveBeenCalled()
   })
 
+  it('does not leak the presence draft or error to the next volunteer', () => {
+    const { drawer, send } = mount('tom')
+    const dim = () => [...drawer.querySelectorAll('ds-segmented')].find(s => s.getAttribute('label') === 'Dimanche')!
+    ;[...dim().querySelectorAll('button')].find(b => b.value === 'range')!.click()
+    setTime(input(drawer, 'De'), '18:00')
+    setTime(input(drawer, 'À'), '10:00')
+    expect(drawer.textContent).toContain("L'heure de fin doit suivre")
+    drawer.volunteerId = 'karim'
+    expect(drawer.querySelector('input[type="time"]')).toBeNull()
+    expect(drawer.textContent).not.toContain("L'heure de fin doit suivre")
+    expect(dim().getAttribute('value')).toBe('allDay')
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('clears the name error when switching volunteer', () => {
+    const { drawer } = mount('karim')
+    const nom = input(drawer, 'Nom')
+    nom.value = ''
+    nom.dispatchEvent(new Event('blur'))
+    expect(drawer.querySelector('.ds-field__error')!.textContent).toContain('obligatoire')
+    drawer.volunteerId = 'lea'
+    expect(drawer.querySelector('.ds-field__error')!.textContent).toBe('')
+    expect(input(drawer, 'Nom').hasAttribute('aria-invalid')).toBe(false)
+  })
+
   it('says the volunteer no longer exists', () => {
     const { drawer } = mount('karim')
     drawer.view = { ...fixtureA, volunteers: fixtureA.volunteers.filter(v => v.id !== 'karim') }
