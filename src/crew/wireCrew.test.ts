@@ -1,0 +1,67 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { CrewPlanningScreen } from './adapters/ui/planning/CrewPlanningScreen'
+import './adapters/ui/planning/CrewPlanningScreen'
+import { wireCrew, type CrewWs } from './wireCrew'
+import { WsClient } from '../client/WsClient'
+
+class FakeWs implements CrewWs {
+  connected = true
+  send = vi.fn().mockResolvedValue({})
+  sendNow = vi.fn().mockResolvedValue({})
+  handlers: Array<(i: { connected: boolean; queueLength: number }) => void> = []
+  onConnectionChange(cb: (i: { connected: boolean; queueLength: number }) => void): void { this.handlers.push(cb) }
+  onState = vi.fn()
+  emit(connected: boolean): void { this.connected = connected; for (const h of this.handlers) h({ connected, queueLength: 0 }) }
+}
+
+function mount(role: 'admin' | 'staff', ws: FakeWs) {
+  const screen = document.createElement('crew-planning-screen') as CrewPlanningScreen
+  document.body.append(screen)
+  wireCrew(screen, { user: { id: 'u-lea', name: 'Léa Martin', role }, ws })
+  return screen
+}
+
+afterEach(() => { document.body.replaceChildren(); vi.unstubAllGlobals(); localStorage.clear() })
+
+describe('wireCrew', () => {
+  it('sends slot actions with sendNow and presence plus planning commands with send', async () => {
+    const ws = new FakeWs()
+    const screen = mount('staff', ws)
+    await screen.mySlots.send('LeaveSlot', { slotId: 's' })
+    expect(ws.sendNow).toHaveBeenCalledWith('crew', 'LeaveSlot', { slotId: 's' })
+    expect(ws.send).not.toHaveBeenCalled()
+    await screen.mySlots.sendPresence({ presences: [] })
+    expect(ws.send).toHaveBeenCalledWith('crew', 'SetVolunteerPresence', { presences: [] })
+    await screen.send('CreatePost', {})
+    expect(ws.send).toHaveBeenCalledWith('crew', 'CreatePost', {})
+  })
+
+  it('hands the account to « Mes créneaux » and follows the connection, starting from its current state', () => {
+    const ws = new FakeWs()
+    ws.connected = false
+    const screen = mount('staff', ws)
+    expect(screen.mySlots.accountId).toBe('u-lea')
+    expect(screen.mySlots.userName).toBe('Léa Martin')
+    expect(screen.mySlots.online).toBe(false)
+    ws.emit(true)
+    expect(screen.mySlots.online).toBe(true)
+    ws.emit(false)
+    expect(screen.mySlots.online).toBe(false)
+  })
+
+  it('projects crew states to the screen', () => {
+    const ws = new FakeWs()
+    const screen = mount('staff', ws)
+    expect(ws.onState).toHaveBeenCalledWith('crew', expect.any(Function))
+  })
+
+  it('leaves the offline queue empty when an action is attempted without a connection', async () => {
+    class DeadSocket { static OPEN = 1; readyState = 0; onopen = null; onclose = null; onerror = null; onmessage = null; send = vi.fn(); close = vi.fn() }
+    vi.stubGlobal('WebSocket', DeadSocket)
+    const real = new WsClient('ws://localhost:1/ws', { queueKey: 'ludinator:queue:u-lea' })
+    const screen = mount('staff', real as unknown as FakeWs)
+    await expect(screen.mySlots.send('LeaveSlot', { slotId: 's' })).rejects.toBeInstanceOf(Error)
+    expect(JSON.parse(localStorage.getItem('ludinator:queue:u-lea') ?? '[]')).toEqual([])
+    expect(screen.mySlots.online).toBe(false)
+  })
+})

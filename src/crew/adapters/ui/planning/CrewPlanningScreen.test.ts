@@ -4,6 +4,7 @@ import './CrewPlanningScreen'
 import type { CrewPlanningScreen } from './CrewPlanningScreen'
 import { fixtureA } from '../../../application/planning/fixtureA'
 import type { CrewView } from '../../../application/planning/CrewView'
+import { fixtureMySlots } from '../../../application/mySlots/fixtureMySlots'
 import type { ToastOptions } from '../../../../design-system/components/DsToaster'
 
 function mount(view: CrewView = fixtureA, readonly = false) {
@@ -719,3 +720,109 @@ describe('CrewPlanningScreen', () => {
     })
   })
 })
+
+describe('CrewPlanningScreen: « Mes créneaux »', () => {
+  const NOON = new Date(2026, 6, 4, 17, 40)
+
+  function mountAs(role: 'admin' | 'staff', id: string, view: CrewView = fixtureMySlots) {
+    const screen = document.createElement('crew-planning-screen') as CrewPlanningScreen
+    screen.toast = vi.fn()
+    screen.readonly = role !== 'admin'
+    screen.user = { id, name: 'Léa Martin', role }
+    screen.mySlots.now = () => NOON
+    screen.view = view
+    const main = document.createElement('main')
+    main.className = 'ds-page'
+    main.append(screen)
+    document.body.append(main)
+    return screen
+  }
+
+  const crewSegmented = (screen: ParentNode) => screen.querySelectorAll('ds-segmented')[0] as HTMLElement
+  const options = (screen: ParentNode) => [...crewSegmented(screen).querySelectorAll('button')].map(b => b.textContent?.trim())
+  const mine = (screen: ParentNode) => screen.querySelector('my-slots-screen') as HTMLElement
+
+  it('lands the staff on « Mes créneaux », listed first', () => {
+    const screen = mountAs('staff', 'u-lea')
+    expect(options(screen)).toEqual(['Mes créneaux', 'Planning', 'Statistiques'])
+    expect(crewSegmented(screen).getAttribute('value')).toBe('mine')
+    expect(mine(screen).closest('[hidden]')).toBeNull()
+    expect(screen.querySelector('posts-view-list')!.closest('[hidden]')).not.toBeNull()
+  })
+
+  it('shows the staff « Mes créneaux » even without a volunteer link', () => {
+    const screen = mountAs('staff', 'u-nobody')
+    expect(options(screen)[0]).toBe('Mes créneaux')
+    expect(mine(screen).textContent).toContain("Ton compte n'est pas encore relié")
+  })
+
+  it('offers an unlinked admin no « Mes créneaux » and lands on the Planning', () => {
+    const screen = mountAs('admin', 'u-admin')
+    expect(options(screen)).toEqual(['Planning', 'Statistiques'])
+    expect(crewSegmented(screen).getAttribute('value')).toBe('planning')
+  })
+
+  it('offers a linked admin « Mes créneaux » but keeps the Planning selected', () => {
+    const screen = mountAs('admin', 'u-lea')
+    expect(options(screen)).toEqual(['Mes créneaux', 'Planning', 'Statistiques'])
+    expect(crewSegmented(screen).getAttribute('value')).toBe('planning')
+    expect(mine(screen).closest('[hidden]')).not.toBeNull()
+  })
+
+  it('adds « Mes créneaux » when an admin becomes linked, keeping the selected section', () => {
+    const screen = mountAs('admin', 'u-admin')
+    expect(options(screen)).toEqual(['Planning', 'Statistiques'])
+    screen.view = { ...fixtureMySlots, accountLinks: [...fixtureMySlots.accountLinks, { accountId: 'u-admin', volunteerId: 'lea' }] }
+    expect(options(screen)).toEqual(['Mes créneaux', 'Planning', 'Statistiques'])
+    expect(crewSegmented(screen).getAttribute('value')).toBe('planning')
+  })
+
+  it('falls back to the Planning when « Mes créneaux » disappears for an admin', () => {
+    const screen = mountAs('admin', 'u-lea')
+    ;[...crewSegmented(screen).querySelectorAll('button')].find(b => b.value === 'mine')!.click()
+    expect(crewSegmented(screen).getAttribute('value')).toBe('mine')
+    screen.view = { ...fixtureMySlots, accountLinks: [] }
+    expect(options(screen)).toEqual(['Planning', 'Statistiques'])
+    expect(crewSegmented(screen).getAttribute('value')).toBe('planning')
+    expect(screen.querySelector('posts-view-list')!.closest('[hidden]')).toBeNull()
+  })
+
+  it('keeps the staff on the segmented section they chose when a new view arrives', () => {
+    const screen = mountAs('staff', 'u-lea')
+    ;[...crewSegmented(screen).querySelectorAll('button')].find(b => b.value === 'stats')!.click()
+    screen.view = { ...fixtureMySlots }
+    expect(crewSegmented(screen).getAttribute('value')).toBe('stats')
+  })
+
+  it('sends « Me retirer » through send (online only), never through the presence sender', async () => {
+    const screen = mountAs('staff', 'u-lea')
+    const send = vi.fn().mockResolvedValue({})
+    const sendPresence = vi.fn().mockResolvedValue({})
+    screen.mySlots.send = send
+    screen.mySlots.sendPresence = sendPresence
+    screen.mySlots.querySelector<HTMLButtonElement>('button[data-action="leave"]')!.click()
+    await Promise.resolve()
+    expect(send).toHaveBeenCalledWith('LeaveSlot', expect.anything())
+    expect(sendPresence).not.toHaveBeenCalled()
+  })
+
+  it('disables the slot actions on connection loss and re-enables them on return', () => {
+    const screen = mountAs('staff', 'u-lea')
+    const actions = () => [...mine(screen).querySelectorAll<HTMLButtonElement>('button[data-action="leave"], button[data-action="open-slots"]')]
+    expect(actions().length).toBeGreaterThan(0)
+    expect(actions().every(b => !b.disabled)).toBe(true)
+    screen.mySlots.online = false
+    expect(actions().every(b => b.disabled)).toBe(true)
+    expect(mine(screen).textContent).toContain('Hors ligne : reconnecte-toi pour modifier tes créneaux')
+    screen.mySlots.online = true
+    expect(actions().every(b => !b.disabled)).toBe(true)
+  })
+
+  it('has no axe violation and no style attribute on « Mes créneaux »', async () => {
+    const screen = mountAs('staff', 'u-lea')
+    const res = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })
+    expect(res.violations).toEqual([])
+    expect(screen.querySelectorAll('[style]')).toHaveLength(0)
+  })
+})
+

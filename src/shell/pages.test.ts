@@ -101,8 +101,8 @@ describe('Crew edition is a mode of /, not a separate page', () => {
   })
 
   it('crew.ts derives read-only from the role, not from the URL', () => {
-    const source = read('src/crew/crew.ts')
-    expect(source).toContain("const IS_READONLY = app.user.role !== 'admin'")
+    const source = read('src/crew/crew.ts') + read('src/crew/wireCrew.ts')
+    expect(source).toContain("screen.readonly = user.role !== 'admin'")
     expect(source).not.toContain('window.location.pathname')
   })
 })
