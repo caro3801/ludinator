@@ -424,4 +424,108 @@ describe('CrewPlanningScreen', () => {
       expect(drawerOf(screen).querySelector('dialog')!.hasAttribute('open')).toBe(true)
     })
   })
+  describe('volunteers view', () => {
+    const lastToast = (screen: CrewPlanningScreen) =>
+      (screen.toast as unknown as ReturnType<typeof vi.fn>).mock.calls.at(-1)![0] as ToastOptions
+    const drawerOf = (screen: ParentNode) => screen.querySelector('ds-drawer') as HTMLElement & { close(): void }
+    const showVolunteers = (screen: ParentNode) =>
+      [...screen.querySelectorAll('ds-segmented')][1]!.querySelector<HTMLButtonElement>('button[value="volunteers"]')!.click()
+    const row = (screen: ParentNode, id: string) =>
+      screen.querySelector<HTMLButtonElement>(`volunteers-view-list [data-key="volunteer:${id}"]`)
+
+    it('shows the volunteers list instead of the posts', () => {
+      const { screen } = mount()
+      expect(screen.querySelector('volunteers-view-list')).toBeNull()
+      showVolunteers(screen)
+      expect(screen.querySelector('posts-view-list')).toBeNull()
+      expect(row(screen, 'karim')).not.toBeNull()
+    })
+
+    it('search applies to the volunteers', () => {
+      const { screen } = mount()
+      showVolunteers(screen)
+      const input = screen.querySelector<HTMLInputElement>('input[type="search"]')!
+      input.value = 'kar'
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      expect(screen.querySelectorAll('volunteers-view-list [data-key^="volunteer:"]')).toHaveLength(1)
+    })
+
+    it('opens the volunteer drawer headed by the name', () => {
+      const { screen } = mount()
+      showVolunteers(screen)
+      row(screen, 'karim')!.click()
+      const drawer = drawerOf(screen)
+      expect(drawer.getAttribute('heading')).toBe('Karim')
+      expect(drawer.querySelector('.ds-drawer__body volunteer-drawer')).not.toBeNull()
+      expect(drawer.querySelector('dialog')!.hasAttribute('open')).toBe(true)
+    })
+
+    it('read-only: no add zone and no clickable row', () => {
+      const { screen } = mount(fixtureA, true)
+      showVolunteers(screen)
+      expect(screen.querySelector('volunteers-view-list button')).toBeNull()
+      expect(screen.querySelector('ds-drawer')).toBeNull()
+    })
+
+    it('chain add sends through the screen', () => {
+      const { screen, send } = mount()
+      showVolunteers(screen)
+      const input = screen.querySelector<HTMLInputElement>('[data-key="add-volunteer"]')!
+      input.value = 'Léa2'
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+      expect(send).toHaveBeenCalledWith('CreateVolunteer', { name: 'Léa2' })
+    })
+
+    it('deletion: closes the drawer, hides the volunteer, sends DeleteVolunteer when the toast closes', () => {
+      const { screen, send } = mount()
+      showVolunteers(screen)
+      row(screen, 'karim')!.click()
+      ;[...drawerOf(screen).querySelectorAll('button')].find(b => b.textContent === 'Supprimer le bénévole')!.click()
+      const toast = lastToast(screen)
+      expect(toast.message).toBe('Bénévole supprimé')
+      expect(toast.actionLabel).toBe('Annuler')
+      expect(drawerOf(screen).querySelector('dialog')!.hasAttribute('open')).toBe(false)
+      expect(row(screen, 'karim')).toBeNull()
+      expect(send).not.toHaveBeenCalled()
+      toast.onClose!('dismiss')
+      expect(send).toHaveBeenCalledWith('DeleteVolunteer', { volunteerId: 'karim' })
+    })
+
+    it('deletion cancelled: nothing sent and the volunteer is back', () => {
+      const { screen, send } = mount()
+      showVolunteers(screen)
+      row(screen, 'karim')!.click()
+      ;[...drawerOf(screen).querySelectorAll('button')].find(b => b.textContent === 'Supprimer le bénévole')!.click()
+      const toast = lastToast(screen)
+      toast.onAction!()
+      toast.onClose!('action')
+      expect(send).not.toHaveBeenCalled()
+      expect(row(screen, 'karim')).not.toBeNull()
+    })
+
+    it('returns the focus to the volunteer row on close, else to the add field', () => {
+      const { screen } = mount()
+      showVolunteers(screen)
+      const old = row(screen, 'tom')!
+      old.focus()
+      old.click()
+      screen.view = { ...fixtureA }
+      drawerOf(screen).close()
+      expect(document.activeElement).toBe(row(screen, 'tom'))
+
+      row(screen, 'tom')!.click()
+      screen.view = { ...fixtureA, volunteers: fixtureA.volunteers.filter(v => v.id !== 'tom') }
+      drawerOf(screen).close()
+      expect(document.activeElement).toBe(screen.querySelector('[data-key="add-volunteer"]'))
+    })
+
+    it('has no axe violation, no style attribute, no Bootstrap class', async () => {
+      const { screen } = mount()
+      showVolunteers(screen)
+      row(screen, 'lea')!.click()
+      const res = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })
+      expect(res.violations).toEqual([])
+      expect(screen.querySelectorAll('[style]')).toHaveLength(0)
+    })
+  })
 })

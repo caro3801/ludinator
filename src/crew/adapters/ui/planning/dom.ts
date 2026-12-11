@@ -24,7 +24,9 @@ export function shellToast(options: ToastOptions): void {
 
 let nextFieldId = 0
 
-export interface Field<C extends HTMLInputElement | HTMLSelectElement = HTMLInputElement | HTMLSelectElement> {
+export type FieldControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+
+export interface Field<C extends FieldControl = FieldControl> {
   root: HTMLElement
   control: C
   /** Fills (or, with null, empties) the permanent live region and flags the control. */
@@ -32,7 +34,7 @@ export interface Field<C extends HTMLInputElement | HTMLSelectElement = HTMLInpu
 }
 
 /** A design-system field: label, control, optional hint, and its single permanent error region. */
-export function field<C extends HTMLInputElement | HTMLSelectElement>(label: string, control: C, hint?: string): Field<C> {
+export function field<C extends FieldControl>(label: string, control: C, hint?: string): Field<C> {
   const id = `ds-f-${nextFieldId++}`
   control.id = id
   control.classList.add('ds-field__input')

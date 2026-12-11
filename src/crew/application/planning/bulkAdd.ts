@@ -12,7 +12,10 @@ export function parseVolunteerList(text: string, existingNames: readonly string[
   const toCreate: string[] = []
   let duplicates = 0
   let blankLines = 0
-  for (const line of text.split(/\r?\n/)) {
+  const lines = text.split(/\r?\n/)
+  // An empty text, or the empty last line a trailing newline leaves, is not a blank line.
+  if (lines.at(-1) === '') lines.pop()
+  for (const line of lines) {
     const name = line.trim()
     if (name === '') { blankLines++; continue }
     const key = normalizeName(name)

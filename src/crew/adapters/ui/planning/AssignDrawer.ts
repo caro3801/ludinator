@@ -3,8 +3,8 @@ import type { CrewView } from '../../../application/planning/CrewView'
 import { findSlot, slotStatus, textMatches } from '../../../application/planning/filters'
 import { capitalize, formatHours } from '../../../application/planning/format'
 import { pickerGroups } from '../../../application/planning/picker'
-import { conflictingVolunteerId } from '../../../domain/errors/ConflictError'
-import { el, field, icon, refusalMessage, shellToast, type Field } from './dom'
+import { el, field, icon, shellToast, type Field } from './dom'
+import { refuseAssignment, unassignWithUndo, type AssignmentDeps } from './assignmentCommands'
 import { HEADING_CHANGE } from './PostDrawer'
 
 /** Fired once when the slot goes from « il manque quelqu'un » to « complet ». */
@@ -205,14 +205,7 @@ export class AssignDrawer extends HTMLElement {
   }
 
   private unassign(assignmentId: string, volunteerId: string, name: string): void {
-    const slotId = this.currentSlot!
-    this.send('UnassignVolunteer', { assignmentId }).then(
-      () => this.toast({
-        message: `${name} retiré·e`,
-        actionLabel: 'Annuler',
-        onAction: () => { this.send('AssignVolunteer', { volunteerId, slotId }).catch(err => this.refuse(err, name)) },
-      }),
-      err => this.refuse(err, name))
+    unassignWithUndo(this.deps, { assignmentId, volunteerId, slotId: this.currentSlot!, name })
   }
 
   /** The assignment may not be in the view yet: wait for the first view that has it. */
@@ -232,15 +225,13 @@ export class AssignDrawer extends HTMLElement {
   }
 
   private refuse(err: unknown, name: string): void {
-    const message = err instanceof Error ? err.message : String(err)
-    const conflicting = conflictingVolunteerId(message)
-    if (conflicting !== null) {
-      const who = this.currentView?.volunteers.find(v => v.id === conflicting)?.name ?? name
-      this.toast({ message: `${who} est déjà pris sur un créneau qui chevauche.` })
-      return
-    }
-    const shown = refusalMessage(err)
-    if (shown !== null) this.toast({ message: shown })
+    refuseAssignment(this.deps, err, name)
+  }
+
+  private readonly deps: AssignmentDeps = {
+    send: (action, payload) => this.send(action, payload),
+    toast: o => this.toast(o),
+    view: () => this.currentView,
   }
 }
 

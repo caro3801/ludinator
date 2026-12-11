@@ -5,6 +5,7 @@ import { refusalMessage } from './dom'
 export type DeletionItem =
   | { kind: 'post'; id: string }
   | { kind: 'slot'; id: string; postId: string }
+  | { kind: 'volunteer'; id: string }
 
 export interface DeletionRequester {
   request(item: DeletionItem, message: string): void
@@ -40,7 +41,7 @@ export class PendingDeletions implements DeletionRequester, PendingIds {
   }
 
   private setOf(item: DeletionItem): Set<string> {
-    return item.kind === 'post' ? this.posts : this.slots
+    return item.kind === 'post' ? this.posts : item.kind === 'slot' ? this.slots : this.volunteers
   }
 
   private restore(item: DeletionItem): void {
@@ -51,7 +52,9 @@ export class PendingDeletions implements DeletionRequester, PendingIds {
   private commit(item: DeletionItem): void {
     const sent = item.kind === 'post'
       ? this.deps.send('DeletePost', { postId: item.id })
-      : this.deps.send('RemoveSlotFromPost', { postId: item.postId, slotId: item.id })
+      : item.kind === 'slot'
+        ? this.deps.send('RemoveSlotFromPost', { postId: item.postId, slotId: item.id })
+        : this.deps.send('DeleteVolunteer', { volunteerId: item.id })
     sent.catch(err => {
       this.restore(item)
       const message = refusalMessage(err)

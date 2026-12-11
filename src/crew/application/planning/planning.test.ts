@@ -165,9 +165,15 @@ describe('parseVolunteerList', () => {
   it('agreement and empty summaries', () => {
     expect(parseVolunteerList('A', []).summary).toBe('1 nouveau')
     expect(parseVolunteerList('A\nB\nb\nc\nC', ['c']).summary).toBe('2 nouveaux, 3 déjà présents')
-    expect(parseVolunteerList('\n\n\n', []).summary).toBe('4 lignes vides')
-    expect(parseVolunteerList('', []).summary).toBe('1 ligne vide')
-    expect(parseVolunteerList('x\n\n\n\n'.replace('x', 'Z'), []).summary).toBe('1 nouveau, 4 lignes vides')
+    expect(parseVolunteerList('\n\n\n', []).summary).toBe('3 lignes vides')
+    expect(parseVolunteerList('Z\n\n\n\n', []).summary).toBe('1 nouveau, 3 lignes vides')
     expect(parseVolunteerList('A', ['a']).summary).toBe('1 déjà présent')
+  })
+  it('R15: empty text has nothing to add, a trailing newline is not a blank line', () => {
+    expect(parseVolunteerList('', [])).toEqual({ toCreate: [], duplicates: 0, blankLines: 0, summary: 'Rien à ajouter' })
+    expect(parseVolunteerList('Léa\nTom\n', [])).toEqual({
+      toCreate: ['Léa', 'Tom'], duplicates: 0, blankLines: 0, summary: '2 nouveaux',
+    })
+    expect(parseVolunteerList('Léa\n\nTom\n', []).blankLines).toBe(1)
   })
 })

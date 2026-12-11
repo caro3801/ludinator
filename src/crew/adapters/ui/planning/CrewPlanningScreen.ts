@@ -15,6 +15,10 @@ import { FILTERS_CHANGE, type PlanningFiltersBar } from './PlanningFiltersBar'
 import './PlanningFiltersBar'
 import type { PostsViewList } from './PostsViewList'
 import './PostsViewList'
+import type { VolunteersViewList } from './VolunteersViewList'
+import './VolunteersViewList'
+import type { VolunteerDrawer } from './VolunteerDrawer'
+import './VolunteerDrawer'
 
 type Section = 'planning' | 'stats'
 type PlanningVue = 'posts' | 'volunteers' | 'deroule'
@@ -51,10 +55,12 @@ export class CrewPlanningScreen extends HTMLElement {
   private noticeSlot?: HTMLElement
   private bar?: PlanningFiltersBar
   private postsList?: PostsViewList
+  private volunteersList?: VolunteersViewList
   private vuePane?: HTMLElement
   private drawer?: DsDrawer
   private postDrawer?: PostDrawer
   private assignDrawer?: AssignDrawer
+  private volunteerDrawer?: VolunteerDrawer
   /** Where the focus goes when the drawer closes: the opener, then each fallback that still exists. */
   private focusKeys: string[] = []
   private readonly deletions = new PendingDeletions({
@@ -117,6 +123,13 @@ export class CrewPlanningScreen extends HTMLElement {
       if (this.isReadonly) return
       this.openAssign((e as CustomEvent<{ slotId: string }>).detail.slotId)
     })
+    this.volunteersList = document.createElement('volunteers-view-list')
+    this.volunteersList.send = (action, payload) => this.send(action, payload)
+    this.volunteersList.toast = o => this.toast(o)
+    this.volunteersList.addEventListener('open-volunteer', e => {
+      if (this.isReadonly) return
+      this.openVolunteer((e as CustomEvent<{ volunteerId: string }>).detail.volunteerId)
+    })
     this.vuePane = el('div')
 
     this.planningPane = el('div', undefined, vue, this.noticeSlot, this.bar, this.vuePane)
@@ -132,15 +145,16 @@ export class CrewPlanningScreen extends HTMLElement {
     this.statsPane.hidden = this.section !== 'stats'
   }
 
-  /** « Bénévoles » and « Déroulé » are empty containers until their own tasks fill them. */
+  /** « Déroulé » is an empty container until its own task fills it. */
   private showVue(): void {
-    if (!this.vuePane || !this.postsList || !this.bar) return
-    this.vuePane.replaceChildren(this.vue === 'posts' ? this.postsList : el('div'))
+    if (!this.vuePane || !this.postsList || !this.volunteersList || !this.bar) return
+    this.vuePane.replaceChildren(
+      this.vue === 'posts' ? this.postsList : this.vue === 'volunteers' ? this.volunteersList : el('div'))
   }
 
   private update(): void {
     const raw = this.currentView
-    if (!raw || !this.bar || !this.postsList || !this.noticeSlot) return
+    if (!raw || !this.bar || !this.postsList || !this.volunteersList || !this.noticeSlot) return
     const view = withoutPending(raw, this.deletions)
     const filters = this.filters
     if (this.postDrawer) this.postDrawer.view = view
@@ -149,6 +163,10 @@ export class CrewPlanningScreen extends HTMLElement {
     this.postsList.readonly = this.isReadonly
     this.postsList.filters = filters
     this.postsList.view = view
+    this.volunteersList.readonly = this.isReadonly
+    this.volunteersList.filters = filters
+    this.volunteersList.view = view
+    if (this.volunteerDrawer) this.volunteerDrawer.view = view
     // After the list: a completed slot closes the drawer, and focus needs the rebuilt buttons.
     if (this.assignDrawer) this.assignDrawer.view = view
     this.noticeSlot.replaceChildren(...(view.editionDays.length === 0 && !this.isReadonly ? [this.daysNotice()] : []))
@@ -163,7 +181,7 @@ export class CrewPlanningScreen extends HTMLElement {
     postDrawer.postId = postId
     postDrawer.view = withoutPending(raw, this.deletions)
     drawer.body.replaceChildren(postDrawer)
-    drawer.open(this.postsList.byKey(this.focusKeys[0]) ?? undefined)
+    drawer.open(this.byKey(this.focusKeys[0]) ?? undefined)
   }
 
   private openAssign(slotId: string): void {
@@ -178,7 +196,24 @@ export class CrewPlanningScreen extends HTMLElement {
     drawer.body.replaceChildren(assignDrawer)
     assignDrawer.slotId = slotId
     assignDrawer.view = view
-    drawer.open(this.postsList.byKey(this.focusKeys[0]) ?? undefined)
+    drawer.open(this.byKey(this.focusKeys[0]) ?? undefined)
+  }
+
+  private openVolunteer(volunteerId: string): void {
+    const raw = this.currentView
+    if (!raw || !this.volunteersList) return
+    const drawer = this.ensureDrawer()
+    const volunteerDrawer = this.ensureVolunteerDrawer()
+    this.focusKeys = [`volunteer:${volunteerId}`, 'add-volunteer']
+    drawer.body.replaceChildren(volunteerDrawer)
+    volunteerDrawer.volunteerId = volunteerId
+    volunteerDrawer.view = withoutPending(raw, this.deletions)
+    drawer.open(this.byKey(this.focusKeys[0]) ?? undefined)
+  }
+
+  /** The current element with this `data-key`, in whichever list holds it. */
+  private byKey(key: string): HTMLElement | null {
+    return this.postsList?.byKey(key) ?? this.volunteersList?.byKey(key) ?? null
   }
 
   private ensureDrawer(): DsDrawer {
@@ -188,7 +223,8 @@ export class CrewPlanningScreen extends HTMLElement {
     drawer.addEventListener('close', () => {
       this.postDrawer?.remove()
       this.assignDrawer?.remove()
-      const target = this.focusKeys.map(k => this.postsList?.byKey(k)).find(e => e)
+      this.volunteerDrawer?.remove()
+      const target = this.focusKeys.map(k => this.byKey(k)).find(e => e)
       if (target && document.activeElement !== target) target.focus()
     })
     this.append(drawer)
@@ -207,6 +243,24 @@ export class CrewPlanningScreen extends HTMLElement {
     assignDrawer.addEventListener(ASSIGN_COMPLETE, () => this.drawer?.close())
     this.assignDrawer = assignDrawer
     return assignDrawer
+  }
+
+  private ensureVolunteerDrawer(): VolunteerDrawer {
+    if (this.volunteerDrawer) return this.volunteerDrawer
+    const volunteerDrawer = document.createElement('volunteer-drawer')
+    volunteerDrawer.send = (action, payload) => this.send(action, payload)
+    volunteerDrawer.toast = o => this.toast(o)
+    volunteerDrawer.deletions = {
+      request: (item, message) => {
+        this.deletions.request(item, message)
+        this.drawer?.close()
+      },
+    }
+    volunteerDrawer.addEventListener(HEADING_CHANGE, e => {
+      this.drawer?.setAttribute('heading', (e as CustomEvent<{ heading: string }>).detail.heading)
+    })
+    this.volunteerDrawer = volunteerDrawer
+    return volunteerDrawer
   }
 
   private ensurePostDrawer(): PostDrawer {

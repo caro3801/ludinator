@@ -1,0 +1,182 @@
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import axe from 'axe-core'
+import './VolunteerDrawer'
+import type { VolunteerDrawer } from './VolunteerDrawer'
+import { fixtureA } from '../../../application/planning/fixtureA'
+import type { CrewView } from '../../../application/planning/CrewView'
+
+const flush = () => new Promise<void>(resolve => setTimeout(resolve, 0))
+
+function mount(volunteerId: string, view: CrewView = fixtureA, send = vi.fn().mockResolvedValue({})) {
+  const drawer = document.createElement('volunteer-drawer') as VolunteerDrawer
+  drawer.send = send
+  const toast = vi.fn()
+  drawer.toast = toast
+  const deletions = { request: vi.fn() }
+  drawer.deletions = deletions
+  drawer.view = view
+  drawer.volunteerId = volunteerId
+  const main = document.createElement('main')
+  main.append(drawer)
+  document.body.append(main)
+  return { drawer, send, toast, deletions }
+}
+
+function button(root: ParentNode, label: string): HTMLButtonElement {
+  const found = [...root.querySelectorAll('button')].find(b => b.textContent?.trim() === label)
+  if (!found) throw new Error(`no button « ${label} »`)
+  return found
+}
+
+function input(root: ParentNode, label: string): HTMLInputElement {
+  const lab = [...root.querySelectorAll('label')].find(l => l.textContent === label)
+  if (!lab) throw new Error(`no label « ${label} »`)
+  return root.querySelector<HTMLInputElement>(`#${lab.htmlFor}`)!
+}
+
+function setTime(el: HTMLInputElement, value: string) {
+  el.value = value
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+  el.dispatchEvent(new Event('change', { bubbles: true }))
+}
+
+afterEach(() => document.body.replaceChildren())
+
+describe('VolunteerDrawer', () => {
+  it('announces the volunteer name as heading and prefills the name', () => {
+    const { drawer } = mount('karim')
+    const heard = vi.fn()
+    drawer.addEventListener('heading-change', e => heard((e as CustomEvent).detail))
+    drawer.view = fixtureA
+    expect(heard).toHaveBeenCalledWith({ heading: 'Karim' })
+    expect(input(drawer, 'Nom').value).toBe('Karim')
+  })
+
+  it('sends UpdateVolunteerName on blur when changed, nothing when unchanged', () => {
+    const { drawer, send } = mount('karim')
+    const nom = input(drawer, 'Nom')
+    nom.dispatchEvent(new Event('blur'))
+    expect(send).not.toHaveBeenCalled()
+    nom.value = ' Karima '
+    nom.dispatchEvent(new Event('blur'))
+    expect(send).toHaveBeenCalledWith('UpdateVolunteerName', { volunteerId: 'karim', name: 'Karima' })
+  })
+
+  it('shows the refusal in the name field error', async () => {
+    const { drawer } = mount('karim', fixtureA, vi.fn().mockRejectedValue(new Error('Nom déjà utilisé')))
+    const nom = input(drawer, 'Nom')
+    nom.value = 'Tom'
+    nom.dispatchEvent(new Event('blur'))
+    await flush()
+    expect(drawer.querySelector('.ds-field__error')!.textContent).toContain('Nom déjà utilisé')
+  })
+
+  it('shows Aucun compte without any link, and Relié au compte when linked', () => {
+    const { drawer } = mount('karim')
+    expect(drawer.textContent).toContain('Aucun compte')
+    expect(drawer.querySelector('a')).toBeNull()
+    document.body.replaceChildren()
+    const linked = mount('karim', { ...fixtureA, accountLinks: [{ accountId: 'acc', volunteerId: 'karim' }] })
+    expect(linked.drawer.textContent).toContain('Relié au compte')
+    expect(linked.drawer.textContent).not.toContain('Aucun compte')
+    expect(linked.drawer.querySelector('a')).toBeNull()
+  })
+
+  it('lists the slots sorted by day then time, with total', () => {
+    const { drawer } = mount('karim')
+    const items = [...drawer.querySelectorAll('[data-list="slots"] li')].map(li => [
+      li.querySelector('.ds-list__title')!.textContent, li.querySelector('button')!.textContent,
+    ])
+    expect(items).toEqual([['vendredi · Cuisine 08:00–10:00', 'Retirer'], ['samedi · Cuisine 09:30–14:00', 'Retirer']])
+    expect(drawer.textContent).toContain('6 h 30')
+  })
+
+  it('Retirer sends UnassignVolunteer and offers Annuler, which assigns again', async () => {
+    const { drawer, send, toast } = mount('karim')
+    drawer.querySelector<HTMLButtonElement>('[aria-label="Retirer samedi · Cuisine 09:30–14:00"]')!.click()
+    expect(send).toHaveBeenCalledWith('UnassignVolunteer', { assignmentId: 'a6' })
+    await flush()
+    const options = toast.mock.calls.at(-1)![0]
+    expect(options.actionLabel).toBe('Annuler')
+    options.onAction()
+    expect(send).toHaveBeenLastCalledWith('AssignVolunteer', { volunteerId: 'karim', slotId: 'cuisine-sam' })
+  })
+
+  it('toasts a refusal of Retirer but not forbidden', async () => {
+    const { drawer, toast } = mount('karim', fixtureA, vi.fn().mockRejectedValue(new Error('Refusé')))
+    drawer.querySelector<HTMLButtonElement>('[aria-label^="Retirer vendredi"]')!.click()
+    await flush()
+    expect(toast).toHaveBeenCalledWith({ message: 'Refusé' })
+    toast.mockClear()
+    document.body.replaceChildren()
+    const f = mount('karim', fixtureA, vi.fn().mockRejectedValue(new Error('forbidden')))
+    f.drawer.querySelector<HTMLButtonElement>('[aria-label^="Retirer vendredi"]')!.click()
+    await flush()
+    expect(f.toast).not.toHaveBeenCalled()
+  })
+
+  it('says there is no slot for a volunteer without assignment', () => {
+    const { drawer } = mount('paul')
+    expect(drawer.textContent).toContain('Aucun créneau')
+    expect(drawer.textContent).toContain('0 h')
+  })
+
+  it('wires the presence editor to SetVolunteerPresence', () => {
+    const { drawer, send } = mount('tom')
+    const dim = [...drawer.querySelectorAll('ds-segmented')].find(s => s.getAttribute('label') === 'Dimanche')!
+    ;[...dim.querySelectorAll('button')].find(b => b.value === 'range')!.click()
+    setTime(input(drawer, 'De'), '10:00')
+    setTime(input(drawer, 'À'), '18:00')
+    expect(send).toHaveBeenCalledWith('SetVolunteerPresence', {
+      volunteerId: 'tom', day: 'dimanche', presence: { kind: 'range', from: '10:00', to: '18:00' },
+    })
+  })
+
+  it('does not send when the range is backwards', () => {
+    const { drawer, send } = mount('tom')
+    const dim = [...drawer.querySelectorAll('ds-segmented')].find(s => s.getAttribute('label') === 'Dimanche')!
+    ;[...dim.querySelectorAll('button')].find(b => b.value === 'range')!.click()
+    setTime(input(drawer, 'De'), '18:00')
+    setTime(input(drawer, 'À'), '10:00')
+    expect(send).not.toHaveBeenCalled()
+    expect(drawer.textContent).toContain("L'heure de fin doit suivre l'heure de début.")
+  })
+
+  it('uses the slot days when no edition day is configured, and says so when there is none', () => {
+    const noDates = mount('tom', { ...fixtureA, editionDays: [] })
+    expect([...noDates.drawer.querySelectorAll('ds-segmented')].map(s => s.getAttribute('label')))
+      .toEqual(['Vendredi', 'Samedi', 'Dimanche'])
+    document.body.replaceChildren()
+    const none = mount('tom', { ...fixtureA, editionDays: [], posts: [], schedule: null })
+    expect(none.drawer.querySelectorAll('ds-segmented')).toHaveLength(0)
+    expect(none.drawer.textContent).toContain('Aucun jour de festival pour l\'instant.')
+  })
+
+  it('Supprimer le bénévole requests a deletion', () => {
+    const { drawer, deletions, send } = mount('karim')
+    const del = button(drawer, 'Supprimer le bénévole')
+    expect(del.classList.contains('ds-button--danger')).toBe(true)
+    del.click()
+    expect(deletions.request).toHaveBeenCalledWith({ kind: 'volunteer', id: 'karim' }, 'Bénévole supprimé')
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('says the volunteer no longer exists', () => {
+    const { drawer } = mount('karim')
+    drawer.view = { ...fixtureA, volunteers: fixtureA.volunteers.filter(v => v.id !== 'karim') }
+    expect(drawer.textContent).toContain("Ce bénévole n'existe plus.")
+  })
+
+  describe('a11y', () => {
+    beforeAll(() => { axe.configure({ rules: [{ id: 'color-contrast', enabled: false }] }) })
+
+    it('has no axe violation, no style attribute, no Bootstrap class', async () => {
+      const { drawer } = mount('lea')
+      const res = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })
+      expect(res.violations).toEqual([])
+      expect(drawer.querySelectorAll('[style]')).toHaveLength(0)
+      for (const cls of ['btn', 'card', 'form-control', 'form-select']) expect(drawer.querySelector(`.${cls}`)).toBeNull()
+      for (const f of drawer.querySelectorAll('.ds-field')) expect(f.querySelectorAll('.ds-field__error')).toHaveLength(1)
+    })
+  })
+})
