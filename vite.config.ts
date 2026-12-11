@@ -7,6 +7,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/auth-config.json': 'http://localhost:3000',
+      '/admin/accounts': 'http://localhost:3000',
       '/ws': {
         target: 'ws://localhost:3000',
         rewriteWsOrigin: true,

@@ -5,6 +5,8 @@ import { ResetModule } from './application/usecases/ResetModule'
 import { ConnectionGateway, WEBSOCKET_LIMITS, type ConnectionData } from './ConnectionGateway'
 import { readAuthConfig, publicAuthConfig } from './auth/authConfig'
 import { createJoseTokenVerifier } from './auth/adapters/JoseTokenVerifier'
+import { KeycloakUserDirectory } from './accounts/adapters/KeycloakUserDirectory'
+import { createAccountsRoutes } from './accounts/accountsRoutes'
 
 const port = parseInt(process.env.PORT || '3000')
 const dbPath = process.env.RAILWAY_VOLUME_MOUNT_PATH
@@ -40,8 +42,21 @@ const eventStore = new EventStore(finalDbPath)
 const dispatcher = new CommandDispatcher(eventStore)
 const resetModule = new ResetModule(eventStore)
 const authConfig = readAuthConfig(process.env)
+const verifier = createJoseTokenVerifier(authConfig)
+if (authConfig.admin === null) console.log('[accounts] KEYCLOAK_ADMIN_CLIENT_SECRET absent: comptes désactivés')
+const accountsRoutes = createAccountsRoutes({
+  verifier,
+  directory: authConfig.admin
+    ? new KeycloakUserDirectory({
+        url: authConfig.url,
+        realm: authConfig.realm,
+        clientId: authConfig.admin.clientId,
+        clientSecret: authConfig.admin.clientSecret,
+      })
+    : null,
+})
 const gateway = new ConnectionGateway({
-  verifier: createJoseTokenVerifier(authConfig),
+  verifier,
   dispatcher,
   resetModule: module => resetModule.execute(module),
 })
@@ -62,6 +77,9 @@ const server = Bun.serve<ConnectionData>({
     if (req.method === 'GET' && url.pathname === '/auth-config.json') {
       return Response.json(publicAuthConfig(authConfig), { headers: { 'Cache-Control': 'no-store' } })
     }
+
+    const accountsResponse = await accountsRoutes(req)
+    if (accountsResponse !== null) return accountsResponse
 
     // The editing page is gone: `/` is editable for admins, read-only for staff.
     if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/update.html') {
