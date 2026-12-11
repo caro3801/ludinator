@@ -1,0 +1,208 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { startApp } from './bootstrap'
+import './adapters/ui/AppShell'
+import type { AppShell } from './adapters/ui/AppShell'
+import { WsClient, type CommandRejection } from '../client/WsClient'
+import { FakeAuthSession } from '../auth/adapters/FakeAuthSession'
+import type { AuthStart } from '../auth/ports/AuthSession'
+import type { CurrentUser } from '../auth/domain/CurrentUser'
+import type { ThemePreference } from '../design-system/index'
+import type { ThemeStore } from '../design-system/theme/ThemeStore'
+
+beforeAll(() => {
+  const proto = HTMLDialogElement.prototype
+  if (!proto.showModal) proto.showModal = function (this: HTMLDialogElement) { this.setAttribute('open', '') }
+  if (!proto.close) proto.close = function (this: HTMLDialogElement) { this.removeAttribute('open') }
+})
+
+const ADMIN: CurrentUser = { id: 'u-admin', name: 'Camille Admin', role: 'admin' }
+const STAFF: CurrentUser = { id: 'u-staff', name: 'Sam Staff', role: 'staff' }
+
+class MemoryThemeStore implements ThemeStore {
+  load(): ThemePreference { return 'auto' }
+  save(): void {}
+}
+
+/** Stands in for the page's WsClient: records the getToken it was built with and lets tests fire its callbacks. */
+class FakeWs {
+  readonly rejected: Array<(r: CommandRejection) => void> = []
+  readonly authFailed: Array<(error: string) => void> = []
+  readonly connection: Array<(info: { connected: boolean; queueLength: number }) => void> = []
+  constructor(readonly getToken: () => Promise<string>) {}
+  onCommandRejected(cb: (r: CommandRejection) => void): void { this.rejected.push(cb) }
+  onAuthFailed(cb: (error: string) => void): void { this.authFailed.push(cb) }
+  onConnectionChange(cb: (info: { connected: boolean; queueLength: number }) => void): void { this.connection.push(cb) }
+  reject(): void { for (const cb of this.rejected) cb({ module: 'crew', action: 'CreatePost', error: 'forbidden' }) }
+  failAuth(error: string): void { for (const cb of this.authFailed) cb(error) }
+}
+
+function mountShell(): AppShell {
+  const shell = document.createElement('app-shell')
+  shell.setAttribute('pathname', '/')
+  shell.themeStore = new MemoryThemeStore()
+  document.body.append(shell)
+  return shell
+}
+
+function page(): HTMLElement {
+  const main = document.createElement('main')
+  main.innerHTML = `
+    <section id="admin-only" data-requires-role="admin"></section>
+    <section id="staff" data-requires-role="staff"></section>
+    <section id="everyone"></section>`
+  document.body.append(main)
+  return main
+}
+
+function ready(user: CurrentUser): { session: FakeAuthSession; start: () => Promise<AuthStart> } {
+  const session = new FakeAuthSession(user, 'tok')
+  return { session, start: async () => ({ kind: 'ready', session }) }
+}
+
+function fakeWsFactory(): { created: FakeWs[]; createWs: (getToken: () => Promise<string>) => WsClient } {
+  const created: FakeWs[] = []
+  return {
+    created,
+    createWs: getToken => {
+      const ws = new FakeWs(getToken)
+      created.push(ws)
+      return ws as unknown as WsClient
+    },
+  }
+}
+
+const hidden = (id: string): boolean => document.getElementById(id)!.hidden === true
+
+describe('startApp', () => {
+  beforeEach(() => { document.body.innerHTML = '' })
+
+  describe('ready', () => {
+    it('creates the page WsClient with the session token, and returns the user and the client', async () => {
+      const shell = mountShell()
+      const { start } = ready(STAFF)
+      const { created, createWs } = fakeWsFactory()
+      const result = await startApp({ start, createWs, shell })
+      expect(created).toHaveLength(1)
+      expect(await created[0]!.getToken()).toBe('tok')
+      expect(result).toEqual({ user: STAFF, ws: created[0] })
+    })
+
+    it('gives the shell the user and the connection', async () => {
+      const shell = mountShell()
+      const { created, createWs } = fakeWsFactory()
+      await startApp({ start: ready(ADMIN).start, createWs, shell })
+      expect(shell.user).toEqual(ADMIN)
+      expect(shell.connection).toBe(created[0])
+      expect(shell.problem).toBeNull()
+    })
+
+    it('hides admin-only elements from staff and leaves the others visible', async () => {
+      const root = page()
+      await startApp({ start: ready(STAFF).start, createWs: fakeWsFactory().createWs, shell: mountShell(), root })
+      expect(hidden('admin-only')).toBe(true)
+      expect(hidden('staff')).toBe(false)
+      expect(hidden('everyone')).toBe(false)
+    })
+
+    it('shows everything to an admin', async () => {
+      const root = page()
+      await startApp({ start: ready(ADMIN).start, createWs: fakeWsFactory().createWs, shell: mountShell(), root })
+      expect(hidden('admin-only')).toBe(false)
+      expect(hidden('staff')).toBe(false)
+    })
+
+    it('looks under the whole document by default', async () => {
+      page()
+      await startApp({ start: ready(STAFF).start, createWs: fakeWsFactory().createWs, shell: mountShell() })
+      expect(hidden('admin-only')).toBe(true)
+    })
+
+    it('signs out when the shell asks for it', async () => {
+      const shell = mountShell()
+      const { session, start } = ready(STAFF)
+      await startApp({ start, createWs: fakeWsFactory().createWs, shell })
+      shell.dispatchEvent(new CustomEvent('logout-requested', { bubbles: true, composed: true }))
+      expect(session.logoutCalls).toBe(1)
+    })
+
+    it('announces a command refused by the server', async () => {
+      const shell = mountShell()
+      const { created, createWs } = fakeWsFactory()
+      await startApp({ start: ready(STAFF).start, createWs, shell })
+      created[0]!.reject()
+      expect(shell.querySelector('ds-toaster .ds-toast__message')!.textContent)
+        .toBe("Action refusée : vous n'avez pas les droits nécessaires.")
+    })
+
+    it('shows « Accès en attente » when the role is removed mid-session, and nothing for other auth errors', async () => {
+      const shell = mountShell()
+      const { created, createWs } = fakeWsFactory()
+      await startApp({ start: ready(STAFF).start, createWs, shell })
+      created[0]!.failAuth('invalid-token')
+      expect(shell.problem).toBeNull()
+      created[0]!.failAuth('no-role')
+      expect(shell.problem).toBe('no-role')
+    })
+
+    it('uses the <app-shell> of the page by default', async () => {
+      const shell = mountShell()
+      await startApp({ start: ready(ADMIN).start, createWs: fakeWsFactory().createWs })
+      expect(shell.user).toEqual(ADMIN)
+    })
+
+    it('still starts and hides by role on a page without a shell', async () => {
+      const root = page()
+      const { created, createWs } = fakeWsFactory()
+      const result = await startApp({ start: ready(STAFF).start, createWs, shell: null, root })
+      expect(result).toEqual({ user: STAFF, ws: created[0] })
+      expect(hidden('admin-only')).toBe(true)
+    })
+
+    describe('default WsClient', () => {
+      class FakeWebSocket {
+        static readonly OPEN = 1
+        static urls: string[] = []
+        readyState = 0
+        onopen = null; onclose = null; onerror = null; onmessage = null
+        constructor(url: string) { FakeWebSocket.urls.push(url) }
+        send(): void {}
+        close(): void {}
+      }
+      beforeEach(() => { FakeWebSocket.urls = []; vi.stubGlobal('WebSocket', FakeWebSocket) })
+      afterEach(() => { vi.unstubAllGlobals() })
+
+      it('connects a WsClient to the page host /ws, like the pages do', async () => {
+        const result = await startApp({ start: ready(STAFF).start, shell: null })
+        expect(result!.ws).toBeInstanceOf(WsClient)
+        expect(FakeWebSocket.urls).toEqual([`ws://${location.host}/ws`])
+      })
+    })
+  })
+
+  describe('no-role', () => {
+    it('shows « Accès en attente », creates no client, returns null and signs out on request', async () => {
+      const shell = mountShell()
+      const logout = vi.fn(async () => {})
+      const { created, createWs } = fakeWsFactory()
+      const root = page()
+      const result = await startApp({ start: async () => ({ kind: 'no-role', logout }), createWs, shell, root })
+      expect(result).toBeNull()
+      expect(shell.problem).toBe('no-role')
+      expect(shell.user).toBeNull()
+      expect(created).toHaveLength(0)
+      shell.querySelector<HTMLButtonElement>('section.ds-notice .ds-notice__actions button')!.click()
+      expect(logout).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('unreachable', () => {
+    it('shows « Service d\'identification injoignable », creates no client and returns null', async () => {
+      const shell = mountShell()
+      const { created, createWs } = fakeWsFactory()
+      const result = await startApp({ start: async () => ({ kind: 'unreachable' }), createWs, shell })
+      expect(result).toBeNull()
+      expect(shell.problem).toBe('unreachable')
+      expect(created).toHaveLength(0)
+    })
+  })
+})

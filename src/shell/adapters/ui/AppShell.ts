@@ -8,9 +8,13 @@ import {
 import { LocalStorageThemeStore } from '../../../design-system/theme/LocalStorageThemeStore'
 import type { ThemeStore } from '../../../design-system/theme/ThemeStore'
 import type { DsDrawer } from '../../../design-system/components/DsDrawer'
+import type { DsToaster } from '../../../design-system/components/DsToaster'
+import type { CurrentUser } from '../../../auth/domain/CurrentUser'
+import { ROLE_LABELS } from '../../../shared/auth/role'
 import { CURRENT_EDITION } from '../../../shared/edition'
 import { activeModule, NAV_ITEMS, type NavItem } from '../../domain/navigation'
 import { connectionLabel } from '../../domain/connectionLabel'
+import { isAllowed } from '../../domain/roleVisibility'
 import type { ConnectionInfo, ConnectionStatusSource } from '../../ports/ConnectionStatusSource'
 
 /**
@@ -19,10 +23,39 @@ import type { ConnectionInfo, ConnectionStatusSource } from '../../ports/Connect
  */
 export const SYNC_BADGE_DELAY_MS = 1000
 
-const ME_LINKS: ReadonlyArray<{ label: string; href: string }> = [
-  { label: 'Administration', href: '/admin.html' },
-  { label: 'Modifier le planning Crew', href: '/update.html' },
-]
+/** A blocking state of the whole app, shown as a notice under the app bar. */
+export type ShellProblem = 'no-role' | 'unreachable'
+
+export const LOGOUT_REQUESTED = 'logout-requested'
+
+export const REJECTED_MESSAGE = "Action refusée : vous n'avez pas les droits nécessaires."
+
+interface NoticeContent {
+  tone: 'warning' | 'danger'
+  icon: 'warning' | 'close'
+  title: string
+  body: string
+  action: string
+}
+
+const NOTICES: Readonly<Record<ShellProblem, NoticeContent>> = {
+  'no-role': {
+    tone: 'warning',
+    icon: 'warning',
+    title: 'Accès en attente',
+    body: "Votre compte n'a pas encore accès à Ludinator. Demandez à un admin de vous attribuer un rôle.",
+    action: 'Se déconnecter',
+  },
+  unreachable: {
+    tone: 'danger',
+    icon: 'close',
+    title: "Service d'identification injoignable",
+    body: 'Vérifiez la connexion puis réessayez.',
+    action: 'Réessayer',
+  },
+}
+
+let noticeIds = 0
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -48,7 +81,8 @@ function isThemePreference(value: string): value is ThemePreference {
 
 /**
  * Shared page shell: app bar (brand, module tabs, edition, connection badge, « Moi »),
- * bottom navigation for phones and the « Moi » drawer (theme, admin links).
+ * the blocking problem notice, bottom navigation for phones, the « Moi » drawer (user, theme,
+ * administration for an admin, sign-out) and the page's toaster.
  * Light DOM, built once on first connection; only design-system bricks and classes.
  */
 export class AppShell extends HTMLElement {
@@ -57,7 +91,40 @@ export class AppShell extends HTMLElement {
   private store?: ThemeStore
   private statusRegion?: HTMLElement
   private drawer?: DsDrawer
+  private themeChoice?: HTMLElement
+  private noticeSlot?: HTMLElement
+  private readonly toaster: DsToaster = document.createElement('ds-toaster')
   private pendingBadge?: ReturnType<typeof setTimeout>
+  private currentUser: CurrentUser | null = null
+  private currentProblem: ShellProblem | null = null
+  private readonly noticeTitleId = `app-shell-notice-title-${++noticeIds}`
+
+  /** What « Réessayer » does on the unreachable notice; injectable for tests. */
+  reload: () => void = () => location.reload()
+
+  get user(): CurrentUser | null {
+    return this.currentUser
+  }
+
+  /** The signed-in user: name and role in « Moi », « Se déconnecter », « Administration » for an admin. */
+  set user(user: CurrentUser | null) {
+    this.currentUser = user
+    this.renderMe()
+  }
+
+  get problem(): ShellProblem | null {
+    return this.currentProblem
+  }
+
+  set problem(problem: ShellProblem | null) {
+    this.currentProblem = problem
+    this.renderNotice()
+  }
+
+  /** The server refused a command (role): say so, never lose it silently. */
+  notifyRejected(): void {
+    this.toaster.show({ message: REJECTED_MESSAGE })
+  }
 
   /** Theme persistence port; defaults to localStorage. Set before connection to inject. */
   get themeStore(): ThemeStore {
@@ -125,8 +192,58 @@ export class AppShell extends HTMLElement {
     this.classList.add('ds-app-bar-host')
     const active = activeModule(this.pathname)
     this.drawer = this.meDrawer()
-    this.replaceChildren(this.appBar(active), this.bottomNav(active), this.drawer)
+    this.noticeSlot = el('div')
+    this.replaceChildren(this.appBar(active), this.noticeSlot, this.bottomNav(active), this.drawer, this.toaster)
     this.renderBadge()
+    this.renderMe()
+    this.renderNotice()
+  }
+
+  private requestLogout(): void {
+    this.dispatchEvent(new CustomEvent(LOGOUT_REQUESTED, { bubbles: true, composed: true }))
+  }
+
+  private renderNotice(): void {
+    if (!this.noticeSlot) return
+    if (this.currentProblem === null) {
+      this.noticeSlot.replaceChildren()
+      return
+    }
+    const content = NOTICES[this.currentProblem]
+    const iconEl = icon(content.icon)
+    iconEl.classList.add('ds-notice__icon')
+    const title = el('h2', 'ds-notice__title', content.title)
+    title.id = this.noticeTitleId
+    const action = el('button', 'ds-button ds-button--secondary', content.action)
+    action.type = 'button'
+    const problem = this.currentProblem
+    action.addEventListener('click', () => (problem === 'no-role' ? this.requestLogout() : this.reload()))
+    const section = el('section', `ds-notice ds-notice--${content.tone}`,
+      iconEl, title, el('p', 'ds-notice__body', content.body), el('div', 'ds-notice__actions', action))
+    section.setAttribute('aria-labelledby', title.id)
+    this.noticeSlot.replaceChildren(section)
+  }
+
+  /** « Moi » content: identity and links follow the user; the theme choice is kept as is. */
+  private renderMe(): void {
+    if (!this.drawer || !this.themeChoice) return
+    const user = this.currentUser
+    if (!user) {
+      this.drawer.body.replaceChildren(this.themeChoice)
+      return
+    }
+    const identity = el('div', 'ds-list__item',
+      el('span', 'ds-list__title', user.name), el('span', 'ds-list__meta', ROLE_LABELS[user.role]))
+    const items: HTMLElement[] = [el('li', undefined, identity)]
+    if (isAllowed('admin', user.role)) {
+      const admin = el('a', 'ds-list__item', el('span', 'ds-list__title', 'Administration'))
+      admin.href = '/admin.html'
+      items.push(el('li', undefined, admin))
+    }
+    const logout = el('button', 'ds-button ds-button--secondary', 'Se déconnecter')
+    logout.type = 'button'
+    logout.addEventListener('click', () => this.requestLogout())
+    this.drawer.body.replaceChildren(el('ul', 'ds-list', ...items), this.themeChoice, logout)
   }
 
   /** The live region is permanent; only its content changes, so each change is announced (WCAG 4.1.3). */
@@ -196,15 +313,11 @@ export class AppShell extends HTMLElement {
       if (isThemePreference(value)) setThemePreference(value, this.themeStore)
     })
 
-    const links = el('ul', 'ds-list', ...ME_LINKS.map(({ label, href }) => {
-      const a = el('a', 'ds-list__item', el('span', 'ds-list__title', label))
-      a.href = href
-      return el('li', undefined, a)
-    }))
+    this.themeChoice = segmented
 
     const drawer = el('ds-drawer')
     drawer.setAttribute('heading', 'Moi')
-    drawer.body.append(segmented, links)
+    drawer.body.append(segmented)
     return drawer
   }
 }

@@ -6,6 +6,7 @@ import type { ConnectionInfo, ConnectionStatusSource } from '../../ports/Connect
 import type { ThemePreference } from '../../../design-system/index'
 import type { ThemeStore } from '../../../design-system/theme/ThemeStore'
 import type { DsSegmented } from '../../../design-system/components/DsSegmented'
+import type { CurrentUser } from '../../../auth/domain/CurrentUser'
 
 beforeAll(() => {
   const proto = HTMLDialogElement.prototype
@@ -96,10 +97,12 @@ describe('app-shell', () => {
     expect(topMe(shell).className).toBe('ds-button ds-button--ghost ds-button--icon')
   })
 
-  it('does not box its sticky app bar (ds-app-bar-host) and keeps exactly one status region', () => {
+  it('does not box its sticky app bar (ds-app-bar-host) and keeps exactly one status region per role', () => {
     const shell = mount()
     expect(shell.classList.contains('ds-app-bar-host')).toBe(true)
-    expect(shell.querySelectorAll('[role="status"]')).toHaveLength(1)
+    expect(shell.querySelectorAll('header [role="status"]')).toHaveLength(1) // connection badge
+    expect(shell.querySelectorAll('ds-toaster [role="status"]')).toHaveLength(1) // toasts
+    expect(shell.querySelectorAll('[role="status"]')).toHaveLength(2)
   })
 
   it('marks the active module in both navs', () => {
@@ -347,7 +350,6 @@ describe('app-shell', () => {
       const drawer = shell.querySelector('ds-drawer')!
       expect(drawer.getAttribute('heading')).toBe('Moi')
       expect(drawer.body.querySelector('ds-segmented')).not.toBeNull()
-      expect(drawer.body.querySelector('.ds-list')).not.toBeNull()
       const button = opener(shell)
       button.focus()
       button.click()
@@ -372,10 +374,153 @@ describe('app-shell', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('contrast')
   })
 
-  it('links to administration and to the Crew planning editor', () => {
+  describe('signed-in user', () => {
+    const ADMIN: CurrentUser = { id: 'u-admin', name: 'Camille Admin', role: 'admin' }
+    const STAFF: CurrentUser = { id: 'u-staff', name: 'Sam Staff', role: 'staff' }
+
+    function meBody(shell: AppShell): HTMLElement {
+      return shell.querySelector('ds-drawer')!.body
+    }
+
+    function button(scope: ParentNode, label: string): HTMLButtonElement {
+      const found = [...scope.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.trim() === label)
+      if (!found) throw new Error(`no button ${label}`)
+      return found
+    }
+
+    it('shows the name as a title and the role label in the Moi drawer', () => {
+      const shell = mount()
+      shell.user = ADMIN
+      expect(meBody(shell).querySelector('.ds-list__title')!.textContent).toBe('Camille Admin')
+      expect(meBody(shell).querySelector('.ds-list__meta')!.textContent).toBe('Admin')
+      shell.user = STAFF
+      expect(meBody(shell).querySelector('.ds-list__title')!.textContent).toBe('Sam Staff')
+      expect(meBody(shell).querySelector('.ds-list__meta')!.textContent).toBe('Staff')
+    })
+
+    it('links to administration for an admin only', () => {
+      const shell = mount()
+      shell.user = ADMIN
+      expect(link(shell, 'ds-drawer .ds-list', 'Administration').getAttribute('href')).toBe('/admin.html')
+      shell.user = STAFF
+      expect(shell.querySelector('a[href="/admin.html"]')).toBeNull()
+    })
+
+    it('no longer links to the Crew planning editor', () => {
+      const shell = mount()
+      expect(shell.querySelector('a[href="/update.html"]')).toBeNull()
+      shell.user = ADMIN
+      expect(shell.querySelector('a[href="/update.html"]')).toBeNull()
+      expect(shell.textContent).not.toContain('Modifier le planning Crew')
+    })
+
+    it('shows neither identity, administration nor sign-out before a user is known', () => {
+      const shell = mount()
+      shell.user = ADMIN
+      shell.user = null
+      expect(meBody(shell).querySelector('.ds-list__title')).toBeNull()
+      expect(shell.querySelector('a[href="/admin.html"]')).toBeNull()
+      expect(meBody(shell).textContent).not.toContain('Se déconnecter')
+      expect(meBody(shell).querySelector('ds-segmented')).not.toBeNull()
+    })
+
+    it('accepts a user set before it is connected', () => {
+      const shell = document.createElement('app-shell')
+      shell.themeStore = new MemoryThemeStore()
+      shell.user = ADMIN
+      document.body.append(shell)
+      expect(meBody(shell).querySelector('.ds-list__title')!.textContent).toBe('Camille Admin')
+      expect(shell.user).toBe(ADMIN)
+    })
+
+    it('« Se déconnecter » emits a bubbling, composed logout-requested', () => {
+      const shell = mount()
+      shell.user = STAFF
+      const heard = vi.fn()
+      document.addEventListener('logout-requested', heard)
+      try {
+        const logout = button(meBody(shell), 'Se déconnecter')
+        expect(logout.type).toBe('button')
+        expect(logout.className).toBe('ds-button ds-button--secondary')
+        logout.click()
+        expect(heard).toHaveBeenCalledTimes(1)
+        const event = heard.mock.calls[0]![0] as Event
+        expect(event.bubbles).toBe(true)
+        expect(event.composed).toBe(true)
+      } finally {
+        document.removeEventListener('logout-requested', heard)
+      }
+    })
+  })
+
+  describe('blocking problem notice', () => {
+    function notice(shell: AppShell): HTMLElement | null {
+      return shell.querySelector<HTMLElement>('section.ds-notice')
+    }
+
+    it('shows the « Accès en attente » warning with a sign-out action for no-role', () => {
+      const shell = mount()
+      shell.problem = 'no-role'
+      const section = notice(shell)!
+      expect(section.classList.contains('ds-notice--warning')).toBe(true)
+      expect(section.querySelector('ds-icon.ds-notice__icon')!.getAttribute('name')).toBe('warning')
+      const title = section.querySelector('h2.ds-notice__title')!
+      expect(title.textContent).toBe('Accès en attente')
+      expect(section.getAttribute('aria-labelledby')).toBe(title.id)
+      expect(title.id).not.toBe('')
+      expect(section.querySelector('p.ds-notice__body')!.textContent)
+        .toBe("Votre compte n'a pas encore accès à Ludinator. Demandez à un admin de vous attribuer un rôle.")
+      const action = section.querySelector<HTMLButtonElement>('.ds-notice__actions button')!
+      expect(action.textContent).toBe('Se déconnecter')
+      expect(action.type).toBe('button')
+      const heard = vi.fn()
+      shell.addEventListener('logout-requested', heard)
+      action.click()
+      expect(heard).toHaveBeenCalledTimes(1)
+    })
+
+    it('shows the « Service d\'identification injoignable » danger notice whose « Réessayer » reloads', () => {
+      const shell = mount()
+      const reload = vi.fn()
+      shell.reload = reload
+      shell.problem = 'unreachable'
+      const section = notice(shell)!
+      expect(section.classList.contains('ds-notice--danger')).toBe(true)
+      expect(section.querySelector('ds-icon.ds-notice__icon')!.getAttribute('name')).toBe('close')
+      expect(section.querySelector('h2.ds-notice__title')!.textContent).toBe("Service d'identification injoignable")
+      expect(section.querySelector('p.ds-notice__body')!.textContent).toBe('Vérifiez la connexion puis réessayez.')
+      const action = section.querySelector<HTMLButtonElement>('.ds-notice__actions button')!
+      expect(action.textContent).toBe('Réessayer')
+      action.click()
+      expect(reload).toHaveBeenCalledTimes(1)
+    })
+
+    it('replaces the notice when the problem changes and removes it on null', () => {
+      const shell = mount()
+      shell.problem = 'unreachable'
+      shell.problem = 'no-role'
+      expect(shell.querySelectorAll('section.ds-notice')).toHaveLength(1)
+      expect(shell.problem).toBe('no-role')
+      shell.problem = null
+      expect(notice(shell)).toBeNull()
+    })
+
+    it('accepts a problem set before it is connected', () => {
+      const shell = document.createElement('app-shell')
+      shell.themeStore = new MemoryThemeStore()
+      shell.problem = 'no-role'
+      document.body.append(shell)
+      expect(notice(shell)!.querySelector('h2')!.textContent).toBe('Accès en attente')
+    })
+  })
+
+  it('announces a refused action with a toast', () => {
     const shell = mount()
-    expect(link(shell, 'ds-drawer .ds-list', 'Administration').getAttribute('href')).toBe('/admin.html')
-    expect(link(shell, 'ds-drawer .ds-list', 'Modifier le planning Crew').getAttribute('href')).toBe('/update.html')
+    shell.notifyRejected()
+    const toasters = shell.querySelectorAll('ds-toaster')
+    expect(toasters).toHaveLength(1)
+    expect(toasters[0]!.querySelector('.ds-toast__message')!.textContent)
+      .toBe('Action refusée : vous n\'avez pas les droits nécessaires.')
   })
 
   it('renders once even when re-attached', () => {
@@ -388,6 +533,15 @@ describe('app-shell', () => {
   it('uses no style attribute', () => {
     const shell = mount()
     expect(shell.querySelectorAll('[style]')).toHaveLength(0)
+  })
+
+  it('has no axe violations with a signed-in user and a problem notice', async () => {
+    const shell = mount('/fest.html')
+    shell.user = { id: 'u-admin', name: 'Camille Admin', role: 'admin' }
+    shell.problem = 'no-role'
+    shell.notifyRejected()
+    const res = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })
+    expect(res.violations.map(v => v.id)).toEqual([])
   })
 
   it('has no axe violations', async () => {

@@ -379,6 +379,24 @@ describe('WsClient identified connection', () => {
     }
   })
 
+  it('rejects a send made after the no-role refusal at once with auth-refused, keeping it queued', async () => {
+    const { client, ws } = await connected()
+    vi.useFakeTimers()
+    try {
+      receive(ws, { type: 'auth', ok: false, error: 'no-role' })
+      ws.onclose?.()
+      const settled = vi.fn()
+      const late = client.send('crew', 'D', {}).then(() => 'resolved', (e: Error) => e.message).finally(settled)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(settled).toHaveBeenCalled()
+      expect(await late).toBe('auth-refused')
+      expect(commandsSent(ws)).toEqual([])
+      expect(readQueue().map(c => c.action)).toEqual(['D'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('keeps reconnecting after invalid-token, then replays the queue', async () => {
     vi.useFakeTimers()
     try {

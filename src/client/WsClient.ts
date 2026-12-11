@@ -343,6 +343,10 @@ export class WsClient {
       }
     }
     
+    // Reconnection stopped after a definitive refusal: nobody would ever settle this waiter.
+    // The command stays in the persisted queue, like the waiters rejected at refusal time.
+    if (!this.#reconnect) throw new Error('auth-refused')
+
     // If not connected, wait for connection and then flush
     return new Promise((resolve, reject) => {
       this.#offlineWaiters.add(reject)
