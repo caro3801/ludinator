@@ -62,6 +62,7 @@
       "serviceAccountClientId": "ludinator-admin",
       "clientRoles": {
         "realm-management": [
+          "view-realm",
           "view-users",
           "manage-users"
         ]

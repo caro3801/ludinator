@@ -119,14 +119,14 @@ Si un nom diffère à la fusion, suivre le code fusionné et le noter dans le le
 - Realm :
   - `"registrationAllowed": true` ;
   - nouveau client `ludinator-admin` : `publicClient: false`, `serviceAccountsEnabled: true`, `standardFlowEnabled: false`, `directAccessGrantsEnabled: false`, `"secret": "ludinator-admin-dev-secret"` ;
-  - utilisateur `service-account-ludinator-admin` (`serviceAccountClientId: "ludinator-admin"`) avec `clientRoles: { "realm-management": ["view-users", "manage-users"] }`.
+  - utilisateur `service-account-ludinator-admin` (`serviceAccountClientId: "ludinator-admin"`) avec `clientRoles: { "realm-management": ["view-realm", "view-users", "manage-users"] }`.
 - `AuthConfig` gagne `admin: { clientId: string; clientSecret: string } | null`, lu depuis `KEYCLOAK_ADMIN_CLIENT_ID` (défaut `ludinator-admin`) et `KEYCLOAK_ADMIN_CLIENT_SECRET` (aucun défaut : `admin: null` si absent ou vide). `publicAuthConfig` ne l'expose **pas**.
 
 - [ ] **Step 1: Tests**
   - `realm.test.ts` :
     - `registrationAllowed === true` ;
     - le client `ludinator-admin` est confidentiel, avec compte de service ;
-    - le compte de service a exactement `view-users` et `manage-users` ;
+    - le compte de service a exactement `view-realm`, `view-users` et `manage-users` ;
     - `ludinator-web` est inchangé.
   - `authConfig.test.ts` :
     - secret absent → `admin === null` ;

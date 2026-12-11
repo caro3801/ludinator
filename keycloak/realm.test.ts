@@ -80,11 +80,11 @@ describe('Keycloak dev realm', () => {
     expect(client?.secret).toBe('ludinator-admin-dev-secret')
   })
 
-  it('gives the service account exactly view-users and manage-users', () => {
+  it('gives the service account exactly view-realm, view-users and manage-users', () => {
     const sa = user('service-account-ludinator-admin')
     expect(sa.serviceAccountClientId).toBe('ludinator-admin')
     expect(sa.enabled).toBe(true)
-    expect([...(sa.clientRoles?.['realm-management'] ?? [])].sort()).toEqual(['manage-users', 'view-users'])
+    expect([...(sa.clientRoles?.['realm-management'] ?? [])].sort()).toEqual(['manage-users', 'view-realm', 'view-users'])
     expect(Object.keys(sa.clientRoles ?? {})).toEqual(['realm-management'])
   })
 
