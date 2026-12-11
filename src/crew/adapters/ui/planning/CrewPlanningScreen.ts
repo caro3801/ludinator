@@ -4,7 +4,7 @@ import type { PlanningFilters } from '../../../application/planning/filters'
 import { withoutPending } from '../../../application/planning/withoutPending'
 import type { DsDrawer } from '../../../../design-system/components/DsDrawer'
 import '../../../../design-system/components/DsDrawer'
-import { findSlot } from '../../../application/planning/filters'
+import { findSlot, knownDays } from '../../../application/planning/filters'
 import { el, shellToast } from './dom'
 import { PendingDeletions } from './pendingDeletions'
 import { ASSIGN_COMPLETE, type AssignDrawer } from './AssignDrawer'
@@ -93,9 +93,17 @@ export class CrewPlanningScreen extends HTMLElement {
     return { days: this.days, todoOnly: this.todoOverride ?? !this.isReadonly, search: this.search }
   }
 
+  private readonly onPageHide = (): void => this.deletions.commitAll()
+
   connectedCallback(): void {
     if (!this.planningPane) this.build()
+    // Leaving the page (link, tab switch to Fest, reload) must not silently cancel a pending deletion.
+    window.addEventListener('pagehide', this.onPageHide)
     this.update()
+  }
+
+  disconnectedCallback(): void {
+    window.removeEventListener('pagehide', this.onPageHide)
   }
 
   private build(): void {
@@ -120,7 +128,6 @@ export class CrewPlanningScreen extends HTMLElement {
       this.update()
     })
     this.postsList = document.createElement('posts-view-list')
-    this.postsList.toast = o => this.toast(o)
     this.postsList.addEventListener('open-post', e => {
       if (this.isReadonly) return
       this.openPost((e as CustomEvent<{ postId: string | null }>).detail.postId)
@@ -169,24 +176,21 @@ export class CrewPlanningScreen extends HTMLElement {
     const raw = this.currentView
     if (!raw || !this.bar || !this.postsList || !this.volunteersList || !this.derouleView || !this.statsView || !this.noticeSlot) return
     const view = withoutPending(raw, this.deletions)
+    this.days = knownDays(view, this.days)
     const filters = this.filters
     // Only the drawer shown in the ds-drawer: a closed one must not rename the drawer (I1).
     if (this.postDrawer?.isConnected) this.postDrawer.view = view
-    this.bar.view = view
-    this.bar.filters = filters
-    this.postsList.readonly = this.isReadonly
-    this.postsList.filters = filters
-    this.postsList.view = view
-    this.volunteersList.readonly = this.isReadonly
-    this.volunteersList.filters = filters
-    this.volunteersList.view = view
-    this.derouleView.readonly = this.isReadonly
-    this.derouleView.filters = filters
-    this.derouleView.view = view
+    this.bar.setState({ view, filters })
+    // One render per update; the lists not shown are detached and skip it.
+    const state = { view, filters, readonly: this.isReadonly }
+    this.postsList.setState(state)
+    this.volunteersList.setState(state)
+    this.derouleView.setState(state)
     this.statsView.view = view
     if (this.volunteerDrawer?.isConnected) this.volunteerDrawer.view = view
     // After the list: a completed slot closes the drawer, and focus needs the rebuilt buttons.
-    if (this.assignDrawer?.isConnected) this.assignDrawer.view = view
+    // Even closed: a pending « Annuler » waits for the view holding the assignment (it renders only when shown).
+    if (this.assignDrawer) this.assignDrawer.view = view
     this.noticeSlot.replaceChildren(...(view.editionDays.length === 0 && !this.isReadonly ? [this.daysNotice()] : []))
   }
 
@@ -287,7 +291,6 @@ export class CrewPlanningScreen extends HTMLElement {
     if (this.postDrawer) return this.postDrawer
     const postDrawer = document.createElement('post-drawer')
     postDrawer.send = (action, payload) => this.send(action, payload)
-    postDrawer.toast = o => this.toast(o)
     postDrawer.deletions = {
       request: (item, message) => {
         this.deletions.request(item, message)

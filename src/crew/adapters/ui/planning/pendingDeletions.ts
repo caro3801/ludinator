@@ -27,17 +27,29 @@ export class PendingDeletions implements DeletionRequester, PendingIds {
   readonly slots = new Set<string>()
   readonly volunteers = new Set<string>()
 
+  /** Items whose toast is still open (neither cancelled nor sent). */
+  private readonly waiting = new Set<DeletionItem>()
+
   constructor(private readonly deps: Deps) {}
 
   request(item: DeletionItem, message: string): void {
     this.setOf(item).add(item.id)
+    this.waiting.add(item)
     this.deps.changed()
     this.deps.toast({
       message,
       actionLabel: 'Annuler',
-      onAction: () => this.restore(item),
+      onAction: () => { if (this.waiting.delete(item)) this.restore(item) },
       onClose: reason => { if (reason !== 'action') this.commit(item) },
     })
+  }
+
+  /**
+   * Sends every deletion still waiting for its toast (the page is being left: the toaster never closes).
+   * `send` writes to the persisted offline queue at once, which replays on the next load.
+   */
+  commitAll(): void {
+    for (const item of [...this.waiting]) this.commit(item)
   }
 
   private setOf(item: DeletionItem): Set<string> {
@@ -50,6 +62,7 @@ export class PendingDeletions implements DeletionRequester, PendingIds {
   }
 
   private commit(item: DeletionItem): void {
+    if (!this.waiting.delete(item)) return
     const sent = item.kind === 'post'
       ? this.deps.send('DeletePost', { postId: item.id })
       : item.kind === 'slot'

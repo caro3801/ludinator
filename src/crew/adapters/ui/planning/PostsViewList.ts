@@ -1,20 +1,16 @@
-import type { ToastOptions } from '../../../../design-system/components/DsToaster'
 import type { CrewView } from '../../../application/planning/CrewView'
 import type { PlanningFilters } from '../../../application/planning/filters'
 import { shortDayLabel } from '../../../application/planning/format'
 import { postsView, type PostRows, type SlotRow } from '../../../application/planning/postsView'
-import { el, shellToast } from './dom'
+import { el } from './dom'
 
 const NO_FILTERS: PlanningFilters = { days: new Set(), todoOnly: false, search: '' }
 
-/** One block per post: header button (opens the post), one row per slot, « + Nouveau poste ». */
+/** One block per post: header button (opens the post; a static row when read-only), one row per slot, « + Nouveau poste ». */
 export class PostsViewList extends HTMLElement {
   private currentView: CrewView | null = null
   private currentFilters: PlanningFilters = NO_FILTERS
   private isReadonly = false
-
-  /** Injectable for tests; defaults to the shell's toaster. */
-  toast: (options: ToastOptions) => void = shellToast
 
   set view(view: CrewView) {
     this.currentView = view
@@ -27,6 +23,14 @@ export class PostsViewList extends HTMLElement {
   }
 
   set readonly(readonly: boolean) {
+    this.isReadonly = readonly
+    this.render()
+  }
+
+  /** View, filters and mode at once: a single render per state update. */
+  setState({ view, filters, readonly }: { view: CrewView; filters: PlanningFilters; readonly: boolean }): void {
+    this.currentView = view
+    this.currentFilters = filters
     this.isReadonly = readonly
     this.render()
   }
@@ -62,15 +66,19 @@ export class PostsViewList extends HTMLElement {
   }
 
   private postBlock({ post, slots }: PostRows): HTMLElement {
-    const open = el('button', 'ds-list__item',
-      el('span', 'ds-list__title', post.name), el('span', 'ds-list__meta', `min ${post.min}`))
-    open.type = 'button'
-    open.dataset.key = `post:${post.id}`
-    open.addEventListener('click', () => this.emitOpenPost(post.id))
-    const items: HTMLElement[] = [el('li', undefined, open)]
+    const title = [el('span', 'ds-list__title', post.name), el('span', 'ds-list__meta', `min ${post.min}`)]
+    const items: HTMLElement[] = [el('li', undefined, this.isReadonly ? el('div', 'ds-list__item', ...title) : this.openButton(post.id, title))]
     if (slots.length === 0) items.push(el('li', undefined, el('div', 'ds-list__item', 'Aucun créneau')))
     for (const slot of slots) items.push(this.slotRow(post.name, slot))
     return el('ul', 'ds-list', ...items)
+  }
+
+  private openButton(postId: string, content: HTMLElement[]): HTMLButtonElement {
+    const open = el('button', 'ds-list__item', ...content)
+    open.type = 'button'
+    open.dataset.key = `post:${postId}`
+    open.addEventListener('click', () => this.emitOpenPost(postId))
+    return open
   }
 
   private slotRow(postName: string, slot: SlotRow): HTMLElement {

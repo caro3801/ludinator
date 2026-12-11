@@ -46,6 +46,13 @@ export class PlanningFiltersBar extends HTMLElement {
     this.sync()
   }
 
+  /** View and filters at once: a single sync (one « À compléter » count) per state update. */
+  setState({ view, filters }: { view: CrewView; filters: PlanningFilters }): void {
+    this.currentView = view
+    this.currentFilters = filters
+    this.sync()
+  }
+
   connectedCallback(): void {
     if (!this.input) this.build()
     this.sync()

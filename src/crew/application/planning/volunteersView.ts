@@ -1,8 +1,8 @@
-import { conflictsOf, windowsOfPosts } from '../../domain/model/overlap'
+import { windowsOfPosts } from '../../domain/model/overlap'
 import { festivalDays } from '../../domain/edition/editionDays'
 import { presenceOn, type Presence } from '../../domain/model/Presence'
 import type { CrewView } from './CrewView'
-import { textMatches, type PlanningFilters } from './filters'
+import { planningIndex, textMatches, type PlanningFilters } from './filters'
 import { shortDayLabel } from './format'
 
 export interface VolunteerRow { id: string; name: string; hours: number; presenceSummary: string; conflict: boolean }
@@ -45,7 +45,7 @@ export function presenceSummary(view: CrewView, volunteerId: string): string {
 /** Volunteers by name; only `search` applies (on the name). */
 export function volunteersView(view: CrewView, filters: PlanningFilters): VolunteerRow[] {
   const hours = hoursByVolunteer(view)
-  const conflicting = new Set(conflictsOf(view).map((c) => c.volunteerId))
+  const conflicting = planningIndex(view).conflictVolunteers
   return view.volunteers
     .filter((v) => textMatches(filters.search, v.name))
     .map((v) => ({

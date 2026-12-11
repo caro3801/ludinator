@@ -101,6 +101,16 @@ describe('AssignDrawer', () => {
     expect(send).toHaveBeenCalledTimes(2)
   })
 
+  it('drops a pending Annuler when the next view does not hold the assignment (no late unassign)', async () => {
+    const { drawer, send, toast } = mount()
+    button(drawer, 'Affecter Tom').click()
+    await flush()
+    lastToast(toast).onAction!()
+    drawer.view = fixtureA // someone removed it meanwhile
+    drawer.view = withAssignments(['tom', SLOT]) // assigned again later, on purpose
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
   it('puts Paul in the collapsed Indisponibles group with his hours', () => {
     const { drawer } = mount()
     const details = drawer.querySelector('details.ds-disclosure') as HTMLDetailsElement

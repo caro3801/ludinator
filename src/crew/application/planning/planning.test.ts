@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { fixtureA } from './fixtureA'
 import { toCrewView, type CrewView } from './CrewView'
-import { slotStatus, todoCount, type PlanningFilters } from './filters'
+import { knownDays, slotStatus, todoCount, type PlanningFilters } from './filters'
 import { postsView } from './postsView'
 import { volunteersView } from './volunteersView'
 import { deroule } from './deroule'
@@ -175,5 +175,17 @@ describe('parseVolunteerList', () => {
       toCreate: ['Léa', 'Tom'], duplicates: 0, blankLines: 0, summary: '2 nouveaux',
     })
     expect(parseVolunteerList('Léa\n\nTom\n', []).blankLines).toBe(1)
+  })
+})
+
+describe('knownDays', () => {
+  it('keeps the same set when every day still has a chip', () => {
+    const days = new Set(['samedi'])
+    expect(knownDays(fixtureA, days)).toBe(days)
+  })
+
+  it('drops the days that are no longer festival days', () => {
+    const view: CrewView = { ...fixtureA, editionDays: ['2026-07-03', '2026-07-05'] }
+    expect([...knownDays(view, new Set(['samedi', 'dimanche']))]).toEqual(['dimanche'])
   })
 })

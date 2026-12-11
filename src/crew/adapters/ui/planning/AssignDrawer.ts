@@ -51,7 +51,8 @@ export class AssignDrawer extends HTMLElement {
 
   set view(view: CrewView) {
     this.currentView = view
-    this.flushUndos()
+    // Annuler is offered after the ack: a view arriving now without the assignment means it is gone.
+    this.flushUndos(true)
     this.render()
   }
 
@@ -212,17 +213,17 @@ export class AssignDrawer extends HTMLElement {
     unassignWithUndo(this.deps, { assignmentId, volunteerId, slotId: this.currentSlot!, name })
   }
 
-  /** The assignment may not be in the view yet: wait for the first view that has it. */
+  /** The assignment may not be in the view yet: wait for the next view, and drop the undo if it lacks it. */
   private undoAssign(undo: Undo): void {
     this.pendingUndos.push(undo)
-    this.flushUndos()
+    this.flushUndos(false)
   }
 
-  private flushUndos(): void {
+  private flushUndos(dropMissing: boolean): void {
     const assignments = this.currentView?.schedule?.assignments ?? []
     this.pendingUndos = this.pendingUndos.filter(u => {
       const found = assignments.find(a => a.volunteerId === u.volunteerId && a.slotId === u.slotId)
-      if (!found) return true
+      if (!found) return !dropMissing
       this.send('UnassignVolunteer', { assignmentId: found.id }).catch(err => this.refuse(err, ''))
       return false
     })

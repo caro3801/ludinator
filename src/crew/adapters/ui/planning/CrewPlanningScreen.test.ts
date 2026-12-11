@@ -51,6 +51,9 @@ beforeAll(() => {
 
 afterEach(() => document.body.replaceChildren())
 
+const showVolunteersView = (screen: ParentNode) =>
+  [...screen.querySelectorAll('ds-segmented')][1]!.querySelector<HTMLButtonElement>('button[value="volunteers"]')!.click()
+
 describe('CrewPlanningScreen', () => {
   it('starts with a single visually hidden h1 « Crew » (the page has no other heading of level 1)', () => {
     const { screen } = mount()
@@ -113,6 +116,31 @@ describe('CrewPlanningScreen', () => {
     const { screen } = mount()
     chip(screen, 'Samedi').click()
     expect(chip(screen, 'À compléter (2)')).toBeTruthy()
+  })
+
+  it('forgets a pressed day whose chip disappeared after the festival days changed', () => {
+    const { screen } = mount(fixtureA, true)
+    chip(screen, 'Samedi').click()
+    expect(rowsText(screen).join('|')).not.toContain('10:00–12:00')
+    screen.view = { ...fixtureA, editionDays: ['2026-07-03', '2026-07-05'] }
+    expect(screen.querySelector('.ds-chips[aria-label="Jours"] [aria-pressed="true"]')).toBeNull()
+    expect(rowsText(screen).join('|')).toContain('10:00–12:00')
+  })
+
+  it('renders the active view and the filters bar once per update', () => {
+    const { screen } = mount()
+    const list = screen.querySelector('posts-view-list')!
+    const todo = chip(screen, 'À compléter (5)')
+    const listRenders = vi.spyOn(list, 'replaceChildren')
+    const todoRenders = vi.spyOn(todo, 'replaceChildren')
+    screen.view = { ...fixtureA }
+    expect(listRenders).toHaveBeenCalledTimes(1)
+    expect(todoRenders).toHaveBeenCalledTimes(1)
+    showVolunteersView(screen)
+    const rows = screen.querySelector('volunteers-view-list')!.firstElementChild!
+    const rowRenders = vi.spyOn(rows, 'replaceChildren')
+    screen.view = { ...fixtureA }
+    expect(rowRenders).toHaveBeenCalledTimes(1)
   })
 
   it('searches by text without losing focus', () => {
@@ -188,6 +216,14 @@ describe('CrewPlanningScreen', () => {
     expect(ro.textContent).toContain('Aucun créneau ne correspond aux filtres.')
     expect(ro.textContent).not.toContain('Aucun poste pour l\'instant.')
     expect([...ro.querySelectorAll('button')].map(b => b.textContent?.trim())).not.toContain('+ Nouveau poste')
+  })
+
+  it('read-only: post headers are static rows, not buttons', () => {
+    const { screen } = mount(fixtureA, true)
+    expect(screen.querySelectorAll('posts-view-list button')).toHaveLength(0)
+    const header = [...screen.querySelectorAll('posts-view-list div.ds-list__item')].find(d => d.textContent?.includes('Bar'))!
+    expect(header.querySelector('.ds-list__title')!.textContent).toBe('Bar')
+    expect(header.querySelector('.ds-list__meta')!.textContent).toBe('min 3')
   })
 
   it('shows a conflict status', () => {
@@ -289,6 +325,26 @@ describe('CrewPlanningScreen', () => {
       expect(send).toHaveBeenCalledWith('DeletePost', { postId: 'bar' })
     })
 
+    it('sends a pending deletion when the page is left (pagehide), not again when the toast closes', () => {
+      const { screen, send } = mount()
+      header(screen, 'Bar').click()
+      button(drawerOf(screen), 'Supprimer le poste').click()
+      expect(send).not.toHaveBeenCalledWith('DeletePost', { postId: 'bar' })
+      window.dispatchEvent(new Event('pagehide'))
+      expect(send).toHaveBeenCalledWith('DeletePost', { postId: 'bar' })
+      lastToast(screen).onClose!('dismiss')
+      expect(send.mock.calls.filter(c => c[0] === 'DeletePost')).toHaveLength(1)
+    })
+
+    it('stops listening to pagehide once removed from the page', () => {
+      const { screen, send } = mount()
+      header(screen, 'Bar').click()
+      button(drawerOf(screen), 'Supprimer le poste').click()
+      screen.remove()
+      window.dispatchEvent(new Event('pagehide'))
+      expect(send).not.toHaveBeenCalledWith('DeletePost', { postId: 'bar' })
+    })
+
     it('restores a hidden item and toasts the message when the deletion is refused', async () => {
       const { screen, send } = mount()
       send.mockRejectedValue(new Error('Post not found: bar'))
@@ -373,6 +429,19 @@ describe('CrewPlanningScreen', () => {
         ...fixtureA.schedule!,
         assignments: [...fixtureA.schedule!.assignments, ...slots.map((slotId, i) => ({ id: `n${i}`, volunteerId: ['tom', 'ines', 'karim'][i], slotId }))],
       },
+    })
+
+    it('« Annuler » after the drawer closed still unassigns once the assignment shows up', async () => {
+      const { screen, send } = mount()
+      assignBtn(screen, 'bar-sam-18')!.click()
+      drawerOf(screen).querySelector<HTMLButtonElement>('[aria-label="Affecter Tom"]')!.click()
+      await new Promise(r => setTimeout(r, 0))
+      const undo = (screen.toast as unknown as ReturnType<typeof vi.fn>).mock.calls.at(-1)![0] as ToastOptions
+      drawerOf(screen).close()
+      await Promise.resolve()
+      undo.onAction!()
+      screen.view = filled('bar-sam-18')
+      expect(send).toHaveBeenLastCalledWith('UnassignVolunteer', { assignmentId: 'n0' })
     })
 
     it('opens a drawer headed Affecter · Bar 18:00–20:00 with the assign drawer inside', () => {

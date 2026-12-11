@@ -1,8 +1,7 @@
-import type { ToastOptions } from '../../../../design-system/components/DsToaster'
 import type { CrewView, PostView, SlotView } from '../../../application/planning/CrewView'
 import { conflictingVolunteerId } from '../../../domain/errors/ConflictError'
 import { festivalDays } from '../../../domain/edition/editionDays'
-import { el, field, neighbourRow, shellToast, type Field } from './dom'
+import { el, field, neighbourRow, type Field } from './dom'
 import { rawRefusal, refusalMessage } from './refusals'
 import type { DeletionRequester } from './pendingDeletions'
 import { slotForm, validateSlotDraft, type SlotDraft, type SlotErrors, type SlotForm } from './slotForm'
@@ -24,8 +23,6 @@ const slotLabel = (slot: SlotView): string => `${slot.window.day} ${slot.window.
  */
 export class PostDrawer extends HTMLElement {
   send: (action: string, payload: unknown) => Promise<unknown> = () => Promise.reject(new Error('not connected'))
-  /** Injectable for tests; defaults to the shell's toaster. */
-  toast: (options: ToastOptions) => void = shellToast
   deletions?: DeletionRequester
 
   private currentView: CrewView | null = null

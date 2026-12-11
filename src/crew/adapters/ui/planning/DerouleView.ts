@@ -28,6 +28,14 @@ export class DerouleView extends HTMLElement {
     this.render()
   }
 
+  /** View, filters and mode at once: a single render per state update. */
+  setState({ view, filters, readonly }: { view: CrewView; filters: PlanningFilters; readonly: boolean }): void {
+    this.currentView = view
+    this.currentFilters = filters
+    this.isReadonly = readonly
+    this.render()
+  }
+
   connectedCallback(): void {
     this.render()
   }

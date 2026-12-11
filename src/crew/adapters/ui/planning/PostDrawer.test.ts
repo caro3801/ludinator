@@ -10,7 +10,6 @@ const flush = () => new Promise<void>(resolve => setTimeout(resolve, 0))
 function mount(postId: string | null, view: CrewView = fixtureA, send = vi.fn().mockResolvedValue({})) {
   const drawer = document.createElement('post-drawer') as PostDrawer
   drawer.send = send
-  drawer.toast = vi.fn()
   const deletions = { request: vi.fn() }
   drawer.deletions = deletions
   drawer.view = view
