@@ -64,6 +64,7 @@ export const tokens: Tokens = {
     'target-min': '44px',
     'target-large': '52px',
     'bottom-nav-height': '64px',
+    'app-bar-height': '64px',
     'focus-ring-width': '3px',
     'focus-ring-halo': '6px',
     'duration': '150ms',

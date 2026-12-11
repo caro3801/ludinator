@@ -34,7 +34,8 @@
   inset-inline: 0;
   inset-block-end: 0;
   z-index: var(--z-overlay);
-  block-size: var(--bottom-nav-height);
+  /* A minimum, not a fixed size: the bar grows when only the text is enlarged (WCAG 1.4.4). */
+  min-block-size: var(--bottom-nav-height);
   background: var(--color-surface);
   border-block-start: var(--border-width) solid var(--color-border);
 }
@@ -70,6 +71,9 @@
   .ds-bottom-nav { display: flex; }
   /* Keep the end of the page reachable above the fixed bar. */
   body:has(.ds-bottom-nav) { padding-block-end: var(--bottom-nav-height); }
+  /* Focus and scrollIntoView stop above the fixed bar instead of under it (WCAG 2.4.11).
+     Must sit on the root scroller (html), not on body. */
+  html:has(.ds-bottom-nav) { scroll-padding-block-end: calc(var(--bottom-nav-height) + var(--space-4)); }
   /* Toasts sit above the bar so Crew / Fest / Moi stay visible and focusable (WCAG 2.4.11). */
   body:has(.ds-bottom-nav) .ds-toaster__region { inset-block-end: calc(var(--bottom-nav-height) + var(--space-4)); }
   /* Any fixed element anchored to the bottom clears the bar too. !important beats utility

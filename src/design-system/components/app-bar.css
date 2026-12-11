@@ -7,7 +7,17 @@
   color: var(--color-text);
   background: var(--color-surface);
   border-block-end: var(--border-width) solid var(--color-border-strong);
+  min-block-size: var(--app-bar-height);
+  /* Stays on screen while scrolling, so the connection status is always visible.
+     Opaque surface; above page content, below toasts; the modal drawer is in the top layer. */
+  position: sticky;
+  inset-block-start: 0;
+  z-index: var(--z-overlay);
 }
+/* Focus and scrollIntoView stop below the sticky bar instead of under it (WCAG 2.4.11). */
+html:has(.ds-app-bar) { scroll-padding-block-start: var(--app-bar-height); }
+/* An element wrapping the bar (e.g. <app-shell>) must not box it, or the bar would stick only inside it. */
+.ds-app-bar-host { display: contents; }
 .ds-app-bar__brand {
   display: inline-flex;
   align-items: center;

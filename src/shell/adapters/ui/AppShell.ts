@@ -89,6 +89,8 @@ export class AppShell extends HTMLElement {
   }
 
   private render(): void {
+    // The shell must not box its sticky app bar (design system: .ds-app-bar-host).
+    this.classList.add('ds-app-bar-host')
     const active = activeModule(this.pathname)
     this.drawer = this.meDrawer()
     this.replaceChildren(this.appBar(active), this.bottomNav(active), this.drawer)

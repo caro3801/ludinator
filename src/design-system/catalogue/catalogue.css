@@ -58,3 +58,5 @@
   border: var(--border-width) solid var(--color-border-strong);
 }
 .ds-cat-device .ds-bottom-nav { display: flex; position: static; }
+/* The demo app bar stays in flow: in the app it sticks to the top of the page. */
+.ds-cat-section .ds-app-bar { position: static; }

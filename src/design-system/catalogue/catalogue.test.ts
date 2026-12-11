@@ -232,6 +232,33 @@ describe('catalogue', () => {
     expect(phone).toMatch(/body:has\(\.ds-bottom-nav\) \.ds-clear-bottom-nav\s*\{[^}]*inset-block-end:\s*calc\(var\(--bottom-nav-height\) \+ var\(--space-4\)\)\s*!important/)
   })
 
+  it('under 40rem with a bottom bar, stops focus and scrollIntoView above it (scroll padding on the root scroller, WCAG 2.4.11)', () => {
+    const phone = cssBlock(readFileSync('src/design-system/components/nav.css', 'utf8'), '@media (max-width: 40rem)')
+    expect(phone).toMatch(/html:has\(\.ds-bottom-nav\)\s*\{[^}]*scroll-padding-block-end:\s*calc\(var\(--bottom-nav-height\) \+ var\(--space-4\)\)/)
+  })
+
+  it('lets the bottom bar grow with enlarged text (min-block-size, never a fixed block-size)', () => {
+    const bottom = cssBlock(readFileSync('src/design-system/components/nav.css', 'utf8'), '.ds-bottom-nav {')
+    expect(bottom).toMatch(/min-block-size:\s*var\(--bottom-nav-height\)/)
+    expect(bottom).not.toMatch(/(^|[\s;])block-size:/)
+  })
+
+  it('keeps the app bar (and its connection status) on screen while scrolling, opaque, above page content, and clears focus under it', () => {
+    const css = readFileSync('src/design-system/components/app-bar.css', 'utf8')
+    const bar = cssBlock(css, '.ds-app-bar {')
+    expect(bar).toMatch(/position:\s*sticky/)
+    expect(bar).toMatch(/inset-block-start:\s*0/)
+    expect(bar).toMatch(/z-index:\s*var\(--z-overlay\)/)
+    expect(bar).toMatch(/background:\s*var\(--color-surface\)/)
+    expect(bar).toMatch(/min-block-size:\s*var\(--app-bar-height\)/)
+    expect(css).toMatch(/html:has\(\.ds-app-bar\)\s*\{[^}]*scroll-padding-block-start:\s*var\(--app-bar-height\)/)
+    // A wrapper (e.g. <app-shell>) must not box the bar, or it would stick only inside that wrapper.
+    expect(css).toMatch(/\.ds-app-bar-host\s*\{[^}]*display:\s*contents/)
+    // The catalogue demo stays in flow.
+    const cat = readFileSync('src/design-system/catalogue/catalogue.css', 'utf8')
+    expect(cat).toMatch(/\.ds-cat-section \.ds-app-bar\s*\{[^}]*position:\s*static/)
+  })
+
   it('in high contrast, only the active navigation link is underlined (overrides the global link underline)', () => {
     const nav = readFileSync('src/design-system/components/nav.css', 'utf8')
     const bar = readFileSync('src/design-system/components/app-bar.css', 'utf8')

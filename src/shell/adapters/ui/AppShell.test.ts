@@ -92,6 +92,12 @@ describe('app-shell', () => {
     expect(topMe(shell).className).toBe('ds-button ds-button--ghost ds-button--icon')
   })
 
+  it('does not box its sticky app bar (ds-app-bar-host) and keeps exactly one status region', () => {
+    const shell = mount()
+    expect(shell.classList.contains('ds-app-bar-host')).toBe(true)
+    expect(shell.querySelectorAll('[role="status"]')).toHaveLength(1)
+  })
+
   it('marks the active module in both navs', () => {
     const shell = mount('/fest.html')
     for (const nav of ['.ds-nav', '.ds-bottom-nav']) {

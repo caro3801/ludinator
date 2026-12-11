@@ -74,6 +74,10 @@ describe('tokens', () => {
     expect(tokens.scale['bottom-nav-height']).toBe('64px')
   })
 
+  it('defines the app bar height (its minimum size and the room kept under it when focus scrolls)', () => {
+    expect(tokens.scale['app-bar-height']).toBe('64px')
+  })
+
   it('sets border-width per theme', () => {
     expect(tokens.themes.normal['border-width']).toBe('1px')
     expect(tokens.themes.contrast['border-width']).toBe('2px')
