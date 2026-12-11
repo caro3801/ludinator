@@ -1,7 +1,7 @@
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import axe from 'axe-core'
-import './AppShell'
-import type { AppShell } from './AppShell'
+import { SYNC_BADGE_DELAY_MS, type AppShell } from './AppShell'
+import { WsClient } from '../../../client/WsClient'
 import type { ConnectionInfo, ConnectionStatusSource } from '../../ports/ConnectionStatusSource'
 import type { ThemePreference } from '../../../design-system/index'
 import type { ThemeStore } from '../../../design-system/theme/ThemeStore'
@@ -73,6 +73,10 @@ describe('app-shell', () => {
     document.documentElement.removeAttribute('data-theme')
   })
 
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('renders the app bar, the module tabs and the bottom navigation', () => {
     const shell = mount()
     const brand = shell.querySelector<HTMLAnchorElement>('header.ds-app-bar > a.ds-app-bar__brand')!
@@ -133,11 +137,172 @@ describe('app-shell', () => {
     expect(badge(shell)!.textContent).toBe('Hors ligne — 2 actions en attente')
     expect(badge(shell)!.hasAttribute('hidden')).toBe(false)
     expect(badge(shell)!.querySelectorAll('ds-icon')).toHaveLength(1) // the tone icon only
+    vi.useFakeTimers()
     source.emit({ connected: true, queueLength: 1 })
+    vi.advanceTimersByTime(SYNC_BADGE_DELAY_MS)
     expect(badge(shell)!.textContent).toBe('Synchronisation — 1 action')
     source.emit({ connected: true, queueLength: 0 })
     expect(live.childNodes).toHaveLength(0)
     expect(region(shell)).toBe(live) // the region is never replaced
+  })
+
+  describe('connected with a backlog (every online write is queued until its ack)', () => {
+    beforeEach(() => { vi.useFakeTimers() })
+
+    it('waits a named delay of one second', () => {
+      expect(SYNC_BADGE_DELAY_MS).toBe(1000)
+    })
+
+    it('shows nothing for an online send acknowledged within the delay', () => {
+      const shell = mount()
+      const source = new FakeSource()
+      shell.connection = source
+      source.emit({ connected: true, queueLength: 1 })
+      expect(region(shell).childNodes).toHaveLength(0)
+      vi.advanceTimersByTime(SYNC_BADGE_DELAY_MS - 1)
+      expect(region(shell).childNodes).toHaveLength(0)
+      source.emit({ connected: true, queueLength: 0 })
+      vi.advanceTimersByTime(5 * SYNC_BADGE_DELAY_MS)
+      expect(region(shell).childNodes).toHaveLength(0)
+    })
+
+    it('shows the syncing badge once the backlog has lasted the delay', () => {
+      const shell = mount()
+      const source = new FakeSource()
+      shell.connection = source
+      source.emit({ connected: true, queueLength: 3 })
+      vi.advanceTimersByTime(SYNC_BADGE_DELAY_MS - 1)
+      expect(badge(shell)).toBeNull()
+      vi.advanceTimersByTime(1)
+      expect(badge(shell)!.textContent).toBe('Synchronisation — 3 actions')
+      expect(badge(shell)!.getAttribute('tone')).toBe('warning')
+    })
+
+    it('restarts the delay on every new event', () => {
+      const shell = mount()
+      const source = new FakeSource()
+      shell.connection = source
+      source.emit({ connected: true, queueLength: 2 })
+      vi.advanceTimersByTime(SYNC_BADGE_DELAY_MS - 200)
+      source.emit({ connected: true, queueLength: 1 })
+      vi.advanceTimersByTime(SYNC_BADGE_DELAY_MS - 1)
+      expect(badge(shell)).toBeNull()
+      vi.advanceTimersByTime(1)
+      expect(badge(shell)!.textContent).toBe('Synchronisation — 1 action')
+    })
+
+    it('shows offline immediately and cancels a pending syncing badge', () => {
+      const shell = mount()
+      const source = new FakeSource()
+      shell.connection = source
+      source.emit({ connected: true, queueLength: 1 })
+      source.emit({ connected: false, queueLength: 1 })
+      expect(badge(shell)!.textContent).toBe('Hors ligne — 1 action en attente')
+      vi.advanceTimersByTime(5 * SYNC_BADGE_DELAY_MS)
+      expect(badge(shell)!.textContent).toBe('Hors ligne — 1 action en attente')
+    })
+
+    it('clears immediately and cancels the pending badge when the queue empties', () => {
+      const shell = mount()
+      const source = new FakeSource()
+      shell.connection = source
+      source.emit({ connected: true, queueLength: 2 })
+      vi.advanceTimersByTime(SYNC_BADGE_DELAY_MS)
+      expect(badge(shell)).not.toBeNull()
+      source.emit({ connected: true, queueLength: 1 })
+      source.emit({ connected: true, queueLength: 0 })
+      expect(region(shell).childNodes).toHaveLength(0)
+      vi.advanceTimersByTime(5 * SYNC_BADGE_DELAY_MS)
+      expect(region(shell).childNodes).toHaveLength(0)
+    })
+
+    it('cancels the pending badge when the source is replaced or cleared', () => {
+      const shell = mount()
+      const first = new FakeSource()
+      shell.connection = first
+      first.emit({ connected: true, queueLength: 1 })
+      shell.connection = new FakeSource()
+      vi.advanceTimersByTime(5 * SYNC_BADGE_DELAY_MS)
+      expect(region(shell).childNodes).toHaveLength(0)
+      const second = new FakeSource()
+      shell.connection = second
+      second.emit({ connected: true, queueLength: 1 })
+      shell.connection = null
+      vi.advanceTimersByTime(5 * SYNC_BADGE_DELAY_MS)
+      expect(region(shell).childNodes).toHaveLength(0)
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it('cancels the pending badge when removed from the document', () => {
+      const shell = mount()
+      const source = new FakeSource()
+      shell.connection = source
+      source.emit({ connected: true, queueLength: 1 })
+      shell.remove()
+      expect(vi.getTimerCount()).toBe(0)
+      vi.advanceTimersByTime(5 * SYNC_BADGE_DELAY_MS)
+      expect(region(shell).childNodes).toHaveLength(0)
+    })
+  })
+
+  describe('with the real WsClient and a fake WebSocket', () => {
+    class FakeWebSocket {
+      static readonly OPEN = 1
+      static last: FakeWebSocket | null = null
+      onopen: (() => void) | null = null
+      onclose: (() => void) | null = null
+      onerror: (() => void) | null = null
+      onmessage: ((msg: { data: string }) => void) | null = null
+      readyState = 0
+      readonly sent: string[] = []
+      constructor(readonly url: string) { FakeWebSocket.last = this }
+      send(data: string): void { this.sent.push(data) }
+      close(): void {}
+      open(): void { this.readyState = FakeWebSocket.OPEN; this.onopen?.() }
+      ack(id: string): void { this.onmessage?.({ data: JSON.stringify({ id, ok: true }) }) }
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers()
+      localStorage.removeItem('ludinator:queue')
+      vi.stubGlobal('WebSocket', FakeWebSocket)
+    })
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      localStorage.removeItem('ludinator:queue')
+    })
+
+    function connectedShell(): { shell: AppShell; ws: FakeWebSocket; client: WsClient; changes: MutationObserver } {
+      const shell = mount()
+      const client = new WsClient('ws://test/ws')
+      shell.connection = client
+      const ws = FakeWebSocket.last!
+      ws.open()
+      const changes = new MutationObserver(() => {})
+      changes.observe(region(shell), { childList: true, subtree: true, characterData: true })
+      return { shell, ws, client, changes }
+    }
+
+    it('keeps the region empty the whole time for an online send followed by its ack', async () => {
+      const { shell, ws, client, changes } = connectedShell()
+      void client.send('fest', 'AddSubCounter', { label: 'Samedi' })
+      expect(ws.sent).toHaveLength(1)
+      expect(region(shell).childNodes).toHaveLength(0)
+      vi.advanceTimersByTime(SYNC_BADGE_DELAY_MS / 4)
+      ws.ack(JSON.parse(ws.sent[0]).id)
+      vi.advanceTimersByTime(5 * SYNC_BADGE_DELAY_MS)
+      expect(region(shell).childNodes).toHaveLength(0)
+      expect(changes.takeRecords()).toHaveLength(0) // never touched: nothing announced
+    })
+
+    it('shows the syncing badge when the ack is late', () => {
+      const { shell, ws, client } = connectedShell()
+      void client.send('fest', 'AddSubCounter', { label: 'Samedi' })
+      vi.advanceTimersByTime(SYNC_BADGE_DELAY_MS)
+      expect(badge(shell)!.textContent).toBe('Synchronisation — 1 action')
+      ws.ack(JSON.parse(ws.sent[0]).id)
+      expect(region(shell).childNodes).toHaveLength(0)
+    })
   })
 
   it('ignores a replaced source and empties the region when the source is cleared', () => {

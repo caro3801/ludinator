@@ -13,6 +13,12 @@ import { activeModule, NAV_ITEMS, type NavItem } from '../../domain/navigation'
 import { connectionLabel } from '../../domain/connectionLabel'
 import type { ConnectionInfo, ConnectionStatusSource } from '../../ports/ConnectionStatusSource'
 
+/**
+ * Every online write is queued until its ack, so « connected with a backlog » is normally
+ * a few milliseconds long. It is shown (and announced) only when it lasts this long.
+ */
+export const SYNC_BADGE_DELAY_MS = 1000
+
 const ME_LINKS: ReadonlyArray<{ label: string; href: string }> = [
   { label: 'Administration', href: '/admin.html' },
   { label: 'Modifier le planning Crew', href: '/update.html' },
@@ -51,6 +57,7 @@ export class AppShell extends HTMLElement {
   private store?: ThemeStore
   private statusRegion?: HTMLElement
   private drawer?: DsDrawer
+  private pendingBadge?: ReturnType<typeof setTimeout>
 
   /** Theme persistence port; defaults to localStorage. Set before connection to inject. */
   get themeStore(): ThemeStore {
@@ -70,18 +77,43 @@ export class AppShell extends HTMLElement {
   set connection(source: ConnectionStatusSource | null) {
     if (source === this.source) return
     this.source = source
+    this.cancelPendingBadge()
     this.info = null
     this.renderBadge()
     source?.onConnectionChange(info => {
       if (this.source !== source) return
-      this.info = info
-      this.renderBadge()
+      this.onConnectionInfo(info)
     })
   }
 
   connectedCallback(): void {
     if (this.drawer) return
     this.render()
+  }
+
+  disconnectedCallback(): void {
+    this.cancelPendingBadge()
+  }
+
+  /** Offline and back-to-normal show at once; a connected backlog only once it has lasted SYNC_BADGE_DELAY_MS. */
+  private onConnectionInfo(info: ConnectionInfo): void {
+    this.cancelPendingBadge()
+    if (info.connected && info.queueLength > 0) {
+      this.pendingBadge = setTimeout(() => {
+        this.pendingBadge = undefined
+        this.info = info
+        this.renderBadge()
+      }, SYNC_BADGE_DELAY_MS)
+      return
+    }
+    this.info = info
+    this.renderBadge()
+  }
+
+  private cancelPendingBadge(): void {
+    if (this.pendingBadge === undefined) return
+    clearTimeout(this.pendingBadge)
+    this.pendingBadge = undefined
   }
 
   private get pathname(): string {
