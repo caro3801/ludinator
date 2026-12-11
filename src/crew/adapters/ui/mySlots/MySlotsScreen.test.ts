@@ -277,6 +277,33 @@ describe('MySlotsScreen', () => {
       expect((d.querySelector('dialog') as HTMLDialogElement).open).toBe(false)
     })
 
+    it('focus returns to the current Changer button when the change drawer closes after a pick', async () => {
+      const view: CrewView = structuredClone(withOpenSlot)
+      view.posts.push({ id: 'accueil2', name: 'Accueil', minVolunteers: 2, location: '', slots: [{ id: 'acc-sam', postId: 'accueil2', window: { day: 'samedi', startTime: '19:00', endTime: '21:00' } }] })
+      const screen = mount(view)
+      wire(screen)
+      const opener = screen.querySelector<HTMLButtonElement>('.ds-card button[data-action="change"]')!
+      opener.focus()
+      opener.click()
+      const pick = drawer(screen, 'change-slot-drawer').querySelector<HTMLButtonElement>('button[data-key="move:acc-sam"]')!
+      pick.focus() // a real browser moves focus into the modal drawer
+      pick.click()
+      await flush()
+      const current = screen.querySelector<HTMLButtonElement>('.ds-card button[data-action="change"]')!
+      expect(current).not.toBe(opener)
+      expect(document.activeElement).toBe(current)
+    })
+
+    it('focus returns to Créneaux à pourvoir and Modifier when their drawers close', () => {
+      const screen = mount(withOpenSlot)
+      for (const [action, tag] of [['open-slots', 'open-slots-drawer'], ['edit-presence', 'presence-editor']]) {
+        screen.querySelector<HTMLButtonElement>(`button[data-action="${action}"]`)!.click()
+        screen.view = structuredClone(withOpenSlot) // rebuilds the opener
+        ;(screen.querySelector(tag)!.closest('ds-drawer') as HTMLElement & { close(): void }).close()
+        expect((document.activeElement as HTMLElement).dataset.action).toBe(action)
+      }
+    })
+
     it('Changer with no candidate says so', () => {
       const screen = mount()
       screen.querySelector<HTMLButtonElement>('.ds-card button[data-action="change"]')!.click()
@@ -327,11 +354,12 @@ describe('MySlotsScreen', () => {
       expect(presences).toEqual([{ volunteerId: 'lea', day: 'dimanche', presence: { kind: 'range', from: '10:00', to: '18:00' } }])
     })
 
-    it('has no axe violation with both drawers open', async () => {
+    it('has no axe violation with all three drawers open', async () => {
       vi.useRealTimers()
       const screen = mount(withOpenSlot)
       screen.querySelector<HTMLButtonElement>('.ds-card button[data-action="change"]')!.click()
       screen.querySelector<HTMLButtonElement>('button[data-action="edit-presence"]')!.click()
+      screen.querySelector<HTMLButtonElement>('button[data-action="open-slots"]')!.click()
       const results = await axe.run(screen.parentElement!)
       expect(results.violations.map(v => v.id)).toEqual([])
     })

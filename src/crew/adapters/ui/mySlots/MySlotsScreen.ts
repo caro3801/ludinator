@@ -55,6 +55,7 @@ export class MySlotsScreen extends HTMLElement {
   private overlays = el('div')
   private busy = new Set<string>()
   private changeFrom: string | null = null
+  private lastChangeFrom: string | null = null
   private changeDrawer?: { host: DsDrawer; content: ChangeSlotDrawer }
   private openDrawer?: { host: DsDrawer; content: OpenSlotsDrawer }
   private presenceDrawer?: { host: DsDrawer; editor: PresenceEditor }
@@ -132,9 +133,16 @@ export class MySlotsScreen extends HTMLElement {
 
   // --- drawers ------------------------------------------------------------------------------
 
-  private drawerHost(heading: string, content: Node): DsDrawer {
+  private drawerHost(heading: string, content: Node, focusTargets: () => Array<{ action: string; slotId?: string }>): DsDrawer {
     const host = document.createElement('ds-drawer')
     host.setAttribute('heading', heading)
+    // Every render rebuilds the opener button: the drawer's remembered opener is usually gone by now.
+    host.addEventListener('close', () => {
+      for (const t of focusTargets()) {
+        this.restoreFocus({ action: t.action, slotId: t.slotId })
+        if (document.activeElement instanceof HTMLElement && this.contains(document.activeElement) && document.activeElement.dataset.action === t.action) return
+      }
+    })
     host.append(content)
     this.overlays.append(host)
     return host
@@ -170,9 +178,10 @@ export class MySlotsScreen extends HTMLElement {
     if (!view || volunteerId === null || !row) return
     if (!this.changeDrawer) {
       const content = document.createElement('change-slot-drawer')
-      this.changeDrawer = { host: this.drawerHost('', content), content }
+      this.changeDrawer = { host: this.drawerHost('', content, () => [{ action: 'change', slotId: this.lastChangeFrom ?? undefined }, { action: 'change', slotId: this.nextChangeSlotId() }]), content }
     }
     this.changeFrom = slotId
+    this.lastChangeFrom = slotId
     this.changeDrawer.content.onPick = toSlotId => this.move(slotId, toSlotId)
     this.changeDrawer.host.setAttribute('heading', `Changer · ${row.postName} ${row.startTime}–${row.endTime}`)
     this.refreshDrawers(volunteerId)
@@ -183,7 +192,7 @@ export class MySlotsScreen extends HTMLElement {
     if (!this.openDrawer) {
       const content = document.createElement('open-slots-drawer')
       content.onTake = slotId => this.take(slotId)
-      this.openDrawer = { host: this.drawerHost('Créneaux à pourvoir', content), content }
+      this.openDrawer = { host: this.drawerHost('Créneaux à pourvoir', content, () => [{ action: 'open-slots' }]), content }
     }
     this.refreshDrawers(this.currentView ? myVolunteerId(this.currentView, this.accountId) : null)
     this.openDrawer.host.open(opener)
@@ -195,7 +204,7 @@ export class MySlotsScreen extends HTMLElement {
     if (!view || volunteerId === null) return
     if (!this.presenceDrawer) {
       const editor = document.createElement('presence-editor')
-      this.presenceDrawer = { host: this.drawerHost('Ma présence', editor), editor }
+      this.presenceDrawer = { host: this.drawerHost('Ma présence', editor, () => [{ action: 'edit-presence' }]), editor }
     }
     const { host, editor } = this.presenceDrawer
     editor.onChange = (day, presence) => {
@@ -258,6 +267,11 @@ export class MySlotsScreen extends HTMLElement {
     this.changeDrawer?.host.close()
     this.changeFrom = null
     if (info) this.notify(`Tu es maintenant sur ${windowText(info)}`)
+  }
+
+  /** The slot id of the (single) card Changer button now on screen, when the one we opened from is gone. */
+  private nextChangeSlotId(): string | undefined {
+    return this.querySelector<HTMLElement>('button[data-action="change"]')?.dataset.slotId
   }
 
   /** The action button holding focus, identified by `data-action` (+ `data-slot-id`), so a re-render can restore it. */
