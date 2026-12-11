@@ -154,4 +154,7 @@ export const contrastPairs: ReadonlyArray<ContrastPair> = [
   { fg: 'color-accent-subtle-text', bg: 'color-bg', kind: 'text', min: 4.5 }, // ghost button, list add on the page
   { fg: 'color-danger-subtle-text', bg: 'color-bg', kind: 'text', min: 4.5 }, // field error on the page
   { fg: 'color-danger', bg: 'color-bg', kind: 'ui', min: 3 }, // invalid input border against the page
+  // Notice block (components/notice.css): border of each tone against its own background.
+  { fg: 'color-accent', bg: 'color-accent-subtle', kind: 'ui', min: 3 }, // info border
+  { fg: 'color-warning-text', bg: 'color-warning-bg', kind: 'ui', min: 3 }, // warning border
 ]

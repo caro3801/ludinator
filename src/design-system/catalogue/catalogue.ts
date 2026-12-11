@@ -200,6 +200,30 @@ function statusSection(): HTMLElement {
   return section('ds-states', 'États', row)
 }
 
+function notice(tone: string, icon: string, id: string, title: string, body: string, action: string): HTMLElement {
+  const iconEl = el('ds-icon', {})
+  iconEl.setAttribute('name', icon)
+  iconEl.className = 'ds-notice__icon'
+  const heading = el('h2', { id, textContent: title })
+  heading.className = 'ds-notice__title'
+  const text = el('p', { textContent: body })
+  text.className = 'ds-notice__body'
+  const actions = el('div', {}, button('secondary', action))
+  actions.className = 'ds-notice__actions'
+  const n = el('section', {}, iconEl, heading, text, actions)
+  n.className = `ds-notice ds-notice--${tone}`
+  n.setAttribute('aria-labelledby', id)
+  return n
+}
+
+function noticeSection(): HTMLElement {
+  return section('ds-notices', 'Message',
+    notice('info', 'info', 'ds-notice-info', 'Information', 'Un message neutre qui bloque ou explique la page.', 'Compris'),
+    notice('warning', 'warning', 'ds-notice-warning', 'Accès en attente', 'Votre compte n\u2019a pas encore accès à cette page.', 'Se déconnecter'),
+    notice('danger', 'close', 'ds-notice-danger', 'Service injoignable', 'Impossible de joindre le service pour le moment.', 'Réessayer'),
+  )
+}
+
 function stepper(label: string, value: number, max = 99): HTMLElement {
   const s = el('ds-stepper', {})
   s.setAttribute('label', label)
@@ -356,7 +380,7 @@ function navigationSection(): HTMLElement {
 type SectionRenderer = () => HTMLElement
 
 // Add a new brick's section: write one function above and add one line here.
-const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, statusSection, stepperSection, segmentedSection, listSection, drawerSection, toastSection, navigationSection]
+const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, statusSection, noticeSection, stepperSection, segmentedSection, listSection, drawerSection, toastSection, navigationSection]
 
 export function renderCatalogue(root: HTMLElement, store: ThemeStore = new LocalStorageThemeStore()): void {
   root.replaceChildren(

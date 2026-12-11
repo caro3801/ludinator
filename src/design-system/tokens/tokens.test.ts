@@ -82,4 +82,16 @@ describe('tokens', () => {
     expect(tokens.themes.normal['border-width']).toBe('1px')
     expect(tokens.themes.contrast['border-width']).toBe('2px')
   })
+
+  it('declares the notice pairs (text and border of each tone against its background)', () => {
+    const ids = contrastPairs.map(p => `${p.fg}/${p.bg}/${p.kind}`)
+    expect(ids).toEqual(expect.arrayContaining([
+      'color-accent-subtle-text/color-accent-subtle/text', // info text
+      'color-accent/color-accent-subtle/ui', // info border
+      'color-warning-text/color-warning-bg/text', // warning text
+      'color-warning-text/color-warning-bg/ui', // warning border
+      'color-danger-subtle-text/color-surface/text', // danger text
+      'color-danger/color-surface/ui', // danger border
+    ]))
+  })
 })

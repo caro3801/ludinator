@@ -74,7 +74,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 - Quand : toute icône. Jamais de caractère (✕, +, 🗑) ni d'emoji comme icône.
 - Markup : `<ds-icon name="trash"></ds-icon>` (décorative, `aria-hidden`) ou `<ds-icon name="trash" label="Supprimer"></ds-icon>` (porteuse de sens, `role="img"` + `aria-label`).
 - a11y : une icône seule dans un bouton **doit** avoir `label` (ou le bouton un `aria-label`).
-- Source : **Phosphor** (`@phosphor-icons/core`), graisse **regular** uniquement. Noms disponibles : `plus`, `minus`, `close`, `edit`, `trash`, `copy`, `check`, `warning`, `user`, `chevron-down`, `undo`, `users`, `ticket`, `user-circle`, `wifi-slash`.
+- Source : **Phosphor** (`@phosphor-icons/core`), graisse **regular** uniquement. Noms disponibles : `plus`, `minus`, `close`, `edit`, `trash`, `copy`, `check`, `warning`, `user`, `chevron-down`, `undo`, `users`, `ticket`, `user-circle`, `wifi-slash`, `info`.
 - **Ajouter une icône** : dans `components/icons.ts`, importer le SVG en `?raw` depuis `@phosphor-icons/core/assets/regular/<nom-phosphor>.svg?raw`, l'ajouter au type `IconName` et à la table `ICONS` sous un nom métier ; écrire d'abord le test (`DsIcon.test.ts`) ; elle apparaît ensuite automatiquement dans le catalogue.
 
 ### Bouton — classes `.ds-button`
@@ -99,6 +99,21 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 - Quand : afficher un état (remplissage d'un créneau, etc.).
 - Markup : `<ds-status tone="warning">1 / 3</ds-status>` ; `tone` = `warning` | `success` | `danger` | absent (neutre). L'icône est ajoutée automatiquement.
 - a11y : le texte porte l'information ; la couleur n'est qu'un renfort.
+
+### Message — classes `.ds-notice`
+- Quand : l'**état bloquant d'une page** (« Accès en attente », « Service d'identification injoignable », « Réservé aux admins »). Pas pour une confirmation passagère : c'est un toast.
+- Tons : `--info` (accent subtil, icône `info`), `--warning` (icône `warning`), `--danger` (icône `close`) ; icônes alignées sur `<ds-status>`. L'information passe par l'icône **et** le titre, jamais la couleur seule.
+- Markup :
+  ```html
+  <section class="ds-notice ds-notice--warning" aria-labelledby="notice-title">
+    <ds-icon class="ds-notice__icon" name="warning"></ds-icon>
+    <h2 class="ds-notice__title" id="notice-title">Accès en attente</h2>
+    <p class="ds-notice__body">Votre compte n'a pas encore accès à Ludinator.</p>
+    <div class="ds-notice__actions"><button type="button" class="ds-button ds-button--secondary">Se déconnecter</button></div>
+  </section>
+  ```
+- Pur CSS (aucun comportement à porter) ; couleurs : paires de contraste texte/fond et bordure/fond de chaque ton, testées dans les deux thèmes.
+- a11y : `<section>` nommée par son `h2` (`aria-labelledby`) ; actions = boutons DS.
 
 ### Stepper −/+ — `<ds-stepper>`
 - Quand : saisir un petit nombre au pouce (compteur d'entrées).

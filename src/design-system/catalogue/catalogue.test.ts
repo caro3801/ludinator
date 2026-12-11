@@ -274,6 +274,29 @@ describe('catalogue', () => {
     expect(barMedia).toMatch(ruleSetting(':root:not([data-theme="normal"]) .ds-app-bar__brand', 'text-decoration:\\s*none'))
   })
 
+  it('has a Message section with an info, a warning and a danger notice, each titled by its heading', () => {
+    mount()
+    expect(document.getElementById('ds-notices')?.textContent).toBe('Message')
+    const icons = { info: 'info', warning: 'warning', danger: 'close' }
+    for (const [tone, icon] of Object.entries(icons)) {
+      const notice = document.querySelector(`section.ds-notice.ds-notice--${tone}`)!
+      expect(notice).not.toBeNull()
+      const title = document.getElementById(notice.getAttribute('aria-labelledby') ?? '')
+      expect(title?.tagName).toBe('H2')
+      expect(title?.classList.contains('ds-notice__title')).toBe(true)
+      expect(title?.textContent?.trim()).not.toBe('')
+      expect(notice.querySelector(':scope > ds-icon.ds-notice__icon')?.getAttribute('name')).toBe(icon)
+      expect(notice.querySelector('.ds-notice__body')?.textContent?.trim()).not.toBe('')
+    }
+    expect(document.querySelector('.ds-notice__actions .ds-button')).not.toBeNull()
+  })
+
+  it('notice.css uses the tone colours and is imported by index.css', () => {
+    const css = readFileSync('src/design-system/components/notice.css', 'utf8')
+    for (const tone of ['info', 'warning', 'danger']) expect(css).toContain(`.ds-notice--${tone}`)
+    expect(readFileSync('src/design-system/index.css', 'utf8')).toContain('./components/notice.css')
+  })
+
   it('initTheme applies the stored preference', () => {
     initTheme({ load: () => 'normal', save: () => {} })
     expect(document.documentElement.dataset.theme).toBe('normal')

@@ -13,11 +13,12 @@ import users from '@phosphor-icons/core/assets/regular/users.svg?raw'
 import ticket from '@phosphor-icons/core/assets/regular/ticket.svg?raw'
 import userCircle from '@phosphor-icons/core/assets/regular/user-circle.svg?raw'
 import wifiSlash from '@phosphor-icons/core/assets/regular/wifi-slash.svg?raw'
+import info from '@phosphor-icons/core/assets/regular/info.svg?raw'
 
 export type IconName =
   | 'plus' | 'minus' | 'close' | 'edit' | 'trash' | 'copy'
   | 'check' | 'warning' | 'user' | 'chevron-down' | 'undo'
-  | 'users' | 'ticket' | 'user-circle' | 'wifi-slash'
+  | 'users' | 'ticket' | 'user-circle' | 'wifi-slash' | 'info'
 
 export const ICONS: Readonly<Record<IconName, string>> = {
   plus,
@@ -35,6 +36,7 @@ export const ICONS: Readonly<Record<IconName, string>> = {
   ticket,
   'user-circle': userCircle,
   'wifi-slash': wifiSlash,
+  info,
 }
 
 export function isIconName(name: string): name is IconName {
