@@ -97,6 +97,7 @@ export class AppShell extends HTMLElement {
   private readonly toaster: DsToaster = document.createElement('ds-toaster')
   private pendingBadge?: ReturnType<typeof setTimeout>
   private currentUser: CurrentUser | null = null
+  private currentPending: { name: string } | null = null
   private currentProblem: ShellProblem | null = null
   private readonly noticeTitleId = `app-shell-notice-title-${++noticeIds}`
 
@@ -105,6 +106,16 @@ export class AppShell extends HTMLElement {
 
   get user(): CurrentUser | null {
     return this.currentUser
+  }
+
+  get pendingAccount(): { name: string } | null {
+    return this.currentPending
+  }
+
+  /** A signed-in account still without a role (no-role page): name, theme and sign-out in « Moi ». A user wins. */
+  set pendingAccount(account: { name: string } | null) {
+    this.currentPending = account
+    this.renderMe()
   }
 
   /** The signed-in user: name and role in « Moi », « Se déconnecter », « Administration » for an admin. */
@@ -240,7 +251,13 @@ export class AppShell extends HTMLElement {
     if (!this.drawer || !this.themeChoice) return
     const user = this.currentUser
     if (!user) {
-      this.drawer.body.replaceChildren(this.themeChoice)
+      if (!this.currentPending) {
+        this.drawer.body.replaceChildren(this.themeChoice)
+        return
+      }
+      const pending = el('div', 'ds-list__item',
+        el('span', 'ds-list__title', this.currentPending.name), el('span', 'ds-list__meta', 'Compte en attente'))
+      this.drawer.body.replaceChildren(el('ul', 'ds-list', el('li', undefined, pending)), this.themeChoice, this.logoutButton())
       return
     }
     const identity = el('div', 'ds-list__item',
@@ -251,10 +268,14 @@ export class AppShell extends HTMLElement {
       admin.href = '/admin.html'
       items.push(el('li', undefined, admin))
     }
+    this.drawer.body.replaceChildren(el('ul', 'ds-list', ...items), this.themeChoice, this.logoutButton())
+  }
+
+  private logoutButton(): HTMLButtonElement {
     const logout = el('button', 'ds-button ds-button--secondary', 'Se déconnecter')
     logout.type = 'button'
     logout.addEventListener('click', () => this.requestLogout())
-    this.drawer.body.replaceChildren(el('ul', 'ds-list', ...items), this.themeChoice, logout)
+    return logout
   }
 
   /** The live region is permanent; only its content changes, so each change is announced (WCAG 4.1.3). */

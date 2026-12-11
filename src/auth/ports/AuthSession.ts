@@ -10,5 +10,5 @@ export interface AuthSession {
 
 export type AuthStart =
   | { kind: 'ready'; session: AuthSession }
-  | { kind: 'no-role'; logout(): Promise<void> }
+  | { kind: 'no-role'; name: string; logout(): Promise<void> }
   | { kind: 'unreachable' }

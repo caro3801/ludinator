@@ -113,6 +113,7 @@ export async function startApp(deps: StartAppDeps = {}): Promise<StartedApp | nu
     hidePageContent(root, shell)
     if (shell) {
       shell.addEventListener(LOGOUT_REQUESTED, () => logout(() => started.logout()))
+      shell.pendingAccount = { name: started.name }
       shell.problem = 'no-role'
     }
     return null

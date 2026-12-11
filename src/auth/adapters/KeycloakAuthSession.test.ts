@@ -72,6 +72,7 @@ describe('startKeycloakSession', () => {
     const r = await start(kc).result
     expect(r.kind).toBe('no-role')
     if (r.kind !== 'no-role') return
+    expect(r.name).toBe('Visiteur')
     await r.logout()
     expect(kc.logoutCalls).toEqual([{ redirectUri: 'http://app.test/' }])
   })

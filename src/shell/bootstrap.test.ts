@@ -267,10 +267,11 @@ describe('startApp', () => {
       const logout = vi.fn(async () => {})
       const { created, createWs } = fakeWsFactory()
       const root = page()
-      const result = await startApp({ start: async () => ({ kind: 'no-role', logout }), createWs, shell, root })
+      const result = await startApp({ start: async () => ({ kind: 'no-role', name: 'Visiteur', logout }), createWs, shell, root })
       expect(result).toBeNull()
       expect(shell.problem).toBe('no-role')
       expect(shell.user).toBeNull()
+      expect(shell.pendingAccount).toEqual({ name: 'Visiteur' })
       expect(created).toHaveLength(0)
       shell.querySelector<HTMLButtonElement>('section.ds-notice .ds-notice__actions button:last-child')!.click()
       expect(logout).toHaveBeenCalledTimes(1)
@@ -282,7 +283,7 @@ describe('startApp', () => {
       const unhandled = vi.fn()
       process.on('unhandledRejection', unhandled)
       try {
-        await startApp({ start: async () => ({ kind: 'no-role', logout: () => Promise.reject(new Error('x')) }), shell })
+        await startApp({ start: async () => ({ kind: 'no-role', name: 'Visiteur', logout: () => Promise.reject(new Error('x')) }), shell })
         shell.querySelector<HTMLButtonElement>('section.ds-notice .ds-notice__actions button:last-child')!.click()
         await new Promise(resolve => setTimeout(resolve, 0))
         expect(unhandled).not.toHaveBeenCalled()
@@ -308,7 +309,7 @@ describe('startApp', () => {
     }
 
     for (const start of [
-      async (): Promise<AuthStart> => ({ kind: 'no-role', logout: async () => {} }),
+      async (): Promise<AuthStart> => ({ kind: 'no-role', name: 'Visiteur', logout: async () => {} }),
       async (): Promise<AuthStart> => ({ kind: 'unreachable' }),
     ]) {
       it(`hides everything but the shell, whose notice stays visible (${start.toString().includes('no-role') ? 'no-role' : 'unreachable'})`, async () => {

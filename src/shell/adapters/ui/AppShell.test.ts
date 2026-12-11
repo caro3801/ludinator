@@ -424,6 +424,47 @@ describe('app-shell', () => {
       expect(meBody(shell).querySelector('ds-segmented')).not.toBeNull()
     })
 
+    it('shows a pending account: name, « Compte en attente », theme, sign-out, no administration', () => {
+      const shell = mount()
+      shell.pendingAccount = { name: 'Alex Visiteur' }
+      const body = meBody(shell)
+      expect(body.querySelector('.ds-list__title')!.textContent).toBe('Alex Visiteur')
+      expect(body.querySelector('.ds-list__meta')!.textContent).toBe('Compte en attente')
+      expect(body.querySelector('ds-segmented')).not.toBeNull()
+      expect(button(body, 'Se déconnecter')).toBeTruthy()
+      expect(shell.querySelector('a[href="/admin.html"]')).toBeNull()
+      expect(body.textContent).not.toContain('Administration')
+    })
+
+    it('the pending account sign-out emits logout-requested', () => {
+      const shell = mount()
+      shell.pendingAccount = { name: 'Alex Visiteur' }
+      const heard = vi.fn()
+      document.addEventListener('logout-requested', heard)
+      try {
+        button(meBody(shell), 'Se déconnecter').click()
+        expect(heard).toHaveBeenCalledTimes(1)
+      } finally {
+        document.removeEventListener('logout-requested', heard)
+      }
+    })
+
+    it('renders a pending account name as text only', () => {
+      const shell = mount()
+      shell.pendingAccount = { name: '<img src=x onerror=alert(1)>' }
+      const body = meBody(shell)
+      expect(body.querySelector('img')).toBeNull()
+      expect(body.querySelector('.ds-list__title')!.textContent).toBe('<img src=x onerror=alert(1)>')
+    })
+
+    it('a user wins over a pending account', () => {
+      const shell = mount()
+      shell.pendingAccount = { name: 'Alex Visiteur' }
+      shell.user = ADMIN
+      expect(meBody(shell).querySelector('.ds-list__title')!.textContent).toBe('Camille Admin')
+      expect(meBody(shell).textContent).not.toContain('Compte en attente')
+    })
+
     it('accepts a user set before it is connected', () => {
       const shell = document.createElement('app-shell')
       shell.themeStore = new MemoryThemeStore()

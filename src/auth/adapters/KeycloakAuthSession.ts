@@ -1,5 +1,6 @@
 import Keycloak from 'keycloak-js'
 import { currentUserFromClaims, type CurrentUser } from '../domain/CurrentUser'
+import { displayNameFromClaims } from '../../shared/auth/displayName'
 import type { AuthSession, AuthStart } from '../ports/AuthSession'
 
 export interface AuthConfig {
@@ -150,6 +151,11 @@ export async function startKeycloakSession(deps: KeycloakSessionDeps = {}): Prom
 
   // Roles live in the access token (realm_access), not the ID token.
   const user = currentUserFromClaims(kc.tokenParsed)
-  if (user === null) return { kind: 'no-role', logout: () => logoutToHome(kc, origin) }
+  if (user === null) {
+    const claims = (kc.tokenParsed ?? {}) as { sub?: unknown; name?: unknown; preferred_username?: unknown }
+    const sub = typeof claims.sub === 'string' ? claims.sub : ''
+    const name = displayNameFromClaims({ ...claims, sub })
+    return { kind: 'no-role', name, logout: () => logoutToHome(kc, origin) }
+  }
   return { kind: 'ready', session: new KeycloakAuthSession(user, kc, now, origin) }
 }
