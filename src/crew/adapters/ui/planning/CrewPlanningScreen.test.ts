@@ -319,16 +319,31 @@ describe('CrewPlanningScreen', () => {
       expect(document.activeElement).toBe(button(screen, '+ Nouveau poste'))
     })
 
-    it('returns focus to the current header button when the drawer closes after a new view', async () => {
+    it('returns focus to the current header button when the drawer closes after a new view', () => {
       const { screen } = mount()
       const old = header(screen, 'Bar')
       old.focus()
       old.click()
+      const nom = [...drawerOf(screen).querySelectorAll('label')].find(l => l.textContent === 'Nom')!
+      drawerOf(screen).querySelector<HTMLInputElement>(`#${nom.htmlFor}`)!.focus() // focus is inside the drawer
       screen.view = { ...fixtureA }
       const current = header(screen, 'Bar')
       expect(current).not.toBe(old)
+      expect(document.activeElement).not.toBe(current)
       drawerOf(screen).close()
       expect(document.activeElement).toBe(current)
+    })
+
+    it('falls back to + Nouveau poste when the opener post is gone at close', () => {
+      const { screen } = mount()
+      const old = header(screen, 'Bar')
+      old.focus()
+      old.click()
+      const nom = [...drawerOf(screen).querySelectorAll('label')].find(l => l.textContent === 'Nom')!
+      drawerOf(screen).querySelector<HTMLInputElement>(`#${nom.htmlFor}`)!.focus()
+      screen.view = { ...fixtureA, posts: fixtureA.posts.filter(p => p.id !== 'bar') }
+      drawerOf(screen).close()
+      expect(document.activeElement).toBe(button(screen, '+ Nouveau poste'))
     })
 
     it('feeds the drawer the latest view', () => {

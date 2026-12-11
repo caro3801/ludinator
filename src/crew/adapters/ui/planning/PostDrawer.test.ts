@@ -203,6 +203,24 @@ describe('PostDrawer', () => {
     expect(drawer.textContent).not.toContain('serait sur deux créneaux')
   })
 
+  it('announces a slot refusal in the pre-existing live region and focuses the described Jour field', async () => {
+    const send = vi.fn().mockRejectedValue(new Error('Volunteer lea already has a slot overlapping samedi 18:00-21:00'))
+    const { drawer } = mount('bar', fixtureA, send)
+    drawer.querySelector<HTMLButtonElement>('[aria-label="Modifier le créneau samedi 18:00–20:00"]')!.click()
+    const li = drawer.querySelector('[data-key="slot-save"]')!.closest('li')!
+    const region = li.querySelector('.ds-field__error')!
+    expect(region.textContent).toBe('')
+    button(drawer, 'Enregistrer').click()
+    await flush()
+    expect(li.isConnected).toBe(true)
+    expect(li.querySelector('.ds-field__error')).toBe(region)
+    expect(region.textContent).toContain('Léa serait sur deux créneaux en même temps.')
+    const jour = input(drawer, 'Jour')
+    expect(document.activeElement).toBe(jour)
+    expect(jour.getAttribute('aria-invalid')).toBe('true')
+    expect(jour.getAttribute('aria-describedby')!.split(' ')).toContain(region.id)
+  })
+
   it('shows other slot errors as their message and never the word forbidden', async () => {
     const send = vi.fn().mockRejectedValueOnce(new Error('Fin avant début')).mockRejectedValueOnce(new Error('forbidden'))
     const { drawer } = mount('bar', fixtureA, send)

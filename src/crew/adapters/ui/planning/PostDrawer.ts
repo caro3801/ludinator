@@ -4,7 +4,7 @@ import { conflictingVolunteerId } from '../../../domain/errors/ConflictError'
 import { festivalDays } from '../../../domain/edition/editionDays'
 import { el, field, refusalMessage, shellToast, type Field } from './dom'
 import type { DeletionRequester } from './pendingDeletions'
-import { slotForm, type SlotDraft } from './slotForm'
+import { slotForm, type SlotDraft, type SlotForm } from './slotForm'
 
 /** Fired when the drawer heading changes: detail { heading }. */
 export const HEADING_CHANGE = 'heading-change'
@@ -30,6 +30,7 @@ export class PostDrawer extends HTMLElement {
   private editing: Editing | null = null
   private draft: SlotDraft = { day: '', startTime: '', endTime: '' }
   private slotError: string | null = null
+  private openForm: SlotForm | null = null
   private lastDay = ''
 
   private name!: Field<HTMLInputElement>
@@ -203,8 +204,11 @@ export class PostDrawer extends HTMLElement {
     try {
       await command
     } catch (err) {
+      // Keep the form node: the permanent live region changes text in place, so it is announced.
       this.slotError = this.slotRefusal(err)
-      return this.renderSlots('slot-save')
+      this.openForm?.setError(this.slotError)
+      this.openForm?.focusError()
+      return
     }
     if (editing.kind === 'new') this.lastDay = day
     this.stopEditing(editing.kind === 'new' ? 'slot-add' : `slot-edit:${editing.slotId}`)
@@ -236,7 +240,7 @@ export class PostDrawer extends HTMLElement {
   }
 
   private form(submitLabel: 'Ajouter' | 'Enregistrer'): HTMLElement {
-    return slotForm({
+    const form = slotForm({
       days: this.days,
       draft: this.draft,
       error: this.slotError,
@@ -244,6 +248,8 @@ export class PostDrawer extends HTMLElement {
       onSubmit: () => void this.submitSlot(),
       onCancel: () => this.stopEditing(this.editing?.kind === 'slot' ? `slot-edit:${this.editing.slotId}` : 'slot-add'),
     })
+    this.openForm = form
+    return form.root
   }
 
   private slotRow(slot: SlotView): HTMLElement {

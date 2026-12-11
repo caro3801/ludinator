@@ -41,7 +41,14 @@ function timeControl(value: string): HTMLInputElement {
 }
 
 /** Three fields (Jour, Début, Fin) and their buttons; the draft is updated as the user types. */
-export function slotForm({ days, draft, error, submitLabel, onSubmit, onCancel }: Options): HTMLElement {
+export interface SlotForm {
+  root: HTMLElement
+  /** Changes the text of the existing live region (announced), and flags the Jour field. */
+  setError(message: string | null): void
+  focusError(): void
+}
+
+export function slotForm({ days, draft, error, submitLabel, onSubmit, onCancel }: Options): SlotForm {
   const jour = field('Jour', dayControl(days, draft))
   const debut = field('Début', timeControl(draft.startTime))
   const fin = field('Fin', timeControl(draft.endTime))
@@ -63,5 +70,9 @@ export function slotForm({ days, draft, error, submitLabel, onSubmit, onCancel }
   const cancel = el('button', 'ds-button ds-button--ghost', 'Annuler')
   cancel.type = 'button'
   cancel.addEventListener('click', onCancel)
-  return el('div', undefined, jour.root, debut.root, fin.root, el('div', undefined, submit, cancel))
+  return {
+    root: el('div', undefined, jour.root, debut.root, fin.root, el('div', undefined, submit, cancel)),
+    setError: message => jour.setError(message),
+    focusError: () => jour.control.focus(),
+  }
 }
