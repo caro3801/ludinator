@@ -10,6 +10,7 @@ interface PostJSON {
   id: PostId
   name: string
   minVolunteers: number
+  location?: string
   slots: { id: SlotId, postId: PostId, window: { day: string, startTime: string, endTime: string } }[]
 }
 
@@ -85,6 +86,34 @@ export class PostNameUpdated {
   constructor({ post, occurredAt = new Date().toISOString() }: { post: PostJSON; occurredAt?: string }) {
     this.aggregateId = post.id
     this.payload = post
+    this.occurredAt = occurredAt
+  }
+}
+
+export class PostLocationUpdated {
+  readonly type = 'PostLocationUpdated'
+  readonly module = 'crew'
+  readonly aggregateId: PostId
+  readonly payload: { postId: PostId; location: string }
+  readonly occurredAt: string
+
+  constructor({ postId, location, occurredAt = new Date().toISOString() }: { postId: PostId; location: string; occurredAt?: string }) {
+    this.aggregateId = postId
+    this.payload = { postId, location }
+    this.occurredAt = occurredAt
+  }
+}
+
+export class PostMinVolunteersUpdated {
+  readonly type = 'PostMinVolunteersUpdated'
+  readonly module = 'crew'
+  readonly aggregateId: PostId
+  readonly payload: { postId: PostId; minVolunteers: number }
+  readonly occurredAt: string
+
+  constructor({ postId, minVolunteers, occurredAt = new Date().toISOString() }: { postId: PostId; minVolunteers: number; occurredAt?: string }) {
+    this.aggregateId = postId
+    this.payload = { postId, minVolunteers }
     this.occurredAt = occurredAt
   }
 }

@@ -94,3 +94,44 @@ describe('Post', () => {
     })
   })
 })
+
+describe('Post location and minimum', () => {
+  it('has an empty location by default and serialises it', () => {
+    const p = Post.create('Accueil', 1)
+    expect(p.location).toBe('')
+    expect(p.toJSON().location).toBe('')
+  })
+
+  it('fromJSON accepts a missing location', () => {
+    const p = Post.fromJSON({ id: 'p1', name: 'Bar', minVolunteers: 1, slots: [] })
+    expect(p.location).toBe('')
+  })
+
+  it('keeps the location through toJSON/fromJSON', () => {
+    const p = Post.create('Bar', 1)
+    p.updateLocation('Grande tente')
+    expect(Post.fromJSON(p.toJSON()).location).toBe('Grande tente')
+  })
+
+  it('trims the location, an empty one clears it', () => {
+    const p = Post.create('Bar', 1)
+    p.updateLocation('  Scène  ')
+    expect(p.location).toBe('Scène')
+    p.updateLocation('   ')
+    expect(p.location).toBe('')
+  })
+
+  it('accepts 120 characters and rejects 121', () => {
+    const p = Post.create('Bar', 1)
+    p.updateLocation('a'.repeat(120))
+    expect(() => p.updateLocation('a'.repeat(121))).toThrow()
+  })
+
+  it('updates the minimum, rejecting 0 and non-integers', () => {
+    const p = Post.create('Bar', 1)
+    p.updateMinVolunteers(3)
+    expect(p.minVolunteers).toBe(3)
+    expect(() => p.updateMinVolunteers(0)).toThrow()
+    expect(() => p.updateMinVolunteers(1.5)).toThrow()
+  })
+})

@@ -3,6 +3,8 @@ import { UpdateVolunteerName } from '../../crew/application/usecases/UpdateVolun
 import { DeleteVolunteer } from '../../crew/application/usecases/DeleteVolunteer'
 import { CreatePost } from '../../crew/application/usecases/CreatePost'
 import { UpdatePostName } from '../../crew/application/usecases/UpdatePostName'
+import { UpdatePostLocation } from '../../crew/application/usecases/UpdatePostLocation'
+import { UpdatePostMinVolunteers } from '../../crew/application/usecases/UpdatePostMinVolunteers'
 import { DeletePost } from '../../crew/application/usecases/DeletePost'
 import { AddSlotToPost } from '../../crew/application/usecases/AddSlotToPost'
 import { RemoveSlotFromPost } from '../../crew/application/usecases/RemoveSlotFromPost'
@@ -79,6 +81,8 @@ type UpdateVolunteerNamePayload = { volunteerId: VolunteerId; name: string }
 type DeleteVolunteerPayload = { volunteerId: VolunteerId }
 type CreatePostPayload = { name: string; minVolunteers: number }
 type UpdatePostNamePayload = { postId: PostId; name: string }
+type UpdatePostLocationPayload = { postId: PostId; location: string }
+type UpdatePostMinVolunteersPayload = { postId: PostId; minVolunteers: number }
 type DeletePostPayload = { postId: PostId }
 type AddSlotToPostPayload = { postId: PostId; day: string; startTime: string; endTime: string }
 type RemoveSlotFromPostPayload = { postId: PostId; slotId: CrewSlotId }
@@ -100,6 +104,8 @@ export const CREW_ACTIONS = [
   'DeleteVolunteer',
   'CreatePost',
   'UpdatePostName',
+  'UpdatePostLocation',
+  'UpdatePostMinVolunteers',
   'DeletePost',
   'AddSlotToPost',
   'RemoveSlotFromPost',
@@ -158,6 +164,20 @@ export class CrewCommandHandler {
         const post = state.posts.find((p2) => p2.id === p.postId)
         if (!post) throw new Error(`Post not found: ${p.postId}`)
         return new UpdatePostName().execute({ post, name: p.name })
+      }
+
+      case 'UpdatePostLocation': {
+        const p = payload as UpdatePostLocationPayload
+        const post = state.posts.find((p2) => p2.id === p.postId)
+        if (!post) throw new Error(`Post not found: ${p.postId}`)
+        return new UpdatePostLocation().execute({ post, location: p.location })
+      }
+
+      case 'UpdatePostMinVolunteers': {
+        const p = payload as UpdatePostMinVolunteersPayload
+        const post = state.posts.find((p2) => p2.id === p.postId)
+        if (!post) throw new Error(`Post not found: ${p.postId}`)
+        return new UpdatePostMinVolunteers().execute({ post, minVolunteers: p.minVolunteers })
       }
 
       case 'DeletePost':

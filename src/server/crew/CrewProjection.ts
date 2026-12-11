@@ -24,6 +24,8 @@ interface Post {
   id: PostId
   name: string
   minVolunteers: number
+  /** Absent from old logs: replays as ''. */
+  location: string
   slots: Slot[]
 }
 
@@ -55,7 +57,9 @@ const INITIAL_STATE: CrewState = { volunteers: [], posts: [], schedule: null, ac
 type VolunteerCreatedEvent = { type: 'VolunteerCreated'; payload: Volunteer }
 type VolunteerNameUpdatedEvent = { type: 'VolunteerNameUpdated'; payload: Volunteer }
 type VolunteerDeletedEvent = { type: 'VolunteerDeleted'; payload: { volunteerId: VolunteerId } }
-type PostCreatedEvent = { type: 'PostCreated'; payload: Post }
+type PostCreatedEvent = { type: 'PostCreated'; payload: Omit<Post, 'location'> & { location?: string } }
+type PostLocationUpdatedEvent = { type: 'PostLocationUpdated'; payload: { postId: PostId; location: string } }
+type PostMinVolunteersUpdatedEvent = { type: 'PostMinVolunteersUpdated'; payload: { postId: PostId; minVolunteers: number } }
 type PostNameUpdatedEvent = { type: 'PostNameUpdated'; payload: Post }
 type SlotAddedToPostEvent = { type: 'SlotAddedToPost'; payload: Post }
 type SlotUpdatedInPostEvent = { type: 'SlotUpdatedInPost'; payload: Post }
@@ -76,6 +80,8 @@ type CrewEvent =
   | VolunteerDeletedEvent
   | PostCreatedEvent
   | PostNameUpdatedEvent
+  | PostLocationUpdatedEvent
+  | PostMinVolunteersUpdatedEvent
   | SlotAddedToPostEvent
   | SlotUpdatedInPostEvent
   | PostDeletedEvent
@@ -123,7 +129,7 @@ function applyEvent(state: CrewState, event: CrewEvent): CrewState {
       }
 
     case 'PostCreated':
-      return { ...state, posts: [...state.posts, event.payload] }
+      return { ...state, posts: [...state.posts, { ...event.payload, location: event.payload.location ?? '' }] }
 
     case 'PostNameUpdated':
     case 'SlotAddedToPost':
@@ -132,6 +138,22 @@ function applyEvent(state: CrewState, event: CrewEvent): CrewState {
         ...state,
         posts: state.posts.map((p) =>
           p.id === event.payload.id ? event.payload : p
+        ),
+      }
+
+    case 'PostLocationUpdated':
+      return {
+        ...state,
+        posts: state.posts.map((p) =>
+          p.id === event.payload.postId ? { ...p, location: event.payload.location } : p
+        ),
+      }
+
+    case 'PostMinVolunteersUpdated':
+      return {
+        ...state,
+        posts: state.posts.map((p) =>
+          p.id === event.payload.postId ? { ...p, minVolunteers: event.payload.minVolunteers } : p
         ),
       }
 

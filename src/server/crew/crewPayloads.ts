@@ -4,6 +4,7 @@ type Rule = (value: unknown) => boolean
 
 const nonEmptyString: Rule = value => typeof value === 'string' && value !== ''
 const string: Rule = value => typeof value === 'string'
+const number: Rule = value => typeof value === 'number'
 const optionalString: Rule = value => value === undefined || typeof value === 'string'
 
 const presence: Rule = value => {
@@ -20,6 +21,8 @@ const presence: Rule = value => {
 const SHAPES: Readonly<Record<string, Readonly<Record<string, Rule>>>> = {
   LinkAccount: { accountId: nonEmptyString, accountName: string, volunteerId: optionalString },
   UnlinkAccount: { accountId: nonEmptyString },
+  UpdatePostLocation: { postId: nonEmptyString, location: string },
+  UpdatePostMinVolunteers: { postId: nonEmptyString, minVolunteers: number },
   SetVolunteerPresence: { volunteerId: nonEmptyString, day: nonEmptyString, presence },
 }
 

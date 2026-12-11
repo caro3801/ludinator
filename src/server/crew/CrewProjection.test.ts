@@ -53,6 +53,40 @@ describe('CrewProjection', () => {
     expect(state.posts[0].name).toBe('Bar')
   })
 
+  it('an old PostCreated without location replays as an empty location', () => {
+    const store = new EventStore(':memory:')
+    const old = { id: 'p1', name: 'Bar', minVolunteers: 1, slots: [] }
+    store.append({ id: '1', module: 'crew', type: 'PostCreated', aggregateId: 'p1', payload: old, occurredAt: new Date().toISOString() })
+    expect(new CrewProjection(store).rebuild().posts[0].location).toBe('')
+  })
+
+  it('PostLocationUpdated and PostMinVolunteersUpdated modify the post', () => {
+    const store = new EventStore(':memory:')
+    const post = Post.create('Bar', 1).toJSON()
+    store.append({ id: '1', module: 'crew', type: 'PostCreated', aggregateId: post.id, payload: post, occurredAt: '2024-01-01T10:00:00.000Z' })
+    store.append({ id: '2', module: 'crew', type: 'PostLocationUpdated', aggregateId: post.id, payload: { postId: post.id, location: 'Scène' }, occurredAt: '2024-01-01T10:00:01.000Z' })
+    store.append({ id: '3', module: 'crew', type: 'PostMinVolunteersUpdated', aggregateId: post.id, payload: { postId: post.id, minVolunteers: 4 }, occurredAt: '2024-01-01T10:00:02.000Z' })
+    const [p] = new CrewProjection(store).rebuild().posts
+    expect(p.location).toBe('Scène')
+    expect(p.minVolunteers).toBe(4)
+    expect(p.name).toBe('Bar')
+  })
+
+  it('keeps the location after a slot is added or updated (full-post events)', () => {
+    const store = new EventStore(':memory:')
+    const post = Post.create('Bar', 1)
+    store.append({ id: '1', module: 'crew', type: 'PostCreated', aggregateId: post.id, payload: post.toJSON(), occurredAt: '2024-01-01T10:00:00.000Z' })
+    post.updateLocation('Scène')
+    store.append({ id: '2', module: 'crew', type: 'PostLocationUpdated', aggregateId: post.id, payload: { postId: post.id, location: 'Scène' }, occurredAt: '2024-01-01T10:00:01.000Z' })
+    const slot = post.addSlot(new TimeWindow('samedi', '09:00', '12:00'))
+    store.append({ id: '3', module: 'crew', type: 'SlotAddedToPost', aggregateId: post.id, payload: post.toJSON(), occurredAt: '2024-01-01T10:00:02.000Z' })
+    post.updateSlotWindow(slot.id, new TimeWindow('samedi', '10:00', '12:00'))
+    store.append({ id: '4', module: 'crew', type: 'SlotUpdatedInPost', aggregateId: post.id, payload: post.toJSON(), occurredAt: '2024-01-01T10:00:03.000Z' })
+    const [p] = new CrewProjection(store).rebuild().posts
+    expect(p.location).toBe('Scène')
+    expect(p.slots[0].window.startTime).toBe('10:00')
+  })
+
   it('removes post from PostDeleted and cascades slot assignments', () => {
     const store = new EventStore(':memory:')
     const volunteer = Volunteer.create('Alice')

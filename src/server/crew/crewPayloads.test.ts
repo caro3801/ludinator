@@ -52,6 +52,20 @@ describe('validateCrewPayload (account actions)', () => {
     }
   })
 
+  it('UpdatePostLocation: requires postId and a string location', () => {
+    expect(() => validateCrewPayload('UpdatePostLocation', { postId: 'p1', location: '' })).not.toThrow()
+    for (const payload of [null, 'x', []]) rejects('UpdatePostLocation', payload)
+    for (const postId of [undefined, 42, '']) rejects('UpdatePostLocation', { postId, location: 'x' })
+    for (const location of [undefined, 42, null]) rejects('UpdatePostLocation', { postId: 'p1', location })
+  })
+
+  it('UpdatePostMinVolunteers: requires postId and a number', () => {
+    expect(() => validateCrewPayload('UpdatePostMinVolunteers', { postId: 'p1', minVolunteers: 3 })).not.toThrow()
+    for (const payload of [null, 'x', []]) rejects('UpdatePostMinVolunteers', payload)
+    for (const postId of [undefined, 42, '']) rejects('UpdatePostMinVolunteers', { postId, minVolunteers: 3 })
+    for (const minVolunteers of [undefined, '3', null]) rejects('UpdatePostMinVolunteers', { postId: 'p1', minVolunteers })
+  })
+
   it('leaves the other crew actions alone', () => {
     expect(() => validateCrewPayload('CreateVolunteer', null)).not.toThrow()
   })

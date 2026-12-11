@@ -188,6 +188,46 @@ describe('CrewCommandHandler', () => {
     })
   })
 
+  describe('post location and minimum', () => {
+    const appendEvent = (event: { type: string; module: string; aggregateId: string | null; payload: unknown; occurredAt: string }, id: string) =>
+      store.append({ ...event, id })
+
+    it('UpdatePostLocation trims, projects, and survives a later slot change', async () => {
+      appendEvent(await handler.execute('CreatePost', { name: 'Accueil', minVolunteers: 1 }), '1')
+      const postId = projection.rebuild().posts[0].id
+      const event = await handler.execute('UpdatePostLocation', { postId, location: '  Grande tente, côté scène ', extra: 'x' })
+      expect(event.type).toBe('PostLocationUpdated')
+      expect(event.payload).toEqual({ postId, location: 'Grande tente, côté scène' })
+      appendEvent(event, '2')
+      appendEvent(await handler.execute('AddSlotToPost', { postId, day: 'samedi', startTime: '09:00', endTime: '12:00' }), '3')
+      const post = projection.rebuild().posts[0]
+      expect(post.location).toBe('Grande tente, côté scène')
+      expect(post.slots).toHaveLength(1)
+    })
+
+    it('UpdatePostLocation refuses 121 characters and an unknown post', async () => {
+      appendEvent(await handler.execute('CreatePost', { name: 'Accueil', minVolunteers: 1 }), '1')
+      const postId = projection.rebuild().posts[0].id
+      await expect(handler.execute('UpdatePostLocation', { postId, location: 'a'.repeat(121) })).rejects.toBeInstanceOf(ValidationError)
+      await expect(handler.execute('UpdatePostLocation', { postId: 'nope', location: 'x' })).rejects.toThrow()
+    })
+
+    it('UpdatePostMinVolunteers projects 3 and refuses 0', async () => {
+      appendEvent(await handler.execute('CreatePost', { name: 'Accueil', minVolunteers: 1 }), '1')
+      const postId = projection.rebuild().posts[0].id
+      await expect(handler.execute('UpdatePostMinVolunteers', { postId, minVolunteers: 0 })).rejects.toBeInstanceOf(ValidationError)
+      const event = await handler.execute('UpdatePostMinVolunteers', { postId, minVolunteers: 3 })
+      expect(event.payload).toEqual({ postId, minVolunteers: 3 })
+      appendEvent(event, '2')
+      expect(projection.rebuild().posts[0].minVolunteers).toBe(3)
+    })
+
+    it('rejects malformed payloads with BadRequestError', async () => {
+      await expect(handler.execute('UpdatePostLocation', { postId: 'p', location: 3 })).rejects.toBeInstanceOf(BadRequestError)
+      await expect(handler.execute('UpdatePostMinVolunteers', { postId: 'p', minVolunteers: '3' })).rejects.toBeInstanceOf(BadRequestError)
+    })
+  })
+
   describe('account links', () => {
     const appendEvent = (event: { type: string; module: string; aggregateId: string | null; payload: unknown; occurredAt: string }, id: string) =>
       store.append({ ...event, id })
