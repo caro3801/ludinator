@@ -291,6 +291,44 @@ describe('catalogue', () => {
     expect(document.querySelector('.ds-notice__actions .ds-button')).not.toBeNull()
   })
 
+  it('shows the inline confirmation use of a warning notice: title, warning text, danger « Confirmer » then « Annuler »', () => {
+    mount()
+    const confirmation = document.getElementById('ds-notices')!.closest('section')!
+      .querySelector<HTMLElement>('section.ds-notice.ds-notice--warning[aria-describedby]')!
+    expect(confirmation).not.toBeNull()
+    const title = document.getElementById(confirmation.getAttribute('aria-labelledby') ?? '')!
+    expect(title.classList.contains('ds-notice__title')).toBe(true)
+    expect(title.tabIndex).toBe(-1)
+    expect(document.getElementById(confirmation.getAttribute('aria-describedby') ?? '')?.classList.contains('ds-notice__body')).toBe(true)
+    const buttons = [...confirmation.querySelectorAll('.ds-notice__actions button')]
+    expect(buttons.map(b => b.className)).toEqual(['ds-button ds-button--danger', 'ds-button ds-button--secondary'])
+  })
+
+  it('has a Page section showing .ds-page as a div (not a second <main>)', () => {
+    const main = mount()
+    expect(document.getElementById('ds-page')?.textContent).toBe('Page')
+    const section = document.getElementById('ds-page')!.closest('section')!
+    const demo = section.querySelector('.ds-page')!
+    expect(demo).not.toBeNull()
+    expect(demo.tagName).toBe('DIV')
+    expect(demo.textContent?.trim()).not.toBe('')
+    expect(document.querySelectorAll('main')).toHaveLength(1)
+    expect(main.contains(demo)).toBe(true)
+  })
+
+  it('notice.css header comment matches the doc (blocking state or inline confirmation; a passing message is a toast)', () => {
+    const css = readFileSync('src/design-system/components/notice.css', 'utf8')
+    const header = css.slice(0, css.indexOf('*/'))
+    expect(header).toMatch(/blocking/i)
+    expect(header).toMatch(/inline confirmation/i)
+    expect(header).toMatch(/toast/i)
+  })
+
+  it('a notice slot inside a .ds-page adds no second gutter (the page padding is the gutter)', () => {
+    const css = readFileSync('src/design-system/components/notice.css', 'utf8')
+    expect(css).toMatch(ruleSetting('.ds-page .ds-notice-slot > .ds-notice', 'margin:\\s*var\\(--space-\\d\\)\\s+0'))
+  })
+
   it('notice.css uses the tone colours and is imported by index.css', () => {
     const css = readFileSync('src/design-system/components/notice.css', 'utf8')
     for (const tone of ['info', 'warning', 'danger']) expect(css).toContain(`.ds-notice--${tone}`)

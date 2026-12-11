@@ -4,6 +4,15 @@ import type { Role } from '../shared/auth/role'
 
 const QUEUE_KEY = 'ludinator:queue'
 const NOT_CONNECTED = 'WebSocket not connected'
+const OFFLINE = 'offline'
+const CONNECTION_LOST = 'connection-lost'
+
+interface DirectCommand {
+  module: string
+  action: string
+  resolve: (data: unknown) => void
+  reject: (err: Error) => void
+}
 
 interface QueueCommand {
   id: EventId
@@ -88,6 +97,8 @@ export class WsClient {
   #authenticatedHandlers: ((user: AuthenticatedUser) => void)[] = []
   #authFailedHandlers: ((error: string) => void)[] = []
   #rejectedHandlers: ((rejection: CommandRejection) => void)[] = []
+  /** Commands sent with sendNow, awaiting their ack: never in the persisted queue. */
+  #direct: Map<EventId, DirectCommand> = new Map()
 
   constructor(url: string, options: WsClientOptions = {}) {
     this.#url = url
@@ -185,6 +196,8 @@ export class WsClient {
       this.#authInFlight = false
       // In-flight commands are replayed from the queue after the next auth; their callers keep waiting.
       this.#sending.clear()
+      // sendNow commands are never replayed: whether the server ran them is unknown, say so.
+      this.#rejectDirect(new Error(CONNECTION_LOST))
       this.#markDisconnected()
       this.#scheduleReconnect()
     }
@@ -208,6 +221,7 @@ export class WsClient {
       }
       if ('id' in msg) {
         const ackMsg = msg as AckMessage
+        if (this.#settleDirect(ackMsg)) return
         this.#sending.delete(ackMsg.id)
         if (!ackMsg.ok && ackMsg.error === 'unauthenticated' && this.#getToken) {
           // Token expired: the command stays queued and is replayed after re-authentication.
@@ -245,6 +259,34 @@ export class WsClient {
         }
       }
     }
+  }
+
+  /** Settles a sendNow ack; false when the ack belongs to a queued command. */
+  #settleDirect(ackMsg: AckMessage): boolean {
+    const direct = this.#direct.get(ackMsg.id)
+    if (!direct) return false
+    this.#direct.delete(ackMsg.id)
+    if (ackMsg.ok) {
+      const { id, ok, ...responseData } = ackMsg as unknown as Record<string, unknown>
+      direct.resolve(responseData)
+      return true
+    }
+    const error = ackMsg.error ?? 'Unknown error'
+    if (error === 'unauthenticated' && this.#getToken) {
+      // Token expired: re-identify, but never replay this command behind the caller's back.
+      this.#markDisconnected()
+      this.#authenticate()
+    } else {
+      for (const h of this.#rejectedHandlers) h({ module: direct.module, action: direct.action, error })
+    }
+    direct.reject(new Error(error))
+    return true
+  }
+
+  #rejectDirect(error: Error): void {
+    const pending = [...this.#direct.values()]
+    this.#direct.clear()
+    for (const d of pending) d.reject(error)
   }
 
   #scheduleReconnect(): void {
@@ -355,6 +397,21 @@ export class WsClient {
         // The flush on (re)connection sends the whole queue in order: just wait for the ack.
         this.#awaitAck(cmd.id, resolve, reject)
       })
+    })
+  }
+
+  /**
+   * For irreversible commands (ResetModule): sent only now, over an identified connection.
+   * Never queued nor persisted, never replayed: rejects with `offline` when not connected and
+   * authenticated, with `connection-lost` if the connection drops before the ack.
+   */
+  async sendNow(module: string, action: string, payload: unknown = {}): Promise<unknown> {
+    const ws = this.#ws
+    if (!this.#connected || !ws || ws.readyState !== WebSocket.OPEN) throw new Error(OFFLINE)
+    const id = generateId()
+    return new Promise((resolve, reject) => {
+      this.#direct.set(id, { module, action, resolve, reject })
+      ws.send(JSON.stringify({ id, module, action, payload }))
     })
   }
 

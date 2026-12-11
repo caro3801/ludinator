@@ -5,14 +5,15 @@ import { join } from 'node:path'
 import './AdminPanel'
 import type { AdminPanel } from './AdminPanel'
 import type { CurrentUser } from '../../auth/domain/CurrentUser'
+import { WsClient } from '../../client/WsClient'
 
 const ADMIN: CurrentUser = { id: 'a-1', name: 'Camille Admin', role: 'admin' }
 const STAFF: CurrentUser = { id: 's-1', name: 'Sam Staff', role: 'staff' }
 
-function mount(user: CurrentUser, send = vi.fn().mockResolvedValue(undefined)) {
+function mount(user: CurrentUser, sendNow = vi.fn().mockResolvedValue({})) {
   const notify = vi.fn()
   const panel = document.createElement('admin-panel') as AdminPanel
-  panel.ws = { send }
+  panel.ws = { sendNow }
   panel.notify = notify
   panel.user = user
   // As in admin.html: the panel is the content of the page's <main>.
@@ -20,7 +21,7 @@ function mount(user: CurrentUser, send = vi.fn().mockResolvedValue(undefined)) {
   main.className = 'ds-page'
   main.append(panel)
   document.body.append(main)
-  return { panel, send, notify }
+  return { panel, send: sendNow, notify }
 }
 
 function button(root: ParentNode, label: string): HTMLButtonElement {
@@ -34,6 +35,13 @@ function visibleButtons(root: ParentNode): string[] {
 }
 
 const CONFIRM_TEXT = 'Toutes les données Crew seront effacées. Cette action est irréversible.'
+const NBSP = '\u00a0'
+
+/** Focusable elements of the panel, in tab order (no positive tabindex is used). */
+function tabbables(root: ParentNode): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]')]
+    .filter(e => e.tabIndex >= 0 && !e.closest('[hidden]'))
+}
 
 afterEach(() => {
   document.body.replaceChildren()
@@ -89,15 +97,37 @@ describe('AdminPanel — admin', () => {
     expect(panel.querySelector('.ds-notice')).toBeNull()
   })
 
-  it('asks for an inline confirmation, focused on « Confirmer la réinitialisation », and sends nothing yet', () => {
+  it('asks for an inline confirmation and sends nothing yet', () => {
     const { panel, send } = mount(ADMIN)
     button(panel, 'Réinitialiser Crew').click()
     expect(panel.textContent).toContain(CONFIRM_TEXT)
     const confirm = button(panel, 'Confirmer la réinitialisation')
     expect(confirm.className).toBe('ds-button ds-button--danger')
     expect(button(panel, 'Annuler').className).toBe('ds-button ds-button--secondary')
-    expect(document.activeElement).toBe(confirm)
     expect(send).not.toHaveBeenCalled()
+  })
+
+  it('focuses the confirmation title first (the warning is read), then Tab reaches « Confirmer la réinitialisation »', () => {
+    const { panel } = mount(ADMIN)
+    button(panel, 'Réinitialiser Crew').click()
+    const notice = panel.querySelector<HTMLElement>('section.ds-notice')!
+    const title = notice.querySelector<HTMLElement>('.ds-notice__title')!
+    expect(notice.getAttribute('aria-labelledby')).toBe(title.id)
+    expect(title.tabIndex).toBe(-1)
+    expect(document.activeElement).toBe(title)
+    // The body (the irreversibility warning) describes the confirmation.
+    const describedBy = document.getElementById(notice.getAttribute('aria-describedby') ?? '')
+    expect(describedBy?.textContent).toBe(CONFIRM_TEXT)
+    // Tab from the title: the first tabbable after it, in document order, is « Confirmer ».
+    const order = tabbables(document)
+    const next = order.find(e => title.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(next).toBe(button(panel, 'Confirmer la réinitialisation'))
+  })
+
+  it('titles the confirmation « Réinitialiser Crew ? » with a non-breaking space before « ? »', () => {
+    const { panel } = mount(ADMIN)
+    button(panel, 'Réinitialiser Crew').click()
+    expect(panel.querySelector('.ds-notice__title')?.textContent).toBe(`Réinitialiser Crew${NBSP}?`)
   })
 
   it('confirming sends ResetModule { module: "crew" } once, then toasts « Crew réinitialisé »', async () => {
@@ -122,12 +152,46 @@ describe('AdminPanel — admin', () => {
     await vi.waitFor(() => expect(notify).toHaveBeenCalledWith('Fest réinitialisé'))
   })
 
-  it('a refused or failed reset raises an error toast, never a success', async () => {
-    const { panel, notify } = mount(ADMIN, vi.fn().mockRejectedValue(new Error('forbidden')))
+  it('a failed reset raises an error toast, never a success', async () => {
+    const { panel, notify } = mount(ADMIN, vi.fn().mockRejectedValue(new Error('connection-lost')))
     button(panel, 'Réinitialiser Crew').click()
     button(panel, 'Confirmer la réinitialisation').click()
     await vi.waitFor(() => expect(notify).toHaveBeenCalledWith('La réinitialisation de Crew a échoué.'))
     expect(notify).not.toHaveBeenCalledWith('Crew réinitialisé')
+  })
+
+  it('a reset refused as forbidden raises no toast of its own: the shell\'s « Action refusée » stands', async () => {
+    const sendNow = vi.fn().mockRejectedValue(new Error('forbidden'))
+    const { panel, notify } = mount(ADMIN, sendNow)
+    button(panel, 'Réinitialiser Crew').click()
+    button(panel, 'Confirmer la réinitialisation').click()
+    await vi.waitFor(() => expect(sendNow).toHaveBeenCalled())
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(notify).not.toHaveBeenCalled()
+  })
+
+  it('offline: the reset is not queued and the toast says « Hors ligne : réinitialisation impossible. »', async () => {
+    // A real client whose socket never opens: offline from the start.
+    class ClosedSocket { readyState = 0; send = vi.fn(); close = vi.fn(); onopen = null; onclose = null; onmessage = null; onerror = null }
+    vi.stubGlobal('WebSocket', Object.assign(ClosedSocket, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 }))
+    try {
+      const ws = new WsClient('ws://test/ws', { getToken: async () => 'token' })
+      const notify = vi.fn()
+      const panel = document.createElement('admin-panel') as AdminPanel
+      panel.ws = ws
+      panel.notify = notify
+      panel.user = ADMIN
+      const main = document.createElement('main')
+      main.append(panel)
+      document.body.append(main)
+      button(panel, 'Réinitialiser Crew').click()
+      button(panel, 'Confirmer la réinitialisation').click()
+      await vi.waitFor(() => expect(notify).toHaveBeenCalledWith('Hors ligne : réinitialisation impossible.'))
+      expect(localStorage.getItem('ludinator:queue')).toBeNull()
+      expect(notify).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('« Annuler » sends nothing, closes the confirmation and gives focus back to the original button', () => {

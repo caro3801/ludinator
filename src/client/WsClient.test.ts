@@ -619,3 +619,113 @@ describe('WsClient identified connection', () => {
     expect(commandsSent(ws).map(c => c.action)).toEqual(['A', 'B', 'C'])
   })
 })
+
+describe('WsClient.sendNow (irreversible commands: never queued, never replayed)', () => {
+  const user = { id: 'u1', name: 'Camille Admin', role: 'admin' as const }
+  const flush = () => new Promise<void>(resolve => setTimeout(resolve, 0))
+  const commandsSent = (ws: MockWebSocket): any[] =>
+    ws.send.mock.calls.map(c => JSON.parse(c[0] as string)).filter(m => m.type !== 'auth')
+  const receive = (ws: MockWebSocket, message: unknown): void => {
+    ws.onmessage?.({ data: JSON.stringify(message) } as MessageEvent)
+  }
+  const rawQueue = (): string | null => localStorage.getItem('ludinator:queue')
+
+  async function opened() {
+    const client = new WsClient('ws://localhost:8080/ws', { getToken: async () => 'token' })
+    const ws = MockWebSocket.getLast()!
+    ws.readyState = WebSocket.OPEN
+    ws.onopen?.()
+    await flush()
+    return { client, ws }
+  }
+
+  it('rejects with offline before the socket is open, and touches neither the queue nor the socket', async () => {
+    const client = new WsClient('ws://localhost:8080/ws', { getToken: async () => 'token' })
+    const ws = MockWebSocket.getLast()!
+    await expect(client.sendNow('admin', 'ResetModule', { module: 'crew' })).rejects.toThrow('offline')
+    expect(rawQueue()).toBeNull()
+    expect(commandsSent(ws)).toEqual([])
+  })
+
+  it('rejects with offline while the socket is open but not yet authenticated', async () => {
+    const { client, ws } = await opened()
+    await expect(client.sendNow('admin', 'ResetModule', { module: 'crew' })).rejects.toThrow('offline')
+    expect(rawQueue()).toBeNull()
+    expect(commandsSent(ws)).toEqual([])
+  })
+
+  it('rejects with offline after the connection dropped, and nothing is replayed on reconnection', async () => {
+    vi.useFakeTimers()
+    try {
+      const { client, ws } = await (async () => {
+        const c = new WsClient('ws://localhost:8080/ws', { getToken: async () => 'token' })
+        const s = MockWebSocket.getLast()!
+        s.readyState = WebSocket.OPEN
+        s.onopen?.()
+        await vi.advanceTimersByTimeAsync(0)
+        return { client: c, ws: s }
+      })()
+      receive(ws, { type: 'auth', ok: true, user })
+      ws.readyState = WebSocket.CLOSED
+      ws.onclose?.()
+      await expect(client.sendNow('admin', 'ResetModule', { module: 'crew' })).rejects.toThrow('offline')
+      await vi.advanceTimersByTimeAsync(2000)
+      const next = MockWebSocket.getLast()!
+      next.readyState = WebSocket.OPEN
+      next.onopen?.()
+      await vi.advanceTimersByTimeAsync(0)
+      receive(next, { type: 'auth', ok: true, user })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(commandsSent(next)).toEqual([])
+      expect(rawQueue()).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('when connected and authenticated, sends at once and settles on the ack, without persisting', async () => {
+    const { client, ws } = await opened()
+    receive(ws, { type: 'auth', ok: true, user })
+    const promise = client.sendNow('admin', 'ResetModule', { module: 'crew' })
+    const [cmd] = commandsSent(ws)
+    expect(cmd).toMatchObject({ module: 'admin', action: 'ResetModule', payload: { module: 'crew' } })
+    expect(rawQueue()).toBeNull()
+    receive(ws, { id: cmd.id, ok: true })
+    await expect(promise).resolves.toEqual({})
+    expect(rawQueue()).toBeNull()
+  })
+
+  it('a refused ack rejects with the error and notifies onCommandRejected (the shell says « Action refusée »)', async () => {
+    const { client, ws } = await opened()
+    const rejected = vi.fn()
+    client.onCommandRejected(rejected)
+    receive(ws, { type: 'auth', ok: true, user })
+    const promise = client.sendNow('admin', 'ResetModule', { module: 'crew' })
+    const [cmd] = commandsSent(ws)
+    receive(ws, { id: cmd.id, ok: false, error: 'forbidden' })
+    await expect(promise).rejects.toThrow('forbidden')
+    expect(rejected).toHaveBeenCalledWith({ module: 'admin', action: 'ResetModule', error: 'forbidden' })
+  })
+
+  it('an expired token on the ack rejects (no silent replay later)', async () => {
+    const { client, ws } = await opened()
+    receive(ws, { type: 'auth', ok: true, user })
+    const promise = client.sendNow('admin', 'ResetModule', { module: 'crew' })
+    const [cmd] = commandsSent(ws)
+    receive(ws, { id: cmd.id, ok: false, error: 'unauthenticated' })
+    await expect(promise).rejects.toThrow('unauthenticated')
+    receive(ws, { type: 'auth', ok: true, user })
+    await flush()
+    expect(commandsSent(ws)).toHaveLength(1)
+  })
+
+  it('a connection lost before the ack rejects with connection-lost (outcome unknown), never replays', async () => {
+    const { client, ws } = await opened()
+    receive(ws, { type: 'auth', ok: true, user })
+    const promise = client.sendNow('admin', 'ResetModule', { module: 'crew' })
+    ws.readyState = WebSocket.CLOSED
+    ws.onclose?.()
+    await expect(promise).rejects.toThrow('connection-lost')
+    expect(rawQueue()).toBeNull()
+  })
+})

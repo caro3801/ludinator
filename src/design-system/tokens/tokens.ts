@@ -158,4 +158,8 @@ export const contrastPairs: ReadonlyArray<ContrastPair> = [
   // Notice block (components/notice.css): border of each tone against its own background.
   { fg: 'color-accent', bg: 'color-accent-subtle', kind: 'ui', min: 3 }, // info border
   { fg: 'color-warning-text', bg: 'color-warning-bg', kind: 'ui', min: 3 }, // warning border
+  // Buttons on a warning notice (inline confirmation of an irreversible action).
+  { fg: 'color-danger', bg: 'color-warning-bg', kind: 'ui', min: 3 }, // danger button fill
+  { fg: 'color-border-strong', bg: 'color-warning-bg', kind: 'ui', min: 3 }, // secondary button border
+  { fg: 'color-focus', bg: 'color-warning-bg', kind: 'ui', min: 3 }, // focus ring on either button
 ]

@@ -98,4 +98,13 @@ describe('tokens', () => {
       'color-danger/color-surface/ui', // danger border
     ]))
   })
+
+  it('declares the pairs of buttons placed on a warning notice (inline confirmation), checked in both themes above', () => {
+    const ids = contrastPairs.map(p => `${p.fg}/${p.bg}/${p.kind}`)
+    expect(ids).toEqual(expect.arrayContaining([
+      'color-danger/color-warning-bg/ui', // danger button fill against the notice
+      'color-border-strong/color-warning-bg/ui', // secondary button border against the notice
+      'color-focus/color-warning-bg/ui', // focus ring on either button
+    ]))
+  })
 })

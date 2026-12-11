@@ -268,6 +268,55 @@ describe('startApp', () => {
     })
   })
 
+  describe('page content when the app cannot start', () => {
+    /** Like index.html / fest.html: the shell first, then the page content (Bootstrap container, fixed card). */
+    function fullPage(): { shell: AppShell; content: HTMLElement[] } {
+      const shell = mountShell()
+      const container = document.createElement('div')
+      container.className = 'container'
+      container.innerHTML = '<section id="creation" data-requires-role="admin"></section><section id="list"></section>'
+      const fixed = document.createElement('div')
+      fixed.id = 'fixed-card'
+      document.body.append(container, fixed)
+      return { shell, content: [container, fixed] }
+    }
+
+    for (const start of [
+      async (): Promise<AuthStart> => ({ kind: 'no-role', logout: async () => {} }),
+      async (): Promise<AuthStart> => ({ kind: 'unreachable' }),
+    ]) {
+      it(`hides everything but the shell, whose notice stays visible (${start.toString().includes('no-role') ? 'no-role' : 'unreachable'})`, async () => {
+        const { shell, content } = fullPage()
+        expect(await startApp({ start, shell })).toBeNull()
+        for (const element of content) expect(element.hidden).toBe(true)
+        expect(shell.hidden).toBe(false)
+        const notice = shell.querySelector<HTMLElement>('section.ds-notice')!
+        expect(notice).not.toBeNull()
+        expect(notice.closest('[hidden]')).toBeNull()
+      })
+    }
+
+    it('with an explicit root, hides the children of that root only', async () => {
+      const shell = mountShell()
+      const root = page()
+      const outside = document.createElement('aside')
+      document.body.append(outside)
+      await startApp({ start: async () => ({ kind: 'unreachable' }), shell, root })
+      for (const child of root.children) expect((child as HTMLElement).hidden).toBe(true)
+      expect(outside.hidden).toBe(false)
+      expect(shell.hidden).toBe(false)
+    })
+
+    it('a started app hides nothing but the forbidden elements', async () => {
+      const { shell, content } = fullPage()
+      const { createWs } = fakeWsFactory()
+      await startApp({ start: ready(STAFF).start, createWs, shell })
+      for (const element of content) expect(element.hidden).toBe(false)
+      expect(hidden('creation')).toBe(true)
+      expect(hidden('list')).toBe(false)
+    })
+  })
+
   describe('unreachable', () => {
     it('shows « Service d\'identification injoignable », creates no client and returns null', async () => {
       const shell = mountShell()

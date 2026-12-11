@@ -59,6 +59,22 @@ function hideForbidden(root: ParentNode, role: CurrentUser['role']): void {
   roleWatcher.observe(root as Node, { subtree: true, childList: true, attributes: true, attributeFilter: [REQUIRES_ROLE] })
 }
 
+/**
+ * The app cannot start: only the shell (and its blocking notice) stays visible.
+ * The page content is every child of `root` (of `<body>` for the document) that is not the
+ * shell and does not contain it: the pages' Bootstrap containers, fixed cards, `<main>`…
+ * Hidden with the `hidden` attribute, which the design system makes authoritative.
+ */
+function hidePageContent(root: ParentNode, shell: Element | null): void {
+  const container = root instanceof Document ? root.body : root
+  if (!container) return
+  for (const child of Array.from(container.children)) {
+    if (!(child instanceof HTMLElement) || child.tagName === 'SCRIPT') continue
+    if (shell && (child === shell || child.contains(shell))) continue
+    child.hidden = true
+  }
+}
+
 /** A failed sign-out must not become an unhandled rejection; the name is enough to diagnose. */
 function logout(run: () => Promise<void>): void {
   run().catch((error: unknown) => {
@@ -69,7 +85,8 @@ function logout(run: () => Promise<void>): void {
 /**
  * Common start of every page: identifies the user, then creates **the** page's WsClient.
  * Returns null when the app cannot start (no role, identification service unreachable);
- * the shell then shows the blocking notice.
+ * the shell then shows the blocking notice and the page content under `root` is hidden
+ * (see hidePageContent): no admin-only zone, no empty skeleton under the notice.
  */
 export async function startApp(deps: StartAppDeps = {}): Promise<StartedApp | null> {
   const start = deps.start ?? startKeycloakSession
@@ -80,10 +97,12 @@ export async function startApp(deps: StartAppDeps = {}): Promise<StartedApp | nu
   stopWatchingRoles()
   const started = await start()
   if (started.kind === 'unreachable') {
+    hidePageContent(root, shell)
     if (shell) shell.problem = 'unreachable'
     return null
   }
   if (started.kind === 'no-role') {
+    hidePageContent(root, shell)
     if (shell) {
       shell.addEventListener(LOGOUT_REQUESTED, () => logout(() => started.logout()))
       shell.problem = 'no-role'

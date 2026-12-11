@@ -216,12 +216,34 @@ function notice(tone: string, icon: string, id: string, title: string, body: str
   return n
 }
 
+/** Inline confirmation of an irreversible action: warning notice, title focused on opening, danger then cancel. */
+function confirmationNotice(): HTMLElement {
+  const n = notice('warning', 'warning', 'ds-notice-confirm', 'Réinitialiser Crew\u00a0?',
+    'Toutes les données Crew seront effacées. Cette action est irréversible.', 'Annuler')
+  const title = n.querySelector<HTMLElement>('.ds-notice__title')!
+  title.tabIndex = -1
+  const body = n.querySelector<HTMLElement>('.ds-notice__body')!
+  body.id = 'ds-notice-confirm-body'
+  n.setAttribute('aria-describedby', body.id)
+  n.querySelector('.ds-notice__actions')!.prepend(button('danger', 'Confirmer la réinitialisation'))
+  return n
+}
+
 function noticeSection(): HTMLElement {
   return section('ds-notices', 'Message',
     notice('info', 'info', 'ds-notice-info', 'Information', 'Un message neutre qui bloque ou explique la page.', 'Compris'),
     notice('warning', 'warning', 'ds-notice-warning', 'Accès en attente', 'Votre compte n\u2019a pas encore accès à cette page.', 'Se déconnecter'),
     notice('danger', 'close', 'ds-notice-danger', 'Service injoignable', 'Impossible de joindre le service pour le moment.', 'Réessayer'),
+    el('p', { textContent: 'Confirmation en ligne d\u2019une action irréversible (focus sur le titre à l\u2019ouverture) :' }),
+    confirmationNotice(),
   )
+}
+
+/** The page column is shown as a div: the catalogue already has its own <main>. */
+function pageSection(): HTMLElement {
+  const demo = el('div', {}, el('p', { textContent: 'Contenu d\u2019un écran : colonne centrée, largeur maximale --page-max-width, marge intérieure --space-4.' }))
+  demo.className = 'ds-page'
+  return section('ds-page', 'Page', demo)
 }
 
 function stepper(label: string, value: number, max = 99): HTMLElement {
@@ -380,7 +402,7 @@ function navigationSection(): HTMLElement {
 type SectionRenderer = () => HTMLElement
 
 // Add a new brick's section: write one function above and add one line here.
-const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, statusSection, noticeSection, stepperSection, segmentedSection, listSection, drawerSection, toastSection, navigationSection]
+const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, statusSection, noticeSection, pageSection, stepperSection, segmentedSection, listSection, drawerSection, toastSection, navigationSection]
 
 export function renderCatalogue(root: HTMLElement, store: ThemeStore = new LocalStorageThemeStore()): void {
   root.replaceChildren(

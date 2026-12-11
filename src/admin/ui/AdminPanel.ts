@@ -1,10 +1,18 @@
 import type { CurrentUser } from '../../auth/domain/CurrentUser'
 import { isAllowed } from '../../shell/domain/roleVisibility'
 
-/** What the panel needs from the page's WsClient (port). */
+/**
+ * What the panel needs from the page's WsClient (port). An irreversible reset goes through
+ * `sendNow`: never queued offline, never replayed later behind the admin's back.
+ */
 export interface AdminCommands {
-  send(module: string, action: string, payload?: unknown): Promise<unknown>
+  sendNow(module: string, action: string, payload?: unknown): Promise<unknown>
 }
+
+/** Rejections the panel words itself; 'forbidden' is already announced by the shell. */
+const OFFLINE = 'offline'
+const FORBIDDEN = 'forbidden'
+const NBSP = '\u00a0'
 
 interface ResettableModule {
   readonly id: 'crew' | 'fest'
@@ -123,24 +131,32 @@ export class AdminPanel extends HTMLElement {
       void this.reset(module)
     })
     const cancel = dsButton('secondary', 'Annuler', close)
-    const title = el('h2', 'ds-notice__title', `Réinitialiser ${module.label} ?`)
+    const title = el('h2', 'ds-notice__title', `Réinitialiser ${module.label}${NBSP}?`)
     title.id = `${this.ids}-confirm`
+    // Focus lands on the title so the irreversibility warning is read; Tab then reaches « Confirmer ».
+    title.tabIndex = -1
+    const warning = el('p', 'ds-notice__body', `Toutes les données ${module.label} seront effacées. Cette action est irréversible.`)
+    warning.id = `${this.ids}-confirm-warning`
     const notice = el('section', 'ds-notice ds-notice--warning',
-      dsIcon('warning'), title,
-      el('p', 'ds-notice__body', `Toutes les données ${module.label} seront effacées. Cette action est irréversible.`),
+      dsIcon('warning'), title, warning,
       el('div', 'ds-notice__actions', confirm, cancel))
     notice.setAttribute('aria-labelledby', title.id)
+    notice.setAttribute('aria-describedby', warning.id)
     this.confirmSlot.replaceChildren(notice)
-    confirm.focus()
+    title.focus()
   }
 
   private async reset(module: ResettableModule): Promise<void> {
     try {
-      if (!this.ws) throw new Error('not connected')
-      await this.ws.send('admin', 'ResetModule', { module: module.id })
+      if (!this.ws) throw new Error(OFFLINE)
+      await this.ws.sendNow('admin', 'ResetModule', { module: module.id })
       this.notify(`${module.label} réinitialisé`)
-    } catch {
-      this.notify(`La réinitialisation de ${module.label} a échoué.`)
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : ''
+      if (reason === FORBIDDEN) return // the shell's « Action refusée » toast stands
+      this.notify(reason === OFFLINE
+        ? 'Hors ligne : réinitialisation impossible.'
+        : `La réinitialisation de ${module.label} a échoué.`)
     }
   }
 }

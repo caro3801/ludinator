@@ -1,4 +1,5 @@
-/* Blocking message for a page state: section + h2 title + body + actions. A transient confirmation is a toast. */
+/* Blocking message for a page state, or the inline confirmation of an irreversible action:
+   section + h2 title + body + actions. A passing message (« Crew réinitialisé ») is a toast. */
 .ds-notice {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -22,3 +23,5 @@
 .ds-notice--danger { background: var(--color-surface); color: var(--color-danger-subtle-text); border-color: var(--color-danger); }
 /* Where a notice is inserted into a page (e.g. <app-shell>): the slot itself takes no space when empty. */
 .ds-notice-slot > .ds-notice { margin: var(--space-4); }
+/* Inside a .ds-page, the page padding already is the side gutter: keep only the vertical space. */
+.ds-page .ds-notice-slot > .ds-notice { margin: var(--space-4) 0; }
