@@ -1,0 +1,37 @@
+/* Filter chip: a toggle button. Pressed = bold text + a check icon (placed by the markup), never colour alone. */
+.ds-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.ds-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-block-size: var(--target-min);
+  min-inline-size: var(--target-min);
+  padding: var(--space-2) var(--space-4);
+  font: inherit;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background-color var(--duration), color var(--duration), border-color var(--duration);
+}
+.ds-chip[aria-pressed="true"] {
+  font-weight: var(--font-weight-bold);
+  color: var(--color-accent-subtle-text);
+  background: var(--color-accent-subtle);
+  border-color: var(--color-accent);
+}
+.ds-chip--warning {
+  color: var(--color-warning-text);
+  background: var(--color-warning-bg);
+  border-color: var(--color-warning-text);
+}
+:root[data-theme="contrast"] .ds-chip[aria-pressed="true"] { text-decoration: underline; }
+@media (prefers-contrast: more) {
+  :root:not([data-theme="normal"]) .ds-chip[aria-pressed="true"] { text-decoration: underline; }
+}

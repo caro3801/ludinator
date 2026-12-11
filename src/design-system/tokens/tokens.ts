@@ -162,4 +162,6 @@ export const contrastPairs: ReadonlyArray<ContrastPair> = [
   { fg: 'color-danger', bg: 'color-warning-bg', kind: 'ui', min: 3 }, // danger button fill
   { fg: 'color-border-strong', bg: 'color-warning-bg', kind: 'ui', min: 3 }, // secondary button border
   { fg: 'color-focus', bg: 'color-warning-bg', kind: 'ui', min: 3 }, // focus ring on either button
+  // Filter chip (components/chip.css): focus ring on a pressed chip; its accent border is covered above (accent on accent-subtle).
+  { fg: 'color-focus', bg: 'color-accent-subtle', kind: 'ui', min: 3 },
 ]
