@@ -245,7 +245,7 @@ describe('AdminAccounts — accounts', () => {
     const relier = button(view, 'Relier…')
     relier.click()
     const s = select(view, 'Bénévole pour Sam Staff')
-    expect(optionLabels(s)).toEqual(['Créer « Sam Staff »', 'Libre'])
+    expect(optionLabels(s)).toEqual(['Créer « Sam Staff »', 'Libre', 'Sam Volontaire'])
     s.value = 'v2'
     s.dispatchEvent(new Event('change', { bubbles: true }))
     button(view, 'Confirmer').click()
@@ -256,6 +256,36 @@ describe('AdminAccounts — accounts', () => {
     button(view, 'Relier…').click()
     button(view, 'Annuler').click()
     expect(view.querySelector('select')).toBeNull()
+  })
+
+  it('« Relier… » on a linked account offers and pre-selects its current volunteer, in alphabetical order', async () => {
+    const { view } = await mount({ accounts: [SAM], ...crewLinked })
+    button(view, 'Relier…').click()
+    const s = select(view, 'Bénévole pour Sam Staff')
+    expect(optionLabels(s)).toEqual(['Créer « Sam Staff »', 'Libre', 'Sam Volontaire'])
+    expect(selectedLabel(s)).toBe('Sam Volontaire')
+  })
+
+  it('« Confirmer » on the unchanged current volunteer sends nothing and closes the editor', async () => {
+    const { view, send } = await mount({ accounts: [SAM], ...crewLinked })
+    button(view, 'Relier…').click()
+    button(view, 'Confirmer').click()
+    await flush()
+    expect(send).not.toHaveBeenCalled()
+    expect(view.querySelector('select')).toBeNull()
+    expect(view.textContent).toContain('Relié à Sam Volontaire')
+  })
+
+  it('choosing another unlinked volunteer on a linked account sends LinkAccount with accountName', async () => {
+    const { view, send } = await mount({ accounts: [SAM], ...crewLinked })
+    button(view, 'Relier…').click()
+    const s = select(view, 'Bénévole pour Sam Staff')
+    s.value = 'v2'
+    s.dispatchEvent(new Event('change', { bubbles: true }))
+    button(view, 'Confirmer').click()
+    await flush()
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(send).toHaveBeenCalledWith('crew', 'LinkAccount', { accountId: 'kc-2', accountName: 'Sam Staff', volunteerId: 'v2' })
   })
 
   it('keeps the open « Relier… » editor and its choice when crew changes', async () => {
@@ -269,12 +299,13 @@ describe('AdminAccounts — accounts', () => {
   })
 
   it('sends what is displayed in the « Relier… » editor when the choice is no longer offered', async () => {
-    const { view, send } = await mount({ accounts: [SAM], ...crewLinked })
+    const unlinked = { volunteers: crewLinked.volunteers, accountLinks: [] }
+    const { view, send } = await mount({ accounts: [SAM], ...unlinked })
     button(view, 'Relier…').click()
     const s = select(view, 'Bénévole pour Sam Staff')
     s.value = 'v2'
     s.dispatchEvent(new Event('change', { bubbles: true }))
-    view.crew = { ...crewLinked, accountLinks: [...crewLinked.accountLinks, { accountId: 'kc-x', volunteerId: 'v2' }] }
+    view.crew = { ...unlinked, accountLinks: [{ accountId: 'kc-x', volunteerId: 'v2' }] }
     expect(select(view, 'Bénévole pour Sam Staff').value).toBe('')
     button(view, 'Confirmer').click()
     await flush()
@@ -284,6 +315,9 @@ describe('AdminAccounts — accounts', () => {
   it('announces a failed « Confirmer » and keeps the editor open', async () => {
     const { view, notify } = await mount({ accounts: [SAM], ...crewLinked, send: vi.fn().mockRejectedValue(new Error('x')) })
     button(view, 'Relier…').click()
+    const s = select(view, 'Bénévole pour Sam Staff')
+    s.value = 'v2'
+    s.dispatchEvent(new Event('change', { bubbles: true }))
     button(view, 'Confirmer').click()
     await flush()
     expect(notify).toHaveBeenCalledWith("Le lien n'a pas pu être modifié.")

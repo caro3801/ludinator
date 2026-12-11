@@ -83,9 +83,13 @@ export class AdminAccounts extends HTMLElement {
     this.render()
   }
 
-  private unlinkedVolunteers(): Array<{ id: string; name: string }> {
+  /** The volunteers an account's select offers: the unlinked ones plus the account's own current one. */
+  private offeredVolunteers(account: Account): Array<{ id: string; name: string }> {
+    const current = linkedVolunteerId(this.crewState.accountLinks, account.id)
     const linked = new Set(this.crewState.accountLinks.map(link => link.volunteerId))
-    return this.crewState.volunteers.filter(v => !linked.has(v.id)).sort((a, b) => a.name.localeCompare(b.name, 'fr'))
+    return this.crewState.volunteers
+      .filter(v => v.id === current || !linked.has(v.id))
+      .sort((a, b) => a.name.localeCompare(b.name, 'fr'))
   }
 
   private render(): void {
@@ -139,24 +143,25 @@ export class AdminAccounts extends HTMLElement {
     return section
   }
 
-  /** « Bénévole pour <nom> »: « Créer « <nom> » » (empty value) then the unlinked volunteers. */
   /** What the select shows and the payload sends: one source. A remembered choice no longer offered is dropped. */
   private chosenVolunteerId(account: Account): string {
     const stored = this.choices.get(account.id)
     if (stored !== undefined) {
-      if (stored === '' || this.unlinkedVolunteers().some(v => v.id === stored)) return stored
+      if (stored === '' || this.offeredVolunteers(account).some(v => v.id === stored)) return stored
       this.choices.delete(account.id)
     }
-    return suggestVolunteerForAccount(account.name, this.crewState.volunteers, this.crewState.accountLinks) ?? ''
+    return linkedVolunteerId(this.crewState.accountLinks, account.id)
+      ?? suggestVolunteerForAccount(account.name, this.crewState.volunteers, this.crewState.accountLinks) ?? ''
   }
 
+  /** « Bénévole pour <nom> »: « Créer « <nom> » » (empty value) then the offered volunteers. */
   private volunteerField(account: Account): HTMLElement {
     const id = `${this.ids}-vol-${account.id}`
     const select = el('select', 'ds-field__input')
     select.id = id
     select.dataset.focusKey = `${account.id}:select`
     select.append(new Option(`Créer « ${account.name} »`, ''))
-    for (const volunteer of this.unlinkedVolunteers()) select.append(new Option(volunteer.name, volunteer.id))
+    for (const volunteer of this.offeredVolunteers(account)) select.append(new Option(volunteer.name, volunteer.id))
     select.value = this.chosenVolunteerId(account)
     select.addEventListener('change', () => this.choices.set(account.id, select.value))
     const label = el('label', 'ds-field__label', `Bénévole pour ${account.name}`)
@@ -281,6 +286,11 @@ export class AdminAccounts extends HTMLElement {
   }
 
   private async confirmLink(account: Account): Promise<void> {
+    const current = linkedVolunteerId(this.crewState.accountLinks, account.id)
+    if (current && this.chosenVolunteerId(account) === current) {
+      this.closeEditor(account)
+      return
+    }
     const payload = this.linkPayload(account)
     await this.withBusy(account.id, async () => {
       try {
