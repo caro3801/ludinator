@@ -84,6 +84,7 @@ export class WsClient {
   readonly #getToken: (() => Promise<string>) | undefined
   #authInFlight: boolean = false
   #reconnect: boolean = true
+  #offlineWaiters: Set<(err: Error) => void> = new Set()
   #authenticatedHandlers: ((user: AuthenticatedUser) => void)[] = []
   #authFailedHandlers: ((error: string) => void)[] = []
   #rejectedHandlers: ((rejection: CommandRejection) => void)[] = []
@@ -140,6 +141,17 @@ export class WsClient {
     )
   }
 
+  /** Definitive refusal: no retry loop, nobody keeps waiting. Commands stay in the persisted queue. */
+  #stopReconnecting(): void {
+    this.#reconnect = false
+    const error = new Error('auth-refused')
+    for (const reject of this.#offlineWaiters) reject(error)
+    this.#offlineWaiters.clear()
+    const pending = [...this.#pendingResponses.values()]
+    this.#pendingResponses.clear()
+    for (const p of pending) p.reject(error)
+  }
+
   #handleAuth(msg: AuthMessage): void {
     if (msg.error === 'expired' && this.#authInFlight) return // the pending reply settles the state
     this.#authInFlight = false
@@ -153,7 +165,7 @@ export class WsClient {
       this.#authenticate()
       return
     }
-    this.#reconnect = false // refused identity: no retry loop, the user reloads
+    if (msg.error === 'no-role') this.#stopReconnecting()
     for (const h of this.#authFailedHandlers) h(msg.error ?? 'unknown')
     this.#ws?.close()
   }
@@ -332,9 +344,14 @@ export class WsClient {
     }
     
     // If not connected, wait for connection and then flush
-    await this.#connectionPromise
-    // The flush on (re)connection sends the whole queue in order: just wait for the ack.
-    return new Promise((resolve, reject) => this.#awaitAck(cmd.id, resolve, reject))
+    return new Promise((resolve, reject) => {
+      this.#offlineWaiters.add(reject)
+      this.#connectionPromise?.then(() => {
+        if (!this.#offlineWaiters.delete(reject)) return
+        // The flush on (re)connection sends the whole queue in order: just wait for the ack.
+        this.#awaitAck(cmd.id, resolve, reject)
+      })
+    })
   }
 
   onState(module: string, callback: (data: unknown) => void): void {

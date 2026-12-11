@@ -349,9 +349,40 @@ describe('WsClient identified connection', () => {
     expect(readQueue().map(c => c.id)).toEqual(['q1'])
   })
 
-  it('stops reconnecting after a refused auth and closes the socket', async () => {
+  it('stops reconnecting after no-role, closes the socket and rejects every waiter', async () => {
     vi.useFakeTimers()
     try {
+      const getToken = tokens()
+      const client = new WsClient('ws://localhost:8080/ws', { getToken })
+      const failed = vi.fn()
+      client.onAuthFailed(failed)
+      const ws = MockWebSocket.getLast()!
+      const offline = client.send('crew', 'A', {}).catch((e: Error) => e.message)
+      open(ws)
+      await vi.advanceTimersByTimeAsync(0)
+      receive(ws, { type: 'auth', ok: true, user })
+      const inFlight = client.send('crew', 'B', {}).catch((e: Error) => e.message)
+      receive(ws, { type: 'auth', ok: false, error: 'expired' })
+      const waiting = client.send('crew', 'C', {}).catch((e: Error) => e.message)
+      await vi.advanceTimersByTimeAsync(0)
+      receive(ws, { type: 'auth', ok: false, error: 'no-role' })
+      expect(ws.close).toHaveBeenCalled()
+      ws.onclose?.()
+      await vi.advanceTimersByTimeAsync(60000)
+      expect(MockWebSocket.getLast()).toBe(ws)
+      expect(failed).toHaveBeenCalledTimes(1)
+      expect(failed).toHaveBeenCalledWith('no-role')
+      expect(await Promise.all([offline, inFlight, waiting])).toEqual(['auth-refused', 'auth-refused', 'auth-refused'])
+      expect(readQueue()).toHaveLength(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps reconnecting after invalid-token, then replays the queue', async () => {
+    vi.useFakeTimers()
+    try {
+      queueCommand('q1')
       const getToken = tokens()
       const client = new WsClient('ws://localhost:8080/ws', { getToken })
       const failed = vi.fn()
@@ -360,11 +391,18 @@ describe('WsClient identified connection', () => {
       open(ws)
       await vi.advanceTimersByTimeAsync(0)
       receive(ws, { type: 'auth', ok: false, error: 'invalid-token' })
+      expect(failed).toHaveBeenCalledWith('invalid-token')
       expect(ws.close).toHaveBeenCalled()
       ws.onclose?.()
-      await vi.advanceTimersByTimeAsync(60000)
-      expect(MockWebSocket.getLast()).toBe(ws)
-      expect(failed).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(2000)
+      const ws2 = MockWebSocket.getLast()!
+      expect(ws2).not.toBe(ws)
+      open(ws2)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(authsSent(ws2).map(a => a.token)).toEqual(['token-2'])
+      receive(ws2, { type: 'auth', ok: true, user })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(commandsSent(ws2).map(c => c.id)).toEqual(['q1'])
     } finally {
       vi.useRealTimers()
     }
