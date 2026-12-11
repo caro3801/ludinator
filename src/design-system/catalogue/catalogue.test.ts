@@ -215,7 +215,11 @@ describe('catalogue', () => {
     }
     expect(chips.some(c => c.getAttribute('aria-pressed') === 'true')).toBe(true)
     expect(chips.some(c => c.getAttribute('aria-pressed') === 'false')).toBe(true)
-    expect(group.querySelector('.ds-chip.ds-chip--warning ds-icon[name="warning"]')).not.toBeNull()
+    // The warning variant: unpressed shows the warning icon, pressed shows the check like any chip.
+    expect(group.querySelector('.ds-chip.ds-chip--warning[aria-pressed="false"] ds-icon[name="warning"]')).not.toBeNull()
+    const pressedWarning = group.querySelector('.ds-chip.ds-chip--warning[aria-pressed="true"]')
+    expect(pressedWarning?.querySelector('ds-icon[name="check"]')).not.toBeNull()
+    expect(pressedWarning?.querySelector('ds-icon[name="warning"]')).toBeNull()
   })
 
   it('has a Section repliable section: details > summary with a chevron icon', () => {
@@ -240,6 +244,10 @@ describe('catalogue', () => {
     const css = readFileSync('src/design-system/components/chip.css', 'utf8')
     expect(css).toMatch(ruleSetting('.ds-chip', 'min-block-size:\\s*var\\(--target-min\\)'))
     expect(css).toMatch(ruleSetting('.ds-chip[aria-pressed="true"]', 'font-weight:\\s*var\\(--font-weight-bold\\)'))
+    // Pressed is unmistakable: a filled accent chip (like the selected segmented option), whatever the variant.
+    expect(css).toMatch(ruleSetting('.ds-chip[aria-pressed="true"]', 'background:\\s*var\\(--color-accent\\);'))
+    expect(css).toMatch(ruleSetting('.ds-chip[aria-pressed="true"]', 'color:\\s*var\\(--color-on-accent\\)'))
+    expect(css).toMatch(ruleSetting('.ds-chip[aria-pressed="true"]', 'border-color:\\s*var\\(--color-accent\\)'))
     expect(css).toContain('.ds-chip--warning')
     expect(css).toMatch(ruleSetting('.ds-chips', 'flex-wrap:\\s*wrap'))
     expect(readFileSync('src/design-system/index.css', 'utf8')).toContain('./components/chip.css')

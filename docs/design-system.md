@@ -139,7 +139,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 
 ### Puce de filtre — classes `.ds-chip`
 - Quand : filtrer une liste (jour, bénévole…) ; chaque puce est un bouton à bascule.
-- Markup : `<div class="ds-chips" role="group" aria-label="Jours"><button type="button" class="ds-chip" aria-pressed="false">Dimanche</button><button type="button" class="ds-chip" aria-pressed="true"><ds-icon name="check"></ds-icon>Samedi</button></div>`. Variante `.ds-chip--warning` (« À compléter (3) ») avec une icône `warning`.
+- Markup : `<div class="ds-chips" role="group" aria-label="Jours"><button type="button" class="ds-chip" aria-pressed="false">Dimanche</button><button type="button" class="ds-chip" aria-pressed="true"><ds-icon name="check"></ds-icon>Samedi</button></div>`. Variante `.ds-chip--warning` (« À compléter (3) ») avec une icône `warning` tant qu'elle n'est pas pressée. Pressée, toute puce (variante comprise) est **pleine** (fond `--color-accent`, texte `--color-on-accent`, gras) et commence par l'icône `check` : l'état activé ne se confond jamais avec la variante.
 - **Icône posée par le markup** : l'écran qui bascule `aria-pressed` ajoute ou retire l'icône `check` ; la puce active est aussi en gras (soulignée en fort contraste), la couleur n'est jamais le seul signal.
 - a11y : `<button type="button">` avec `aria-pressed` ; groupe nommé (`role="group"` + `aria-label`) ; cible ≥ 44 px ; retour à la ligne si trop de puces.
 

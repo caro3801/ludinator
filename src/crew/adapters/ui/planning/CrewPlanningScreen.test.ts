@@ -84,7 +84,17 @@ describe('CrewPlanningScreen', () => {
     expect(days.map(c => c.getAttribute('aria-label'))).toEqual(['Vendredi', 'Samedi', 'Dimanche'])
     const todo = chip(screen, 'À compléter (5)')
     expect(todo.classList.contains('ds-chip--warning')).toBe(true)
-    expect(todo.querySelector('ds-icon')!.getAttribute('name')).toBe('warning')
+  })
+
+  it('shows the check icon on À compléter when pressed, the warning icon when not', () => {
+    const { screen } = mount()
+    const todo = chip(screen, 'À compléter (5)')
+    expect(todo.getAttribute('aria-pressed')).toBe('true')
+    expect([...todo.querySelectorAll('ds-icon')].map(i => i.getAttribute('name'))).toEqual(['check'])
+    todo.click()
+    const off = chip(screen, 'À compléter (5)')
+    expect(off.getAttribute('aria-pressed')).toBe('false')
+    expect([...off.querySelectorAll('ds-icon')].map(i => i.getAttribute('name'))).toEqual(['warning'])
   })
 
   it('presses À compléter by default for an admin, not in read-only', () => {

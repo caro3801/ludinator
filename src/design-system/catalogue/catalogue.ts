@@ -200,7 +200,8 @@ function chip(label: string, opts: { pressed?: boolean; warning?: boolean } = {}
   const b = el('button', { type: 'button' })
   b.className = opts.warning ? 'ds-chip ds-chip--warning' : 'ds-chip'
   b.setAttribute('aria-pressed', String(opts.pressed === true))
-  if (opts.pressed || opts.warning) b.append(icon(opts.warning ? 'warning' : 'check'))
+  if (opts.pressed) b.append(icon('check'))
+  else if (opts.warning) b.append(icon('warning'))
   b.append(label)
   return b
 }
@@ -210,6 +211,7 @@ function chipSection(): HTMLElement {
     chip('Samedi', { pressed: true }),
     chip('Dimanche'),
     chip('À compléter (3)', { warning: true }),
+    chip('À compléter (3)', { warning: true, pressed: true }),
   )
   group.className = 'ds-chips'
   group.setAttribute('role', 'group')

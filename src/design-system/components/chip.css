@@ -1,4 +1,4 @@
-/* Filter chip: a toggle button. Pressed = bold text + a check icon (placed by the markup), never colour alone. */
+/* Filter chip: a toggle button. Pressed = filled accent + bold text + a check icon (placed by the markup), never colour alone. */
 .ds-chips {
   display: flex;
   flex-wrap: wrap;
@@ -20,16 +20,18 @@
   cursor: pointer;
   transition: background-color var(--duration), color var(--duration), border-color var(--duration);
 }
-.ds-chip[aria-pressed="true"] {
-  font-weight: var(--font-weight-bold);
-  color: var(--color-accent-subtle-text);
-  background: var(--color-accent-subtle);
-  border-color: var(--color-accent);
-}
 .ds-chip--warning {
   color: var(--color-warning-text);
   background: var(--color-warning-bg);
   border-color: var(--color-warning-text);
+}
+/* Pressed: a filled accent chip, like the selected segmented option, whatever the variant
+   (declared after the variant so it always wins). */
+.ds-chip[aria-pressed="true"] {
+  font-weight: var(--font-weight-bold);
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  border-color: var(--color-accent);
 }
 :root[data-theme="contrast"] .ds-chip[aria-pressed="true"] { text-decoration: underline; }
 @media (prefers-contrast: more) {

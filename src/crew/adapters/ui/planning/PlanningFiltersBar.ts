@@ -9,9 +9,10 @@ export const FILTERS_CHANGE = 'filters-change'
 let barIds = 0
 
 /** Pressed chip: aria-pressed plus the `check` icon (the design system leaves the icon to the screen). */
-function setChip(chip: HTMLButtonElement, pressed: boolean, text: string, keepIcon?: string): void {
+/** Pressed chips always lead with the check icon; `idleIcon` (e.g. warning) only shows while unpressed. */
+function setChip(chip: HTMLButtonElement, pressed: boolean, text: string, idleIcon?: string): void {
   chip.setAttribute('aria-pressed', String(pressed))
-  const lead = keepIcon ? icon(keepIcon) : pressed ? icon('check') : null
+  const lead = pressed ? icon('check') : idleIcon ? icon(idleIcon) : null
   chip.replaceChildren(...(lead ? [lead] : []), text)
 }
 
