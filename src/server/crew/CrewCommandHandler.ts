@@ -82,6 +82,22 @@ type CopySlotsToPostPayload = { sourcePostId: PostId; targetPostId: PostId }
 /**
  * Handles commands for the Crew module
  */
+/** Every action this handler accepts; PERMISSIONS must list each one. */
+export const CREW_ACTIONS = [
+  'CreateVolunteer',
+  'UpdateVolunteerName',
+  'DeleteVolunteer',
+  'CreatePost',
+  'UpdatePostName',
+  'DeletePost',
+  'AddSlotToPost',
+  'RemoveSlotFromPost',
+  'UpdateSlotInPost',
+  'AssignVolunteer',
+  'UnassignVolunteer',
+  'CopySlotsToPost',
+] as const
+
 export class CrewCommandHandler {
   readonly #projection: CrewProjection
 

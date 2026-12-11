@@ -1,0 +1,39 @@
+import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { canExecute, PERMISSIONS } from './permissions'
+import { CREW_ACTIONS } from '../../crew/CrewCommandHandler'
+import { FEST_ACTIONS } from '../../fest/FestCommandHandler'
+
+describe('canExecute', () => {
+  it('applies the matrix', () => {
+    expect(canExecute('staff', 'fest', 'RegisterToActivity')).toBe(true)
+    expect(canExecute('staff', 'fest', 'CreateActivity')).toBe(false)
+    expect(canExecute('staff', 'crew', 'AssignVolunteer')).toBe(false)
+    expect(canExecute('staff', 'admin', 'ResetModule')).toBe(false)
+    expect(canExecute('admin', 'admin', 'ResetModule')).toBe(true)
+  })
+  it('denies unknown actions and prototype keys', () => {
+    expect(canExecute('admin', 'crew', 'Inconnue')).toBe(false)
+    expect(canExecute('admin', 'constructor', 'toString')).toBe(false)
+    expect(canExecute('admin', 'crew', 'constructor')).toBe(false)
+    expect(canExecute('admin', '__proto__', 'x')).toBe(false)
+  })
+})
+
+describe('PERMISSIONS coverage', () => {
+  const caseLabels = (file: string) =>
+    [...readFileSync(new URL(file, import.meta.url), 'utf8').matchAll(/case '(\w+)'/g)].map((m) => m[1])
+
+  it('lists every crew action of the handler', () => {
+    expect(caseLabels('../../crew/CrewCommandHandler.ts').sort()).toEqual([...CREW_ACTIONS].sort())
+    for (const a of CREW_ACTIONS) expect(Object.hasOwn(PERMISSIONS.crew, a), a).toBe(true)
+  })
+  it('lists every fest action of the handler', () => {
+    expect(caseLabels('../../fest/FestCommandHandler.ts').sort()).toEqual([...FEST_ACTIONS].sort())
+    for (const a of FEST_ACTIONS) expect(Object.hasOwn(PERMISSIONS.fest, a), a).toBe(true)
+  })
+  it('has no stale permission entries', () => {
+    expect(Object.keys(PERMISSIONS.crew).sort()).toEqual([...CREW_ACTIONS].sort())
+    expect(Object.keys(PERMISSIONS.fest).sort()).toEqual([...FEST_ACTIONS].sort())
+  })
+})

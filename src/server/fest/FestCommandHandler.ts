@@ -92,6 +92,22 @@ type DeleteSubCounterBatchPayload = { subCounterId: string; batchId: string }
 /**
  * Handles commands for the Fest module
  */
+/** Every action this handler accepts; PERMISSIONS must list each one. */
+export const FEST_ACTIONS = [
+  'CreateActivity',
+  'UpdateActivityName',
+  'DeleteActivity',
+  'AddSlotToActivity',
+  'RegisterToActivity',
+  'CancelRegistration',
+  'UpdateRegistration',
+  'AddSubCounter',
+  'RemoveSubCounter',
+  'RecordSubCounterEntries',
+  'UpdateSubCounterBatch',
+  'DeleteSubCounterBatch',
+] as const
+
 export class FestCommandHandler {
   readonly #projection: FestProjection
 
