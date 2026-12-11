@@ -18,6 +18,7 @@ function claims(roles: string[], extra: Record<string, unknown> = {}): Record<st
 const TOKENS: Record<string, Record<string, unknown>> = {
   'admin-token': claims(['admin']),
   'staff-token': claims(['staff']),
+  'u1-staff-token': claims(['staff'], { sub: 'u-1' }),
   'staff-later': claims(['staff'], { exp: LATER_EXP }),
   'admin-later': claims(['admin'], { exp: LATER_EXP }),
   'norole-token': claims([]),
@@ -395,7 +396,15 @@ describe('ConnectionGateway', () => {
       error.mockRestore()
     })
 
-    it('a throwing dispatcher answers internal', async () => {
+    it('passes the identified actor (sub and role) to the dispatcher', async () => {
+      const staff = await connect('u1-staff-token')
+      const spy = vi.spyOn(dispatcher, 'handle')
+      await gateway.message(staff, cmd('r9', 'fest', 'RegisterToActivity', { activityId: 'a', slotId: 's', personName: 'Alice' }))
+      expect(spy).toHaveBeenCalledTimes(1)
+      expect(spy.mock.calls[0][3]).toEqual({ id: 'u-1', role: 'staff' })
+    })
+
+  it('a throwing dispatcher answers internal', async () => {
       const error = vi.spyOn(console, 'error').mockImplementation(() => {})
       vi.spyOn(dispatcher, 'handle').mockRejectedValue(new Error('boom'))
       const admin = await connect('admin-token')

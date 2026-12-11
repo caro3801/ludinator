@@ -22,6 +22,7 @@ import { validateCrewPayload } from './crewPayloads'
 import { CrewProjection } from './CrewProjection'
 import { CURRENT_EDITION } from '../../shared/edition'
 import { VolunteerId, PostId, CrewSlotId, EditionId, ScheduleId } from '../../shared/types'
+import type { Actor } from '../auth/domain/Actor'
 
 const EDITION_ID: EditionId = CURRENT_EDITION.id
 
@@ -132,7 +133,7 @@ export class CrewCommandHandler {
   /**
    * Execute a command and return the domain event
    */
-  async execute(action: string, payload: unknown): Promise<CrewDomainEvent> {
+  async execute(action: string, payload: unknown, _actor: Actor): Promise<CrewDomainEvent> {
     validateCrewPayload(action, payload)
     const state = this.#projection.rebuild() as CrewState
 

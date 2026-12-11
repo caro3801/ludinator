@@ -26,7 +26,7 @@ describe('Fest integration', () => {
             ws.send(JSON.stringify({ type: 'state', module, data }))
         },
         async message(ws: ServerWebSocket<unknown>, raw: string) {
-          await dispatcher.handle(ws, JSON.parse(raw), clients)
+          await dispatcher.handle(ws, JSON.parse(raw), clients, { id: 'admin-1', role: 'admin' })
         },
         close(ws: ServerWebSocket<unknown>) { clients.delete(ws) },
       },
