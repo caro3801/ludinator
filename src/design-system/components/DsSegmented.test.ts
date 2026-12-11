@@ -174,4 +174,27 @@ describe('ds-segmented', () => {
     expect(css).not.toMatch(/\d+px/)
     expect(css).toMatch(/:focus-visible[^}]*z-index/)
   })
+
+  it('css rounds the end options to the frame inner curve, with no bottom border to bend or miter', () => {
+    const css = readFileSync('src/design-system/components/segmented.css', 'utf8')
+    const inner = 'calc(var(--radius-md) - var(--border-width))'
+    const rule = (selector: string): string => {
+      const start = css.indexOf(`${selector} {`)
+      return start < 0 ? '' : css.slice(start, css.indexOf('}', start))
+    }
+    // Options sit inside the frame's border: their outer corners follow its inner curve.
+    expect(rule('ds-segmented > button:first-child')).toContain(inner)
+    expect(rule('ds-segmented > button:last-child')).toContain(inner)
+    expect(css).not.toMatch(/button:(first|last)-child\s*\{[^}]*var\(--radius-md\);/)
+    // The selection bar is a flat background layer inset from the edges: it neither bends with the
+    // rounded corners nor mitres with the separators, and accent surrounds it…
+    expect(rule('ds-segmented > button')).not.toMatch(/border-block-end/)
+    const selected = rule('ds-segmented > button[aria-checked="true"]')
+    expect(selected).not.toMatch(/box-shadow/)
+    expect(selected).toMatch(/linear-gradient\(var\(--color-on-accent\), var\(--color-on-accent\)\)/)
+    expect(selected).toMatch(/center bottom var\(--space-1\) \/ calc\(100% - 2 \* var\(--space-3\)\) var\(--space-1\) no-repeat/)
+    expect(selected).toMatch(/var\(--color-accent\);/)
+    // …and forced-colours mode, which replaces backgrounds, gets a real bottom border instead.
+    expect(css).toMatch(/@media \(forced-colors: active\)\s*\{[^}]*button\[aria-checked="true"\][^}]*border-block-end:\s*var\(--space-1\) solid CanvasText/)
+  })
 })

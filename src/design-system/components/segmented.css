@@ -11,22 +11,36 @@ ds-segmented > button {
   color: var(--color-text);
   background: var(--color-surface);
   border: 0;
-  border-block-end: var(--space-1) solid transparent;
   cursor: pointer;
-  transition: background-color var(--duration), color var(--duration), border-color var(--duration);
+  transition: background-color var(--duration), color var(--duration);
 }
 ds-segmented > button + button { border-inline-start: var(--border-width) solid var(--color-border-strong); }
 ds-segmented > button[aria-checked="true"] {
   font-weight: var(--font-weight-bold);
   color: var(--color-on-accent);
-  background: var(--color-accent);
-  border-block-end-color: var(--color-on-accent);
+  /* Selection bar: a flat bar inset from the edges, drawn as a background layer so it neither
+     bends with the rounded corners nor mitres with the separators. */
+  background:
+    linear-gradient(var(--color-on-accent), var(--color-on-accent))
+      center bottom var(--space-1) / calc(100% - 2 * var(--space-3)) var(--space-1) no-repeat,
+    var(--color-accent);
+}
+/* Forced colours replace backgrounds: keep the selection bar as a real border. */
+@media (forced-colors: active) {
+  ds-segmented > button[aria-checked="true"] { border-block-end: var(--space-1) solid CanvasText; }
 }
 :root[data-theme="contrast"] ds-segmented > button[aria-checked="true"] { text-decoration: underline; }
 @media (prefers-contrast: more) {
   :root:not([data-theme="normal"]) ds-segmented > button[aria-checked="true"] { text-decoration: underline; }
 }
-ds-segmented > button:first-child { border-start-start-radius: var(--radius-md); border-end-start-radius: var(--radius-md); }
-ds-segmented > button:last-child { border-start-end-radius: var(--radius-md); border-end-end-radius: var(--radius-md); }
+/* The options sit inside the frame's border, so their outer corners follow its inner curve. */
+ds-segmented > button:first-child {
+  border-start-start-radius: calc(var(--radius-md) - var(--border-width));
+  border-end-start-radius: calc(var(--radius-md) - var(--border-width));
+}
+ds-segmented > button:last-child {
+  border-start-end-radius: calc(var(--radius-md) - var(--border-width));
+  border-end-end-radius: calc(var(--radius-md) - var(--border-width));
+}
 /* Raise the focused option so its ring and halo draw over its neighbours (the ring is >= 3:1 against accent, surface and bg). */
 ds-segmented > button:focus-visible { position: relative; z-index: var(--z-raised); }

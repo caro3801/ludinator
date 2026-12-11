@@ -134,7 +134,8 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 ### Vues — `<ds-segmented>`
 - Quand : basculer entre 2 à 4 vues d'un même contenu.
 - Markup : `<ds-segmented label="Vue" value="todo"><button value="todo">À compléter</button><button value="grid">Grille</button></ds-segmented>` ; émet `change` (`detail.value`).
-- a11y : `radiogroup` nommé, options `radio` avec `aria-checked`, flèches clavier ; l'option choisie est en gras (soulignée en fort contraste), pas seulement colorée.
+- a11y : `radiogroup` nommé, options `radio` avec `aria-checked`, flèches clavier ; l'option choisie est en gras, avec une barre plate en bas (soulignée en plus en fort contraste), pas seulement colorée ; en couleurs forcées, la barre devient une vraie bordure.
+- Forme : les options des extrémités prennent la courbe intérieure du cadre (`calc(var(--radius-md) - var(--border-width))`), pour que le fond de l'option choisie épouse l'arrondi.
 
 ### Liste — classes `.ds-list`
 - Markup : `<ul class="ds-list">` ; chaque `<li>` contient un `.ds-list__item` (bouton ou lien, avec `.ds-list__title` et `.ds-list__meta`) et éventuellement `.ds-list__actions` (boutons icône nommés : « Modifier Bar ») ; dernier `<li>` : `<button class="ds-list__add">` (« + Nouveau… »).
