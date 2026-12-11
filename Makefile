@@ -1,4 +1,4 @@
-.PHONY: install dev test test-watch build deploy
+.PHONY: install dev keycloak test test-watch build deploy
 
 -include .env.make
 
@@ -21,6 +21,9 @@ dev:
 	trap "kill $$BUN_PID 2>/dev/null" EXIT INT TERM ; \
 	npx vite ; \
 	kill $$BUN_PID 2>/dev/null
+
+keycloak:
+	docker compose up -d keycloak
 
 test:
 	npm test

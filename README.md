@@ -34,6 +34,7 @@ make install
 
 ```bash
 make dev          # Lance Vite (frontend) + serveur Bun (WebSocket) en parallèle
+make keycloak     # Lance Keycloak de dev (Docker) sur http://localhost:8080
 make test         # Lance les tests une fois
 make test-watch   # Lance les tests en mode watch
 make build        # Génère le build de production dans dist/

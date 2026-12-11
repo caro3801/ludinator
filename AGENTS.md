@@ -75,11 +75,20 @@ npm run type-check               # tsc --noEmit
 npm run build                    # type-check + Vite build
 npm run tokens                   # regenerate src/design-system/tokens/tokens.generated.css
 make dev                         # Vite + Bun server
+make keycloak                    # dev Keycloak (Docker Compose) on http://localhost:8080
 ```
 
 Always use `npm test`, not bare `npx vitest`: on recent Node the built-in `localStorage` breaks jsdom, and the npm script sets `NODE_OPTIONS=--no-experimental-webstorage`.
 
 Design-system catalogue (dev only): `/design-system.html` on the dev server.
+
+## Identification (Keycloak)
+
+Identification is OIDC against Keycloak, with realm roles `admin` and `staff`. The dev Keycloak (`make keycloak`, `docker-compose.yml`) imports `keycloak/realm-ludinator.json`:
+
+- URL `http://localhost:8080` (console: `admin` / `admin`), realm `ludinator`, public PKCE client `ludinator-web`.
+- Dev accounts (password = username): `admin` (role admin), `staff` (role staff), `visiteur` (no role).
+- The server reads `KEYCLOAK_URL` (default `http://localhost:8080`), `KEYCLOAK_REALM` (`ludinator`) and `KEYCLOAK_CLIENT_ID` (`ludinator-web`) and publishes them at `GET /auth-config.json`; this code arrives in a later task.
 
 ## Design system
 

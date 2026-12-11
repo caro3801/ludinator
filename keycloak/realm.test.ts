@@ -1,0 +1,98 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { describe, expect, it } from 'vitest'
+
+interface RealmUser {
+  username: string
+  firstName: string
+  lastName: string
+  email: string
+  emailVerified: boolean
+  enabled: boolean
+  realmRoles?: string[]
+  credentials: { type: string; value: string; temporary: boolean }[]
+}
+
+interface RealmClient {
+  clientId: string
+  publicClient: boolean
+  standardFlowEnabled: boolean
+  directAccessGrantsEnabled: boolean
+  redirectUris: string[]
+  webOrigins: string[]
+  attributes: Record<string, string>
+}
+
+interface Realm {
+  realm: string
+  enabled: boolean
+  accessTokenLifespan: number
+  ssoSessionIdleTimeout: number
+  ssoSessionMaxLifespan: number
+  roles: { realm: { name: string }[] }
+  clients: RealmClient[]
+  users: RealmUser[]
+}
+
+const root = resolve(__dirname, '..')
+const realm: Realm = JSON.parse(readFileSync(resolve(__dirname, 'realm-ludinator.json'), 'utf8'))
+const user = (name: string): RealmUser => {
+  const found = realm.users.find((u) => u.username === name)
+  if (!found) throw new Error(`missing user ${name}`)
+  return found
+}
+
+describe('Keycloak dev realm', () => {
+  it('is the enabled ludinator realm with admin and staff roles', () => {
+    expect(realm.realm).toBe('ludinator')
+    expect(realm.enabled).toBe(true)
+    expect(realm.roles.realm.map((r) => r.name).sort()).toEqual(['admin', 'staff'])
+  })
+
+  it('declares ludinator-web as a public PKCE client without direct grants', () => {
+    const client = realm.clients.find((c) => c.clientId === 'ludinator-web')
+    expect(client).toBeDefined()
+    expect(client?.publicClient).toBe(true)
+    expect(client?.standardFlowEnabled).toBe(true)
+    expect(client?.directAccessGrantsEnabled).toBe(false)
+    expect(client?.attributes['pkce.code.challenge.method']).toBe('S256')
+    expect(client?.attributes['post.logout.redirect.uris']).toBe('+')
+    expect(client?.redirectUris).toEqual(['http://localhost:5173/*', 'http://localhost:3000/*'])
+    expect(client?.webOrigins).toEqual(['http://localhost:5173', 'http://localhost:3000'])
+  })
+
+  it('gives each dev account its role', () => {
+    expect(user('admin').realmRoles).toEqual(['admin'])
+    expect(user('staff').realmRoles).toEqual(['staff'])
+    expect(user('visiteur').realmRoles ?? []).toEqual([])
+  })
+
+  it('makes accounts ready to log in with a name in the token', () => {
+    for (const name of ['admin', 'staff', 'visiteur']) {
+      const u = user(name)
+      expect(u.enabled).toBe(true)
+      expect(u.emailVerified).toBe(true)
+      expect(u.email).toMatch(/@example\.org$/)
+      expect(u.firstName).not.toBe('')
+      expect(u.lastName).not.toBe('')
+      expect(u.credentials).toEqual([{ type: 'password', value: name, temporary: false }])
+    }
+  })
+
+  it('uses the decided session lifetimes', () => {
+    expect(realm.accessTokenLifespan).toBe(300)
+    expect(realm.ssoSessionIdleTimeout).toBe(43200)
+    expect(realm.ssoSessionMaxLifespan).toBe(86400)
+  })
+})
+
+describe('docker-compose.yml', () => {
+  const compose = readFileSync(resolve(root, 'docker-compose.yml'), 'utf8')
+
+  it('imports the realm read-only into Keycloak', () => {
+    expect(compose).toContain('quay.io/keycloak/keycloak:26.2')
+    expect(compose).toContain('--import-realm')
+    expect(compose).toContain('./keycloak/realm-ludinator.json:/opt/keycloak/data/import/realm-ludinator.json:ro')
+    expect(compose).toContain('8080:8080')
+  })
+})
