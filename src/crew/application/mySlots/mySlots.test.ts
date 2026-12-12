@@ -53,8 +53,10 @@ describe('mySlots', () => {
     expect(next?.row.slotId).toBe('accueil-sam')
     expect(next?.label).toBeNull()
   })
-  it('nothing assigned', () => {
-    expect(mySlots(fixtureMySlots, 'tom', at('2026-07-04T10:00')).days.flatMap((d) => d.rows).length).toBe(1)
+  it("only the volunteer's own slots (Tom: 1 row)", () => {
+    expect(mySlots(fixtureMySlots, 'tom', at('2026-07-04T10:00')).days.flatMap((d) => d.rows).map((r) => r.slotId)).toEqual(['bar-sam'])
+  })
+  it('nothing assigned → no next slot and no day', () => {
     expect(mySlots(fixtureMySlots, 'nobody', at('2026-07-04T10:00'))).toEqual({ next: null, days: [] })
   })
 })
