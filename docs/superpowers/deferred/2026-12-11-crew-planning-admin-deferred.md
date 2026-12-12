@@ -5,8 +5,8 @@ Plan : `docs/superpowers/plans/2026-12-11-crew-planning-admin.md` (branche `crew
 ## À décider à la démo
 
 - **« Jour hors festival » (spec §5.4)** : **résolu** (2026-12-11). Décision de l'utilisateur : « il n'est pas possible qu'il y ait des jours hors festival à partir de maintenant ». Le signalement est remplacé par un invariant serveur (créneaux uniquement sur les jours du festival, retrait d'un jour refusé tant qu'il porte des créneaux, rejeu tolérant). Voir spec §5.4.
-- **Filtres dans la vue Bénévoles.** Les puces de jours et « À compléter » y sont masquées (seule la recherche reste), parce qu'elles ne filtrent pas les personnes. Faut-il donner un sens aux jours, par exemple masquer les absents des jours choisis ?
-- **Puce « À compléter » pressée.** Elle garde l'icône `warning` au lieu de `check`, et la variante `--warning` pressée prend les couleurs d'accent. L'état reste lisible (gras + `aria-pressed`). Il faut l'aligner sur la règle du design system, ou documenter l'exception.
+- **Filtres dans la vue Bénévoles** : **résolu** (2026-12-11). Décision de l'utilisateur : la vue Bénévoles garde seulement la recherche (R31 accepté).
+- **Puce « À compléter » pressée** : **résolu** (2026-12-11). Toutes les puces pressées sont remplies en accent avec l'icône `check` ; l'icône `warning` n'apparaît que non pressée (commit f80525e).
 - Les Statistiques ignorent les filtres partagés. Un poste sans créneau affiche « 0 / 0 créneaux complets » en ton `warning`.
 
 ## Données et domaine
