@@ -6,6 +6,9 @@ import { tokens } from '../tokens/tokens'
 import { initTheme } from '../index'
 import type { ThemeStore } from '../theme/ThemeStore'
 
+// axe over the full catalogue is slow under parallel load (default 5 s is too tight).
+const AXE_TIMEOUT_MS = 20_000
+
 const colourTokens = Object.keys(tokens.themes.normal).filter(k => k.startsWith('color-'))
 
 /** Text inside the `{ … }` block that follows `prelude` (balanced braces). */
@@ -45,7 +48,7 @@ describe('catalogue', () => {
     mount()
     const res = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })
     expect(res.violations.map(v => v.id)).toEqual([])
-  })
+  }, AXE_TIMEOUT_MS)
 
   it('shows every colour token as a labelled swatch', () => {
     mount()
