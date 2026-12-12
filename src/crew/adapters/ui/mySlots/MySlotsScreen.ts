@@ -18,6 +18,7 @@ import './OpenSlotsDrawer'
 import { guardedButton } from './guardedButton'
 
 const REFRESH_MS = 60_000
+let nextNoticeId = 0
 
 function slotText(row: MySlotRow): string {
   return `${row.postName} · ${row.startTime}–${row.endTime}`
@@ -60,6 +61,9 @@ export class MySlotsScreen extends HTMLElement {
   private openDrawer?: { host: DsDrawer; content: OpenSlotsDrawer }
   private presenceDrawer?: { host: DsDrawer; editor: PresenceEditor }
   private isOnline = true
+  /** Whether the last render showed a linked volunteer: losing the link mid-session moves focus to the notice. */
+  private wasLinked = false
+  private readonly noticeId = `my-slots-notice-${nextNoticeId++}`
   private timer: ReturnType<typeof setInterval> | null = null
 
   set view(view: CrewView) {
@@ -125,10 +129,13 @@ export class MySlotsScreen extends HTMLElement {
           el('div', 'ds-list__actions', presenceButton))),
       )
     }
+    const lostLink = volunteerId === null && this.wasLinked
+    this.wasLinked = volunteerId !== null
     const focused = this.focusedAction()
     this.content.replaceChildren(...children)
-    if (focused) this.restoreFocus(focused, { fallback: true })
     this.refreshDrawers(volunteerId, newView)
+    if (lostLink) this.content.querySelector<HTMLElement>('.ds-notice__title')?.focus()
+    else if (focused) this.restoreFocus(focused, { fallback: true })
   }
 
   // --- drawers ------------------------------------------------------------------------------
@@ -155,7 +162,13 @@ export class MySlotsScreen extends HTMLElement {
    */
   private refreshDrawers(volunteerId: string | null, newView = false): void {
     const view = this.currentView
-    if (!view || volunteerId === null) return
+    if (!view) return
+    if (volunteerId === null) {
+      // No volunteer any more: every drawer action would be refused (forbidden).
+      this.changeFrom = null
+      for (const drawer of [this.changeDrawer, this.openDrawer, this.presenceDrawer]) drawer?.host.close()
+      return
+    }
     if (this.changeDrawer) {
       const from = this.changeFrom
       const stillMine = from !== null && (view.schedule?.assignments ?? []).some(a => a.slotId === from && a.volunteerId === volunteerId)
@@ -300,24 +313,26 @@ export class MySlotsScreen extends HTMLElement {
     heading.focus()
   }
 
-  private unlinkedNotice(): HTMLElement {
-    const notice = el('section', 'ds-notice ds-notice--info')
-    const icn = icon('info')
+  /** A design-system Message: icon and title carry the information, the section is named by its title. */
+  private notice(tone: 'info' | 'warning', title: string, body: string): HTMLElement {
+    const notice = el('section', `ds-notice ds-notice--${tone}`)
+    const icn = icon(tone)
     icn.classList.add('ds-notice__icon')
-    notice.append(
-      icn,
-      el('h3', 'ds-notice__title', "Ton compte n'est pas encore relié à un bénévole"),
-      el('p', 'ds-notice__body', 'Un·e responsable doit le relier depuis la page Admin.'),
-    )
+    const heading = el('h3', 'ds-notice__title', title)
+    heading.id = this.noticeId
+    heading.tabIndex = -1 // focused when the message appears mid-session (lost link)
+    notice.setAttribute('aria-labelledby', heading.id)
+    notice.append(icn, heading, el('p', 'ds-notice__body', body))
     return notice
   }
 
+  private unlinkedNotice(): HTMLElement {
+    return this.notice('info', "Ton compte n'est pas encore relié à un bénévole", 'Un·e responsable doit le relier depuis la page Admin.')
+  }
+
+  /** Not focused when it appears: the shell status already announces « Hors ligne », and a flapping link must not steal focus. */
   private offlineNotice(): HTMLElement {
-    const notice = el('section', 'ds-notice ds-notice--warning')
-    const icn = icon('warning')
-    icn.classList.add('ds-notice__icon')
-    notice.append(icn, el('p', 'ds-notice__body', 'Hors ligne : reconnecte-toi pour modifier tes créneaux'))
-    return notice
+    return this.notice('warning', 'Hors ligne', 'Hors ligne : reconnecte-toi pour modifier tes créneaux')
   }
 
   private nextCard(next: { row: MySlotRow; label: string | null } | null): HTMLElement {
@@ -349,6 +364,7 @@ export class MySlotsScreen extends HTMLElement {
     const text = slotText(row)
     const item = el('div', row.past ? 'ds-list__item ds-list__item--past' : 'ds-list__item', el('span', 'ds-list__title', text))
     if (row.location) item.append(el('span', 'ds-list__meta', row.location))
+    if (row.past) item.append(el('span', 'ds-list__meta', 'Terminé')) // the past state is never told by colour alone
     item.dataset.slotId = row.slotId
     if (row.past) {
       item.setAttribute('role', 'group')

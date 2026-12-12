@@ -478,6 +478,8 @@ describe('catalogue', () => {
     document.body.append(root)
     renderCatalogue(root)
     expect(root.querySelector('.ds-list__item--past')).not.toBeNull()
+    // The past state is also written, never told by colour alone.
+    expect(root.querySelector('.ds-list__item--past .ds-list__meta')!.textContent).toBe('Terminé')
   })
 
   it('initTheme applies the stored preference', () => {

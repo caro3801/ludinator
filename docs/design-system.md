@@ -154,7 +154,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 - **Ligne statique** : pour une ligne qui n'est qu'une information (ex. l'identité « Camille Admin / Admin » dans « Moi »), `.ds-list__item` se pose sur un `<div>` ; seuls `button.ds-list__item` et `a.ds-list__item` reçoivent pointeur et survol, une ligne statique n'a donc pas l'air cliquable.
 - a11y : l'élément principal est un vrai bouton/lien (ou un `<div>` pour une ligne statique, sans rôle ni focus) ; chaque action icône nomme l'élément concerné.
 
-- **Ligne passée** : `.ds-list__item--past` (sur la ligne, avec son `aria-label` terminé par « (passé) ») estompe le texte avec `--color-text-muted`, jamais avec `opacity` : la paire de contraste reste contrôlée.
+- **Ligne passée** : `.ds-list__item--past` (sur la ligne, avec son `aria-label` terminé par « (passé) ») estompe le texte avec `--color-text-muted`, jamais avec `opacity` : la paire de contraste reste contrôlée. L'état passé est **aussi écrit** dans un `.ds-list__meta` visible (« Terminé ») : l'estompage n'est qu'un renfort (en thème contraste, `--color-text-muted` vaut `--color-text`).
 
 ### Carte — classes `.ds-card`
 - Quand : regrouper un contenu mis en avant (ex. « prochain créneau »).

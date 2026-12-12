@@ -90,7 +90,7 @@ describe('MySlotsScreen', () => {
       r.querySelector('.ds-list__title')?.textContent, r.querySelector('.ds-list__meta')?.textContent ?? null,
     ])
     expect(rows).toEqual([
-      ['Accueil · 14:00–16:00', null], ['Bar · 18:00–20:00', 'Grande tente'], ['Bar · 12:00–14:00', 'Grande tente'],
+      ['Accueil · 14:00–16:00', 'Terminé'], ['Bar · 18:00–20:00', 'Grande tente'], ['Bar · 12:00–14:00', 'Grande tente'],
     ])
   })
 
@@ -101,6 +101,13 @@ describe('MySlotsScreen', () => {
     expect(accueil.getAttribute('aria-label')!.endsWith('(passé)')).toBe(true)
     const bar = screen.querySelector<HTMLElement>('[data-slot-id="bar-sam"]')!
     expect(bar.classList.contains('ds-list__item--past')).toBe(false)
+  })
+
+  it('says « Terminé » in visible text on a past row, not by colour alone', () => {
+    const screen = mount({ ...fixtureMySlots, posts: fixtureMySlots.posts.map(p => p.id === 'accueil' ? { ...p, location: 'Entrée' } : p) })
+    const metas = (id: string) => texts(screen.querySelector(`.ds-list__item[data-slot-id="${id}"]`)!.querySelectorAll('.ds-list__meta'))
+    expect(metas('accueil-sam')).toEqual(['Entrée', 'Terminé'])
+    expect(metas('bar-sam')).toEqual(['Grande tente'])
   })
 
   it('updates the relative label after a minute with the injected clock', () => {
@@ -177,6 +184,38 @@ describe('MySlotsScreen', () => {
     expect(notice.textContent).toContain("Ton compte n'est pas encore relié à un bénévole")
     expect(notice.textContent).toContain('Un·e responsable doit le relier depuis la page Admin.')
     expect(screen.querySelector('.ds-card, .ds-list, button')).toBeNull()
+  })
+
+  it('names the notices by their title (design-system Message contract)', () => {
+    for (const screen of [mount({ ...fixtureMySlots, accountLinks: [] }), mount(fixtureMySlots, () => NOON, false)]) {
+      const notice = screen.querySelector<HTMLElement>('.ds-notice')!
+      const title = notice.querySelector<HTMLElement>('.ds-notice__title')!
+      expect(title.id).not.toBe('')
+      expect(notice.getAttribute('aria-labelledby')).toBe(title.id)
+    }
+    const offline = document.querySelectorAll('my-slots-screen')[1]!.querySelector('.ds-notice--warning')!
+    expect(offline.querySelector('.ds-notice__title')!.textContent).toBe('Hors ligne')
+    expect(offline.querySelector('.ds-notice__body')!.textContent).toBe('Hors ligne : reconnecte-toi pour modifier tes créneaux')
+  })
+
+  it('moves focus to the unlinked notice title when the link disappears mid-session, not on first render', () => {
+    const first = mount({ ...fixtureMySlots, accountLinks: [] })
+    expect(first.contains(document.activeElement)).toBe(false)
+    document.body.replaceChildren()
+    const screen = mount()
+    screen.querySelector<HTMLButtonElement>('button[data-action="open-slots"]')!.focus()
+    screen.view = { ...fixtureMySlots, accountLinks: [] }
+    const title = screen.querySelector<HTMLElement>('.ds-notice__title')!
+    expect(title.tabIndex).toBe(-1)
+    expect(document.activeElement).toBe(title)
+  })
+
+  it('does not move focus to the offline notice when the connection drops', () => {
+    const screen = mount()
+    const open = screen.querySelector<HTMLButtonElement>('button[data-action="open-slots"]')!
+    open.focus()
+    screen.online = false
+    expect((document.activeElement as HTMLElement).dataset.action).toBe('open-slots')
   })
 
   it('shows the offline notice and disables every action button when offline', () => {
@@ -458,6 +497,17 @@ describe('MySlotsScreen', () => {
       const editor = drawer(screen, 'presence-editor').querySelector('presence-editor')!
       screen.view = { ...fixtureMySlots, presences: { lea: { samedi: { kind: 'absent' } } } }
       expect(editor.querySelector('[data-key="presence:samedi:absent"]')!.getAttribute('aria-checked')).toBe('true')
+    })
+
+    it('closes every open drawer when the account is unlinked', () => {
+      const screen = mount(withOpenSlot)
+      wire(screen)
+      screen.querySelector<HTMLButtonElement>('.ds-card button[data-action="change"]')!.click()
+      screen.querySelector<HTMLButtonElement>('button[data-action="edit-presence"]')!.click()
+      screen.querySelector<HTMLButtonElement>('button[data-action="open-slots"]')!.click()
+      screen.view = { ...withOpenSlot, accountLinks: [] }
+      const open = [...screen.querySelectorAll('dialog')].filter(d => (d as HTMLDialogElement).open)
+      expect(open).toHaveLength(0)
     })
 
     it('has no axe violation with all three drawers open', async () => {
