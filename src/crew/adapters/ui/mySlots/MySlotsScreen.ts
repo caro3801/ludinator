@@ -64,7 +64,7 @@ export class MySlotsScreen extends HTMLElement {
 
   set view(view: CrewView) {
     this.currentView = view
-    this.render()
+    this.render({ newView: true })
   }
 
   get view(): CrewView | null {
@@ -72,6 +72,7 @@ export class MySlotsScreen extends HTMLElement {
   }
 
   set online(online: boolean) {
+    if (online === this.isOnline) return
     this.isOnline = online
     this.render()
   }
@@ -91,7 +92,8 @@ export class MySlotsScreen extends HTMLElement {
     this.timer = null
   }
 
-  private render(): void {
+  /** `newView`: a projected state arrived (only then is the presence editor refilled, see refreshDrawers). */
+  private render({ newView = false }: { newView?: boolean } = {}): void {
     if (!this.isConnected || !this.currentView) return
     const view = this.currentView
     const first = this.userName.trim().split(/\s+/)[0] ?? ''
@@ -128,7 +130,7 @@ export class MySlotsScreen extends HTMLElement {
     const focused = this.focusedAction()
     this.content.replaceChildren(...children)
     if (focused) this.restoreFocus(focused)
-    this.refreshDrawers(volunteerId)
+    this.refreshDrawers(volunteerId, newView)
   }
 
   // --- drawers ------------------------------------------------------------------------------
@@ -148,8 +150,12 @@ export class MySlotsScreen extends HTMLElement {
     return host
   }
 
-  /** Keeps every created drawer in line with the latest view and connection state. */
-  private refreshDrawers(volunteerId: string | null): void {
+  /**
+   * Keeps every created drawer in line with the latest view and connection state. The presence editor
+   * is refilled only from a new projected view: its optimistic choice must survive connection, busy and
+   * ticker renders (ws.send notifies the connection state synchronously when it queues the command).
+   */
+  private refreshDrawers(volunteerId: string | null, newView = false): void {
     const view = this.currentView
     if (!view || volunteerId === null) return
     if (this.changeDrawer) {
@@ -163,7 +169,7 @@ export class MySlotsScreen extends HTMLElement {
       this.openDrawer.content.slots = openSlots(view, volunteerId)
       this.openDrawer.content.online = this.isOnline
     }
-    if (this.presenceDrawer) this.fillPresence(this.presenceDrawer.editor, view, volunteerId)
+    if (this.presenceDrawer && newView) this.fillPresence(this.presenceDrawer.editor, view, volunteerId)
   }
 
   private fillPresence(editor: PresenceEditor, view: CrewView, volunteerId: string): void {

@@ -354,6 +354,31 @@ describe('MySlotsScreen', () => {
       expect(presences).toEqual([{ volunteerId: 'lea', day: 'dimanche', presence: { kind: 'range', from: '10:00', to: '18:00' } }])
     })
 
+    it('keeps the chosen presence while the command is queued and the connection flips (ws.send notifies at once)', () => {
+      const screen = mount()
+      wire(screen)
+      // As in production: ws.send queues offline and notifies the connection state synchronously.
+      screen.sendPresence = () => { screen.online = false; return Promise.resolve({}) }
+      screen.querySelector<HTMLButtonElement>('button[data-action="edit-presence"]')!.click()
+      const editor = drawer(screen, 'presence-editor').querySelector('presence-editor')!
+      const absent = () => editor.querySelector<HTMLButtonElement>('[data-key="presence:dimanche:absent"]')!
+      absent().click()
+      expect(absent().getAttribute('aria-checked')).toBe('true')
+      vi.advanceTimersByTime(60_000) // a ticker render is not a projected state either
+      expect(absent().getAttribute('aria-checked')).toBe('true')
+      screen.view = { ...fixtureMySlots, presences: { lea: { dimanche: { kind: 'absent' } } } }
+      expect(absent().getAttribute('aria-checked')).toBe('true')
+    })
+
+    it('a new projected view still refills the presence editor', () => {
+      const screen = mount()
+      wire(screen)
+      screen.querySelector<HTMLButtonElement>('button[data-action="edit-presence"]')!.click()
+      const editor = drawer(screen, 'presence-editor').querySelector('presence-editor')!
+      screen.view = { ...fixtureMySlots, presences: { lea: { samedi: { kind: 'absent' } } } }
+      expect(editor.querySelector('[data-key="presence:samedi:absent"]')!.getAttribute('aria-checked')).toBe('true')
+    })
+
     it('has no axe violation with all three drawers open', async () => {
       vi.useRealTimers()
       const screen = mount(withOpenSlot)
