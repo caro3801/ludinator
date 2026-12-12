@@ -4,6 +4,7 @@ import { CrewProjection } from './CrewProjection'
 import { EventStore } from '../EventStore'
 import { CURRENT_EDITION } from '../../shared/edition'
 import { ValidationError } from '../../crew/domain/errors/ValidationError'
+import { ConflictError } from '../../crew/domain/errors/ConflictError'
 import { BadRequestError } from '../BadRequestError'
 import type { Actor } from '../auth/domain/Actor'
 
@@ -474,52 +475,52 @@ describe('CrewCommandHandler', () => {
     })
 
     describe('MoveToSlot', () => {
-      let bar2Slot: string, otherSlot: string
+      let accueilSlot: string, cuisineSlot: string
       beforeEach(async () => {
         // slotId = Bar samedi 19:00-21:00 (min 2). Add Accueil samedi 20:00-22:00 (min 2) and Cuisine samedi 21:30-23:00.
         await run('CreatePost', { name: 'Accueil', minVolunteers: 2 })
         const accueilId = projection.rebuild().posts[1].id
         await run('AddSlotToPost', { postId: accueilId, day: 'samedi', startTime: '20:00', endTime: '22:00' })
-        bar2Slot = projection.rebuild().posts[1].slots[0].id
+        accueilSlot = projection.rebuild().posts[1].slots[0].id
         await run('CreatePost', { name: 'Cuisine', minVolunteers: 1 })
         const cuisineId = projection.rebuild().posts[2].id
         await run('AddSlotToPost', { postId: cuisineId, day: 'samedi', startTime: '21:30', endTime: '23:00' })
-        otherSlot = projection.rebuild().posts[2].slots[0].id
+        cuisineSlot = projection.rebuild().posts[2].slots[0].id
       })
       const slotsOfTom = () => (projection.rebuild().schedule?.assignments ?? []).filter((a: { volunteerId: string }) => a.volunteerId === tomId).map((a: { slotId: string }) => a.slotId)
 
       it('moves the volunteer linked to the account, ignoring the overlap with the slot left', async () => {
         await run('TakeSlot', { slotId }, STAFF)
-        const event = await run('MoveToSlot', { fromSlotId: slotId, toSlotId: bar2Slot, volunteerId: leaId }, STAFF)
+        const event = await run('MoveToSlot', { fromSlotId: slotId, toSlotId: accueilSlot, volunteerId: leaId }, STAFF)
         expect(event.type).toBe('VolunteerMoved')
-        expect(slotsOfTom()).toEqual([bar2Slot])
+        expect(slotsOfTom()).toEqual([accueilSlot])
       })
 
       it('a full target is refused with slot-full and the volunteer stays on the origin slot after replay', async () => {
         await run('TakeSlot', { slotId }, STAFF)
-        await run('AssignVolunteer', { volunteerId: leaId, slotId: bar2Slot })
+        await run('AssignVolunteer', { volunteerId: leaId, slotId: accueilSlot })
         await run('CreateVolunteer', { name: 'Inès' })
         const inesId = projection.rebuild().volunteers[2].id
-        await run('AssignVolunteer', { volunteerId: inesId, slotId: bar2Slot })
+        await run('AssignVolunteer', { volunteerId: inesId, slotId: accueilSlot })
         const before = store.replayModule('crew').length
-        await expect(handler.execute('MoveToSlot', { fromSlotId: slotId, toSlotId: bar2Slot }, STAFF)).rejects.toThrow('slot-full')
+        await expect(handler.execute('MoveToSlot', { fromSlotId: slotId, toSlotId: accueilSlot }, STAFF)).rejects.toThrow('slot-full')
         expect(store.replayModule('crew').length).toBe(before)
         expect(slotsOfTom()).toEqual([slotId])
       })
 
       it('a target overlapping a third slot of the volunteer is refused with a conflict', async () => {
         await run('TakeSlot', { slotId }, STAFF)
-        await run('TakeSlot', { slotId: otherSlot }, STAFF)
+        await run('TakeSlot', { slotId: cuisineSlot }, STAFF)
         // Accueil 20-22 overlaps Cuisine 21:30-23
-        await expect(handler.execute('MoveToSlot', { fromSlotId: slotId, toSlotId: bar2Slot }, STAFF)).rejects.toThrow()
-        expect(slotsOfTom().sort()).toEqual([slotId, otherSlot].sort())
+        await expect(handler.execute('MoveToSlot', { fromSlotId: slotId, toSlotId: accueilSlot }, STAFF)).rejects.toBeInstanceOf(ConflictError)
+        expect(slotsOfTom().sort()).toEqual([slotId, cuisineSlot].sort())
       })
 
       it('refuses when not on the origin slot, an unknown target, an account without link and a bad payload', async () => {
-        await expect(handler.execute('MoveToSlot', { fromSlotId: slotId, toSlotId: bar2Slot }, STAFF)).rejects.toThrow('not assigned')
+        await expect(handler.execute('MoveToSlot', { fromSlotId: slotId, toSlotId: accueilSlot }, STAFF)).rejects.toThrow('not assigned')
         await run('TakeSlot', { slotId }, STAFF)
         await expect(handler.execute('MoveToSlot', { fromSlotId: slotId, toSlotId: 'nope' }, STAFF)).rejects.toThrow('Slot not found')
-        await expect(handler.execute('MoveToSlot', { fromSlotId: slotId, toSlotId: bar2Slot }, { id: 'u-nobody', role: 'staff' })).rejects.toThrow('forbidden')
+        await expect(handler.execute('MoveToSlot', { fromSlotId: slotId, toSlotId: accueilSlot }, { id: 'u-nobody', role: 'staff' })).rejects.toThrow('forbidden')
         await expect(handler.execute('MoveToSlot', { fromSlotId: slotId }, STAFF)).rejects.toBeInstanceOf(BadRequestError)
       })
 
@@ -527,8 +528,8 @@ describe('CrewCommandHandler', () => {
         await run('TakeSlot', { slotId }, STAFF)
         const oldState = projection.rebuild()
         expect(oldState.schedule?.assignments).toHaveLength(1)
-        await run('MoveToSlot', { fromSlotId: slotId, toSlotId: bar2Slot }, STAFF)
-        expect(projection.rebuild().schedule?.assignments.map((a: { slotId: string }) => a.slotId)).toEqual([bar2Slot])
+        await run('MoveToSlot', { fromSlotId: slotId, toSlotId: accueilSlot }, STAFF)
+        expect(projection.rebuild().schedule?.assignments.map((a: { slotId: string }) => a.slotId)).toEqual([accueilSlot])
       })
     })
 

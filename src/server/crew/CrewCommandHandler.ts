@@ -150,6 +150,23 @@ export class CrewCommandHandler {
     return id
   }
 
+  /** The volunteer linked to the connected account; ForbiddenError without a link or when it points to no volunteer. */
+  #ownVolunteer(state: CrewState, actor: Actor): Volunteer {
+    const id = this.#ownVolunteerId(state, actor)
+    const volunteer = state.volunteers.find((v) => v.id === id)
+    if (!volunteer) throw new ForbiddenError()
+    return volunteer
+  }
+
+  /** The slot with this id and the post that owns it; `Slot not found: <id>` otherwise. */
+  #findSlot(state: CrewState, slotId: string): { post: Post; slot: CrewSlot } {
+    for (const post of state.posts) {
+      const slot = post.slots.find((s) => s.id === slotId)
+      if (slot) return { post, slot }
+    }
+    throw new Error(`Slot not found: ${slotId}`)
+  }
+
   /**
    * Execute a command and return the domain event
    */
@@ -233,12 +250,8 @@ export class CrewCommandHandler {
         const p = payload as AssignVolunteerPayload
         const volunteer = state.volunteers.find((v) => v.id === p.volunteerId)
         if (!volunteer) throw new Error(`Volunteer not found: ${p.volunteerId}`)
-        let slot: { id: CrewSlotId; postId: PostId; window: TimeWindow } | null = null
-        for (const post of state.posts) {
-          const found = post.slots.find((s) => s.id === p.slotId)
-          if (found) { slot = { id: found.id, postId: post.id, window: found.window }; break }
-        }
-        if (!slot) throw new Error(`Slot not found: ${p.slotId}`)
+        const { post, slot: found } = this.#findSlot(state, p.slotId)
+        const slot = { id: found.id, postId: post.id, window: found.window }
         return new AssignVolunteer().execute({ volunteer, slot, schedule: state.schedule, editionId: EDITION_ID, posts: state.posts })
       }
 
@@ -250,19 +263,12 @@ export class CrewCommandHandler {
 
       case 'TakeSlot': {
         const p = payload as TakeSlotPayload
-        const volunteerId = this.#ownVolunteerId(state, actor)
-        const volunteer = state.volunteers.find((v) => v.id === volunteerId)
-        if (!volunteer) throw new ForbiddenError()
-        for (const post of state.posts) {
-          const slot = post.slots.find((s) => s.id === p.slotId)
-          if (slot) {
-            return new TakeSlot().execute({
-              volunteer, slot: { id: slot.id, window: slot.window }, post: { minVolunteers: post.minVolunteers },
-              schedule: state.schedule, windows: windowsOfPosts(state.posts), editionId: EDITION_ID,
-            })
-          }
-        }
-        throw new Error(`Slot not found: ${p.slotId}`)
+        const volunteer = this.#ownVolunteer(state, actor)
+        const { post, slot } = this.#findSlot(state, p.slotId)
+        return new TakeSlot().execute({
+          volunteer, slot: { id: slot.id, window: slot.window }, post: { minVolunteers: post.minVolunteers },
+          schedule: state.schedule, windows: windowsOfPosts(state.posts), editionId: EDITION_ID,
+        })
       }
 
       case 'LeaveSlot': {
@@ -274,20 +280,13 @@ export class CrewCommandHandler {
 
       case 'MoveToSlot': {
         const p = payload as MoveToSlotPayload
-        const volunteerId = this.#ownVolunteerId(state, actor)
-        const volunteer = state.volunteers.find((v) => v.id === volunteerId)
-        if (!volunteer) throw new ForbiddenError()
+        const volunteer = this.#ownVolunteer(state, actor)
         if (!state.schedule) throw new ValidationError('not assigned')
-        for (const post of state.posts) {
-          const slot = post.slots.find((s) => s.id === p.toSlotId)
-          if (slot) {
-            return new MoveToSlot().execute({
-              volunteer, fromSlotId: p.fromSlotId, toSlot: { id: slot.id, window: slot.window }, toPost: { minVolunteers: post.minVolunteers },
-              schedule: state.schedule, windows: windowsOfPosts(state.posts), editionId: EDITION_ID,
-            })
-          }
-        }
-        throw new Error(`Slot not found: ${p.toSlotId}`)
+        const { post, slot } = this.#findSlot(state, p.toSlotId)
+        return new MoveToSlot().execute({
+          volunteer, fromSlotId: p.fromSlotId, toSlot: { id: slot.id, window: slot.window }, toPost: { minVolunteers: post.minVolunteers },
+          schedule: state.schedule, windows: windowsOfPosts(state.posts), editionId: EDITION_ID,
+        })
       }
 
       case 'CopySlotsToPost': {
