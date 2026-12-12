@@ -15,6 +15,7 @@ import { ChangeSlotDrawer } from './ChangeSlotDrawer'
 import './ChangeSlotDrawer'
 import { OpenSlotsDrawer } from './OpenSlotsDrawer'
 import './OpenSlotsDrawer'
+import { guardedButton } from './guardedButton'
 
 const REFRESH_MS = 60_000
 
@@ -26,18 +27,17 @@ function windowText(row: { postName: string; startTime: string; endTime: string 
   return `${row.postName} ${row.startTime}–${row.endTime}`
 }
 
-function actionButton(label: string, action: string, variant: string, enabled: boolean): HTMLButtonElement {
-  const b = el('button', `ds-button ds-button--${variant}`, label)
-  b.type = 'button'
+function actionButton(label: string, action: string, variant: string, enabled: boolean, run: () => void): HTMLButtonElement {
+  const b = guardedButton(label, variant, enabled, run)
   b.dataset.action = action
-  b.disabled = !enabled
   return b
 }
 
 /**
  * « Mes créneaux »: the staff landing screen. Shows the next slot, the volunteer's slots by day, the
  * open slots entry and their presence. Action buttons carry `data-action`
- * (`change`, `leave`, `open-slots`, `edit-presence`); all but the presence one are disabled offline and while sending.
+ * (`change`, `leave`, `open-slots`, `edit-presence`); all but the presence one are unavailable offline and
+ * while sending (aria-disabled, still focusable, so keyboard focus survives every re-render).
  */
 export class MySlotsScreen extends HTMLElement {
   accountId = ''
@@ -116,10 +116,8 @@ export class MySlotsScreen extends HTMLElement {
           el('ul', 'ds-list', ...day.rows.map(row => el('li', undefined, this.row(row), ...(row.past ? [] : [el('div', 'ds-list__actions', this.leaveButton(row, 'row'))])))),
         )
       }
-      const openButton = actionButton(`Créneaux à pourvoir (${openSlots(view, volunteerId).length})`, 'open-slots', 'secondary', this.isOnline)
-      openButton.addEventListener('click', () => this.openOpenSlots(openButton))
-      const presenceButton = actionButton('Modifier', 'edit-presence', 'ghost', true)
-      presenceButton.addEventListener('click', () => this.openPresence(presenceButton))
+      const openButton: HTMLButtonElement = actionButton(`Créneaux à pourvoir (${openSlots(view, volunteerId).length})`, 'open-slots', 'secondary', this.isOnline, () => this.openOpenSlots(openButton))
+      const presenceButton: HTMLButtonElement = actionButton('Modifier', 'edit-presence', 'ghost', true, () => this.openPresence(presenceButton))
       children.push(
         openButton,
         el('ul', 'ds-list', el('li', undefined,
@@ -129,7 +127,7 @@ export class MySlotsScreen extends HTMLElement {
     }
     const focused = this.focusedAction()
     this.content.replaceChildren(...children)
-    if (focused) this.restoreFocus(focused)
+    if (focused) this.restoreFocus(focused, { fallback: true })
     this.refreshDrawers(volunteerId, newView)
   }
 
@@ -287,10 +285,19 @@ export class MySlotsScreen extends HTMLElement {
     return { action: active.dataset.action, slotId: active.dataset.slotId, where: active.dataset.where }
   }
 
-  private restoreFocus({ action, slotId, where }: { action: string; slotId?: string; where?: string }): void {
+  /**
+   * Focuses the action button matching `data-action` (+ slot, + place). With `fallback`, a button that
+   * is gone (e.g. its row was left) hands focus to the screen heading rather than to <body>.
+   */
+  private restoreFocus({ action, slotId, where }: { action: string; slotId?: string; where?: string }, { fallback = false } = {}): void {
     const candidates = [...this.querySelectorAll<HTMLElement>('button[data-action]')]
-    const target = candidates.find(b => b.dataset.action === action && b.dataset.slotId === slotId && b.dataset.where === where && !(b as HTMLButtonElement).disabled)
-    target?.focus()
+    const target = candidates.find(b => b.dataset.action === action && b.dataset.slotId === slotId && b.dataset.where === where)
+    if (target) return target.focus()
+    if (!fallback) return
+    const heading = this.content.querySelector<HTMLElement>('h2')
+    if (!heading) return
+    heading.tabIndex = -1
+    heading.focus()
   }
 
   private unlinkedNotice(): HTMLElement {
@@ -324,19 +331,17 @@ export class MySlotsScreen extends HTMLElement {
     card.append(el('p', 'ds-card__text', slotText(row)))
     if (row.location) card.append(el('p', 'ds-card__meta', row.location))
     card.append(el('p', 'ds-card__meta', row.colleagues.length > 0 ? `Avec ${row.colleagues.join(', ')}` : 'Seul·e sur ce créneau'))
-    const change = actionButton('Changer', 'change', 'secondary', this.isOnline)
+    const change: HTMLButtonElement = actionButton('Changer', 'change', 'secondary', this.isOnline, () => this.openChange(row.slotId, change))
     change.dataset.slotId = row.slotId
-    change.addEventListener('click', () => this.openChange(row.slotId, change))
     card.append(el('div', 'ds-card__actions', change, this.leaveButton(row, 'card')))
     return card
   }
 
   private leaveButton(row: MySlotRow, where: 'card' | 'row'): HTMLButtonElement {
-    const leave = actionButton('Me retirer', 'leave', 'ghost', this.isOnline && !this.busy.has(`leave:${row.slotId}`))
+    const leave = actionButton('Me retirer', 'leave', 'ghost', this.isOnline && !this.busy.has(`leave:${row.slotId}`), () => { void this.leave(row.slotId) })
     leave.dataset.slotId = row.slotId
     leave.dataset.where = where
     leave.setAttribute('aria-label', `Me retirer de ${row.postName} ${row.day} ${row.startTime}–${row.endTime}`)
-    leave.addEventListener('click', () => { void this.leave(row.slotId) })
     return leave
   }
 

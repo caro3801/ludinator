@@ -31,6 +31,8 @@ const withOpenSlot: CrewView = {
 
 const texts = (nodes: Iterable<Element>) => [...nodes].map(n => n.textContent?.replace(/\s+/g, ' ').trim())
 const buttons = (root: Element) => [...root.querySelectorAll('button')]
+/** Unavailable buttons stay focusable (aria-disabled + click guard), so keyboard focus survives busy and offline. */
+const unavailable = (b: HTMLButtonElement) => b.getAttribute('aria-disabled') === 'true'
 
 beforeAll(() => {
   // jsdom has no showModal: same minimal stand-in as DsDrawer.test.ts.
@@ -124,8 +126,41 @@ describe('MySlotsScreen', () => {
   it('keeps focus on the open-slots button when the online state changes', () => {
     const screen = mount()
     screen.querySelector<HTMLButtonElement>('button[data-action="open-slots"]')!.focus()
+    screen.online = false
+    expect((document.activeElement as HTMLElement).dataset.action).toBe('open-slots')
     screen.online = true
     expect((document.activeElement as HTMLElement).dataset.action).toBe('open-slots')
+  })
+
+  it('keeps focus on Changer and Me retirer when going offline', () => {
+    const screen = mount()
+    for (const action of ['change', 'leave']) {
+      screen.online = true
+      screen.querySelector<HTMLButtonElement>(`.ds-card button[data-action="${action}"]`)!.focus()
+      screen.online = false
+      const active = document.activeElement as HTMLButtonElement
+      expect(active.dataset.action).toBe(action)
+      expect(screen.contains(active)).toBe(true)
+      expect(unavailable(active)).toBe(true)
+    }
+  })
+
+  it('an unavailable button does nothing when clicked', () => {
+    const screen = mount(fixtureMySlots, () => NOON, false)
+    const sent: string[] = []
+    screen.send = action => { sent.push(action); return Promise.resolve({}) }
+    screen.querySelector<HTMLButtonElement>('.ds-card button[data-action="leave"]')!.click()
+    screen.querySelector<HTMLButtonElement>('.ds-card button[data-action="change"]')!.click()
+    screen.querySelector<HTMLButtonElement>('button[data-action="open-slots"]')!.click()
+    expect(sent).toEqual([])
+    expect(screen.querySelector('ds-drawer')).toBeNull()
+  })
+
+  it('moves focus to the heading when the focused button disappears', () => {
+    const screen = mount()
+    screen.querySelector<HTMLButtonElement>('button[aria-label="Me retirer de Bar dimanche 12:00–14:00"]')!.focus()
+    screen.view = { ...fixtureMySlots, schedule: { ...fixtureMySlots.schedule!, assignments: fixtureMySlots.schedule!.assignments.filter(a => a.slotId !== 'bar-dim') } }
+    expect(document.activeElement).toBe(screen.querySelector('h2'))
   })
 
   it('removes the timer when detached', () => {
@@ -150,11 +185,12 @@ describe('MySlotsScreen', () => {
     const all = buttons(screen)
     expect(texts(all)).toEqual(['Changer', 'Me retirer', 'Me retirer', 'Me retirer', 'Créneaux à pourvoir (1)', 'Modifier'])
     const presence = all.find(b => b.dataset.action === 'edit-presence')!
-    expect(all.filter(b => b !== presence).every(b => b.disabled)).toBe(true)
-    expect(presence.disabled).toBe(false)
+    expect(all.filter(b => b !== presence).every(unavailable)).toBe(true)
+    expect(unavailable(presence)).toBe(false)
+    expect(all.some(b => b.disabled)).toBe(false)
     screen.online = true
     expect(screen.querySelector('.ds-notice--warning')).toBeNull()
-    expect(buttons(screen).every(b => !b.disabled)).toBe(true)
+    expect(buttons(screen).some(unavailable)).toBe(false)
   })
 
   it('has no relative label and nothing dimmed without festival days', () => {
@@ -250,10 +286,24 @@ describe('MySlotsScreen', () => {
       b.click()
       b.click()
       expect(sent).toHaveLength(1)
-      expect(byLabel(screen, 'Me retirer de Bar samedi 18:00–20:00').disabled).toBe(true)
+      expect(unavailable(byLabel(screen, 'Me retirer de Bar samedi 18:00–20:00'))).toBe(true)
       release()
       await flush()
-      expect(byLabel(screen, 'Me retirer de Bar samedi 18:00–20:00').disabled).toBe(false)
+      expect(unavailable(byLabel(screen, 'Me retirer de Bar samedi 18:00–20:00'))).toBe(false)
+    })
+
+    it('keyboard focus stays on Me retirer while sending and after a failure', async () => {
+      const screen = mount()
+      let fail: () => void = () => {}
+      wire(screen, () => new Promise((_, reject) => { fail = () => reject(new Error('slot-full')) }))
+      const label = 'Me retirer de Bar samedi 18:00–20:00'
+      byLabel(screen, label).focus()
+      byLabel(screen, label).click()
+      expect(document.activeElement).toBe(byLabel(screen, label))
+      fail()
+      await flush()
+      expect(document.activeElement).toBe(byLabel(screen, label))
+      expect(unavailable(byLabel(screen, label))).toBe(false)
     })
 
     it('Changer lists the candidates, Je prends celui-ci sends MoveToSlot and closes', async () => {
@@ -333,7 +383,38 @@ describe('MySlotsScreen', () => {
       const screen = mount(withOpenSlot)
       screen.querySelector<HTMLButtonElement>('button[data-action="open-slots"]')!.click()
       screen.online = false
-      expect(byLabel(drawer(screen, 'open-slots-drawer'), 'Je prends Cuisine dimanche 16:00–18:00').disabled).toBe(true)
+      expect(unavailable(byLabel(drawer(screen, 'open-slots-drawer'), 'Je prends Cuisine dimanche 16:00–18:00'))).toBe(true)
+    })
+
+    it('focus stays on Je prends across a new view, an online toggle and a ticker render', () => {
+      const screen = mount(withOpenSlot)
+      wire(screen)
+      screen.querySelector<HTMLButtonElement>('button[data-action="open-slots"]')!.click()
+      const d = drawer(screen, 'open-slots-drawer')
+      const label = 'Je prends Cuisine dimanche 16:00–18:00'
+      byLabel(d, label).focus()
+      screen.view = { ...withOpenSlot }
+      expect(document.activeElement).toBe(byLabel(d, label))
+      screen.online = false
+      expect(document.activeElement).toBe(byLabel(d, label))
+      screen.online = true
+      vi.advanceTimersByTime(60_000)
+      expect(document.activeElement).toBe(byLabel(d, label))
+    })
+
+    it('focus stays on Je prends celui-ci across a new view and an online toggle', () => {
+      const view: CrewView = structuredClone(withOpenSlot)
+      view.posts.push({ id: 'accueil2', name: 'Accueil', minVolunteers: 2, location: '', slots: [{ id: 'acc-sam', postId: 'accueil2', window: { day: 'samedi', startTime: '19:00', endTime: '21:00' } }] })
+      const screen = mount(view)
+      wire(screen)
+      screen.querySelector<HTMLButtonElement>('.ds-card button[data-action="change"]')!.click()
+      const d = drawer(screen, 'change-slot-drawer')
+      const pick = () => d.querySelector<HTMLButtonElement>('button[data-key="move:acc-sam"]')!
+      pick().focus()
+      screen.view = structuredClone(view)
+      expect(document.activeElement).toBe(pick())
+      screen.online = false
+      expect(document.activeElement).toBe(pick())
     })
 
     it('an open drawer survives a refresh tick', () => {

@@ -806,16 +806,17 @@ describe('CrewPlanningScreen: « Mes créneaux »', () => {
     expect(sendPresence).not.toHaveBeenCalled()
   })
 
-  it('disables the slot actions on connection loss and re-enables them on return', () => {
+  it('makes the slot actions unavailable on connection loss and available again on return', () => {
     const screen = mountAs('staff', 'u-lea')
     const actions = () => [...mine(screen).querySelectorAll<HTMLButtonElement>('button[data-action="leave"], button[data-action="open-slots"]')]
+    const unavailable = (b: HTMLButtonElement) => b.getAttribute('aria-disabled') === 'true'
     expect(actions().length).toBeGreaterThan(0)
-    expect(actions().every(b => !b.disabled)).toBe(true)
+    expect(actions().some(unavailable)).toBe(false)
     screen.mySlots.online = false
-    expect(actions().every(b => b.disabled)).toBe(true)
+    expect(actions().every(unavailable)).toBe(true)
     expect(mine(screen).textContent).toContain('Hors ligne : reconnecte-toi pour modifier tes créneaux')
     screen.mySlots.online = true
-    expect(actions().every(b => !b.disabled)).toBe(true)
+    expect(actions().some(unavailable)).toBe(false)
   })
 
   it('has no axe violation and no style attribute on « Mes créneaux »', async () => {
