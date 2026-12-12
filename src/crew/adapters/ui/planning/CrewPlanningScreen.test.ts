@@ -742,6 +742,31 @@ describe('CrewPlanningScreen: « Mes créneaux »', () => {
   const options = (screen: ParentNode) => [...crewSegmented(screen).querySelectorAll('button')].map(b => b.textContent?.trim())
   const mine = (screen: ParentNode) => screen.querySelector('my-slots-screen') as HTMLElement
 
+  it('lands the staff on « Mes créneaux » when the user is set after attach, before any view (as wireCrew does)', () => {
+    const screen = document.createElement('crew-planning-screen') as CrewPlanningScreen
+    screen.toast = vi.fn()
+    document.body.append(screen)
+    screen.readonly = true
+    screen.user = { id: 'u-lea', name: 'Léa Martin', role: 'staff' }
+    expect(options(screen)).toEqual(['Mes créneaux', 'Planning', 'Statistiques'])
+    expect(crewSegmented(screen).getAttribute('value')).toBe('mine')
+    expect(mine(screen).closest('[hidden]')).toBeNull()
+    expect(screen.querySelector('posts-view-list')!.closest('[hidden]')).not.toBeNull()
+    screen.mySlots.now = () => NOON
+    screen.view = fixtureMySlots
+    expect(crewSegmented(screen).getAttribute('value')).toBe('mine')
+    expect(mine(screen).querySelector('h2')!.textContent).toBe('Bonjour Léa')
+  })
+
+  it('keeps an admin on the Planning before any view', () => {
+    const screen = document.createElement('crew-planning-screen') as CrewPlanningScreen
+    screen.toast = vi.fn()
+    document.body.append(screen)
+    screen.user = { id: 'u-lea', name: 'Léa Martin', role: 'admin' }
+    expect(options(screen)).toEqual(['Planning', 'Statistiques'])
+    expect(crewSegmented(screen).getAttribute('value')).toBe('planning')
+  })
+
   it('lands the staff on « Mes créneaux », listed first', () => {
     const screen = mountAs('staff', 'u-lea')
     expect(options(screen)).toEqual(['Mes créneaux', 'Planning', 'Statistiques'])

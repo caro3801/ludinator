@@ -53,6 +53,33 @@ describe('wireCrew', () => {
     const ws = new FakeWs()
     const screen = mount('staff', ws)
     expect(ws.onState).toHaveBeenCalledWith('crew', expect.any(Function))
+    const onCrewState = ws.onState.mock.calls.find(([module]) => module === 'crew')![1] as (data: unknown) => void
+    // A raw projected state, as broadcast: posts without a location, no presences nor edition days.
+    onCrewState({
+      volunteers: [{ id: 'lea', name: 'Léa Martin' }],
+      posts: [{ id: 'bar', name: 'Bar', minVolunteers: 2, slots: [] }],
+      schedule: { assignments: [] },
+      accountLinks: [{ accountId: 'u-lea', volunteerId: 'lea' }],
+    })
+    expect(screen.mySlots.view).toEqual(expect.objectContaining({
+      accountLinks: [{ accountId: 'u-lea', volunteerId: 'lea' }],
+      posts: [{ id: 'bar', name: 'Bar', minVolunteers: 2, location: '', slots: [] }],
+      presences: {},
+      editionDays: [],
+    }))
+    expect(screen.mySlots.querySelector('h2')!.textContent).toBe('Bonjour Léa')
+    expect(screen.mySlots.textContent).toContain("Tu n'as pas encore de créneau.")
+  })
+
+  it('shows the staff « Mes créneaux » as soon as the user is set, before any state', () => {
+    const ws = new FakeWs()
+    const screen = mount('staff', ws)
+    const crew = screen.querySelector('ds-segmented')!
+    expect([...crew.querySelectorAll('button')].map(b => b.textContent?.trim())).toEqual(['Mes créneaux', 'Planning', 'Statistiques'])
+    expect(crew.getAttribute('value')).toBe('mine')
+    expect(screen.mySlots.isConnected).toBe(true)
+    expect(screen.mySlots.closest('[hidden]')).toBeNull()
+    expect(screen.querySelector('posts-view-list')!.closest('[hidden]')).not.toBeNull()
   })
 
   it('leaves the offline queue empty when an action is attempted without a connection', async () => {

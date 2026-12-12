@@ -111,6 +111,8 @@ export class CrewPlanningScreen extends HTMLElement {
     this.mySlots.accountId = user.id
     this.mySlots.userName = user.name
     if (first && user.role === 'staff') this.section = 'mine'
+    // Not only in update(): it waits for a view, and the staff must land on « Mes créneaux » before the first state.
+    this.syncSections()
     this.update()
   }
 
