@@ -283,6 +283,15 @@ describe('ConnectionGateway', () => {
     expect(anonymous.sent).toEqual([])
   })
 
+  it('admin/ResetModule keeps the journal: the broadcast Fest state is empty, the events stay', async () => {
+    const admin = await connect('admin-token')
+    await gateway.message(admin, cmd('c1', 'fest', 'CreateActivity', { name: 'Quiz', location: null }))
+    admin.sent.length = 0
+    await gateway.message(admin, cmd('x1', 'admin', 'ResetModule', { module: 'fest' }))
+    expect(admin.sent.find(m => m.module === 'fest')).toMatchObject({ data: { activities: [] } })
+    expect(store.replayModule('fest')).toHaveLength(1)
+  })
+
   it('admin/ResetModule with an unknown module is a bad-request', async () => {
     const admin = await connect('admin-token')
     await gateway.message(admin, cmd('x1', 'admin', 'ResetModule', { module: 'admin' }))

@@ -91,4 +91,41 @@ describe('CommandDispatcher', () => {
     expect(spy).toHaveBeenCalledWith('CreateActivity', { name: 'Quiz', location: null }, actor)
     spy.mockRestore()
   })
+  describe('event effects', () => {
+    const withEffects = (name: string, registrationId: string) => ({
+      type: 'Probe', module: 'fest', aggregateId: null, payload: { registrationId }, occurredAt: '2024-01-01T10:00:00.000Z',
+      effects: { setNames: [{ registrationId, name }] },
+    })
+
+    it('applies the effects returned by the handler and never stores them in the payload', async () => {
+      const spy = vi.spyOn(FestCommandHandler.prototype, 'execute')
+        .mockImplementation(() => withEffects('Léa', 'r-1') as unknown as ReturnType<FestCommandHandler['execute']>)
+      const fakeWs = { send: vi.fn() } as unknown as ServerWebSocket<unknown>
+      await dispatcher.handle(fakeWs, { id: 'cmd-e', module: 'fest', action: 'Probe', payload: {} }, new Set([fakeWs]), ADMIN)
+      spy.mockRestore()
+
+      expect(store.personNames().get('r-1')).toBe('Léa')
+      const [stored] = store.replayModule('fest')
+      expect(stored.id).toBe('cmd-e')
+      expect(stored.payload).toEqual({ registrationId: 'r-1' })
+      expect(JSON.stringify(stored)).not.toContain('effects')
+      expect(JSON.stringify(stored)).not.toContain('Léa')
+    })
+
+    it('a replayed command id is refused and leaves no orphan name', async () => {
+      const spy = vi.spyOn(FestCommandHandler.prototype, 'execute')
+        .mockImplementationOnce(() => withEffects('Léa', 'r-1') as unknown as ReturnType<FestCommandHandler['execute']>)
+        .mockImplementationOnce(() => withEffects('Tom', 'r-2') as unknown as ReturnType<FestCommandHandler['execute']>)
+      const send = vi.fn()
+      const fakeWs = { send } as unknown as ServerWebSocket<unknown>
+      await dispatcher.handle(fakeWs, { id: 'cmd-d', module: 'fest', action: 'Probe', payload: {} }, new Set([fakeWs]), ADMIN)
+      send.mockClear()
+      await dispatcher.handle(fakeWs, { id: 'cmd-d', module: 'fest', action: 'Probe', payload: {} }, new Set([fakeWs]), ADMIN)
+      spy.mockRestore()
+
+      expect(JSON.parse(send.mock.calls[0][0] as string)).toMatchObject({ id: 'cmd-d', ok: false })
+      expect(store.personNames().has('r-2')).toBe(false)
+      expect(store.replayModule('fest')).toHaveLength(1)
+    })
+  })
 })

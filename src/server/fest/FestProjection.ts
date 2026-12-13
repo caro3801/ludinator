@@ -131,10 +131,10 @@ export class FestProjection {
   }
 
   /**
-   * Rebuild the current state by replaying all events
+   * Rebuild the current state by replaying the events since the last fest reset
    */
   rebuild(): FestState {
-    const replayedEvents = this.#store.replayModule('fest')
+    const replayedEvents = this.#store.replayModuleSinceLastReset('fest')
     const events: FestEvent[] = replayedEvents.map((e) => ({
       type: e.type,
       payload: e.payload,
