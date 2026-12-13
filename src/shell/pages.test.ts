@@ -46,12 +46,6 @@ describe('pages use the shared shell', () => {
 })
 
 describe('fixed elements anchored to the bottom clear the phone bottom nav', () => {
-  it('the Fest « Inscrire une personne » card carries ds-clear-bottom-nav', () => {
-    const fixedBottom = read('fest.html').match(/<[^>]*\bposition-fixed\b[^>]*\bbottom-0\b[^>]*>/g) ?? []
-    expect(fixedBottom).toHaveLength(1)
-    expect(fixedBottom[0]).toMatch(/class="[^"]*\bds-clear-bottom-nav\b/)
-  })
-
   for (const page of PAGES) {
     it(`${page}: every position-fixed bottom-0 element carries ds-clear-bottom-nav`, () => {
       for (const tag of read(page).match(/<[^>]*\bposition-fixed\b[^>]*\bbottom-0\b[^>]*>/g) ?? []) {
@@ -78,8 +72,9 @@ describe('page modules', () => {
   }
 
   // crew.ts only wires the planning screen: the edition comes from the shell and the server state.
-  it('src/fest/fest.ts uses the single edition constant', () => {
-    expect(read('src/fest/fest.ts')).toMatch(/import \{ CURRENT_EDITION \} from '[./]+shared\/edition'/)
+  // fest.ts only wires the Fest screen: the legacy counter takes the edition from the single constant.
+  it('src/fest/wireLegacyEntries.ts uses the single edition constant', () => {
+    expect(read('src/fest/wireLegacyEntries.ts')).toMatch(/import \{ CURRENT_EDITION \} from '[./]+shared\/edition'/)
   })
 })
 
@@ -107,21 +102,25 @@ describe('Crew edition is a mode of /, not a separate page', () => {
   })
 })
 
-describe('fest.html hides its configuration zones from staff', () => {
+describe('fest.html is the design-system Fest screen', () => {
   // Text checks: this file also runs under the root `bun test`, which has no DOM.
   const html = read('fest.html')
 
-  it('the « Créer une activité » card is admin only (its column carries the gate)', () => {
-    expect(html).toMatch(/<div class="col-md-4" data-requires-role="admin">\s*<div class="card">\s*<div class="card-header">Créer une activité<\/div>\s*<div class="card-body">\s*<fest-activity-form>/)
+  it('has a design-system <main class="ds-page"> holding <fest-screen>', () => {
+    expect(html).toMatch(/<main class="ds-page">\s*<fest-screen><\/fest-screen>\s*<\/main>/)
   })
 
-  it('the « Créneaux » tab and its panel are admin only', () => {
-    expect(html).toMatch(/<li class="nav-item" data-requires-role="admin">\s*<button[^>]*data-bs-target="#tab-slots"[^>]*>Créneaux<\/button>/)
-    expect(html).toMatch(/<div id="tab-slots" class="tab-pane fade" data-requires-role="admin">/)
+  it('has no Bootstrap tabs, fixed card, style attribute, alert or role gate', () => {
+    expect(html).not.toContain('data-bs-toggle')
+    expect(html).not.toContain('position-fixed')
+    expect(html).not.toMatch(/\sstyle=/)
+    expect(html).not.toContain('fest-alert')
+    expect(html).not.toContain('data-requires-role')
   })
 
-  it('nothing else is gated: entries, the activity list and the programme stay visible to staff', () => {
-    expect(html.match(/data-requires-role=/g) ?? []).toHaveLength(3)
+  it('keeps the Bootstrap CSS (legacy counter and chart) but no Bootstrap script', () => {
+    expect(html).toMatch(/<link[^>]*bootstrap[^>]*\.css/)
+    expect(html).not.toMatch(/<script[^>]*bootstrap/)
   })
 })
 
