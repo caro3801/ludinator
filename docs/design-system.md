@@ -154,6 +154,13 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 - **Ligne statique** : pour une ligne qui n'est qu'une information (ex. l'identité « Camille Admin / Admin » dans « Moi »), `.ds-list__item` se pose sur un `<div>` ; seuls `button.ds-list__item` et `a.ds-list__item` reçoivent pointeur et survol, une ligne statique n'a donc pas l'air cliquable.
 - a11y : l'élément principal est un vrai bouton/lien (ou un `<div>` pour une ligne statique, sans rôle ni focus) ; chaque action icône nomme l'élément concerné.
 
+- **Ligne passée** : `.ds-list__item--past` (sur la ligne, avec son `aria-label` terminé par « (passé) ») estompe le texte avec `--color-text-muted`, jamais avec `opacity` : la paire de contraste reste contrôlée. L'état passé est **aussi écrit** dans un `.ds-list__meta` visible (« Terminé ») : l'estompage n'est qu'un renfort (en thème contraste, `--color-text-muted` vaut `--color-text`).
+
+### Carte — classes `.ds-card`
+- Quand : regrouper un contenu mis en avant (ex. « prochain créneau »).
+- Markup : `<div class="ds-card"><h3 class="ds-card__title">Dans 20 min</h3><p class="ds-card__text">Bar · 18:00–20:00</p><p class="ds-card__meta">Avec Inès, Tom</p><div class="ds-card__actions">…boutons…</div></div>`.
+- Surface, bordure, rayon (`--radius-lg`) et espacements en jetons ; contraste `--color-text` et `--color-text-muted` sur `--color-surface` déjà contrôlé. Catalogue : section « Carte ».
+
 ### Panneau latéral — `<ds-drawer>`
 - Quand : éditer un élément sélectionné (plein écran sur téléphone).
 - Markup : `<ds-drawer heading="Bar">…contenu…</ds-drawer>` ; `drawer.open(opener)`, `drawer.close()` ; émet `close`.

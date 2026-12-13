@@ -124,6 +124,11 @@ export class WsClient {
     this.#connect()
   }
 
+  /** True once identified (auth ok), until the connection drops. */
+  get connected(): boolean {
+    return this.#connected
+  }
+
   #loadQueue(): QueueCommand[] {
     return readQueue(this.#queueKey)
   }

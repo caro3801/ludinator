@@ -200,7 +200,7 @@ export class ConnectionGateway {
       await this.#admin(ws, command)
       return
     }
-    await this.#dispatcher.handle(ws, command, { [Symbol.iterator]: () => this.#recipients()[Symbol.iterator]() })
+    await this.#dispatcher.handle(ws, command, { [Symbol.iterator]: () => this.#recipients()[Symbol.iterator]() }, { id: identity.id, role: identity.role })
   }
 
   async #admin(ws: GatewaySocket, command: Command): Promise<void> {

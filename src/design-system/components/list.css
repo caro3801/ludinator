@@ -51,3 +51,5 @@ button.ds-list__item:hover, a.ds-list__item:hover { background: var(--color-acce
   cursor: pointer;
 }
 .ds-list__add:hover { background: var(--color-accent-subtle); }
+/* A row that is over (e.g. a past slot): muted text token only (no transparency), so the contrast pair stays checked. */
+.ds-list__item--past, .ds-list__item--past .ds-list__title { color: var(--color-text-muted); }

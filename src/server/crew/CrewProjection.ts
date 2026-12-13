@@ -76,6 +76,7 @@ type PostDeletedEvent = { type: 'PostDeleted'; payload: { postId: PostId } }
 type SlotRemovedFromPostEvent = { type: 'SlotRemovedFromPost'; payload: { post: LegacyPost; slotId: SlotId } }
 type VolunteerAssignedEvent = { type: 'VolunteerAssigned'; payload: Schedule }
 type VolunteerUnassignedEvent = { type: 'VolunteerUnassigned'; payload: Schedule }
+type VolunteerMovedEvent = { type: 'VolunteerMoved'; payload: { volunteerId: VolunteerId; fromSlotId: SlotId; toSlotId: SlotId; schedule: Schedule } }
 
 type SlotsCopiedToPostEvent = { type: 'SlotsCopiedToPost'; payload: { sourcePost: LegacyPost; targetPost: LegacyPost; copiedSlotCount: number } }
 type AccountLinkedEvent = { type: 'AccountLinked'; payload: { accountId: string; volunteerId: VolunteerId; newVolunteer?: Volunteer } }
@@ -98,6 +99,7 @@ type CrewEvent =
   | SlotRemovedFromPostEvent
   | VolunteerAssignedEvent
   | VolunteerUnassignedEvent
+  | VolunteerMovedEvent
   | SlotsCopiedToPostEvent
   | AccountLinkedEvent
   | AccountUnlinkedEvent
@@ -204,6 +206,9 @@ function applyEvent(state: CrewState, event: CrewEvent): CrewState {
     case 'VolunteerAssigned':
     case 'VolunteerUnassigned':
       return { ...state, schedule: event.payload }
+
+    case 'VolunteerMoved':
+      return { ...state, schedule: event.payload.schedule }
 
     case 'SlotsCopiedToPost':
       return {

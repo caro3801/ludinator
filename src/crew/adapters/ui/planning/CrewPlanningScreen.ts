@@ -23,30 +23,48 @@ import type { DerouleView } from './DerouleView'
 import './DerouleView'
 import type { CrewStatsView } from '../CrewStatsView'
 import '../CrewStatsView'
+import type { MySlotsScreen } from '../mySlots/MySlotsScreen'
+import '../mySlots/MySlotsScreen'
+import { myVolunteerId } from '../../../application/mySlots/mySlots'
 
-type Section = 'planning' | 'stats'
+type Section = 'mine' | 'planning' | 'stats'
+
+export interface CrewScreenUser {
+  id: string
+  name: string
+  role: 'admin' | 'staff'
+}
+
+const SECTION_LABELS: Record<Section, string> = { mine: 'Mes créneaux', planning: 'Planning', stats: 'Statistiques' }
 type PlanningVue = 'posts' | 'volunteers' | 'deroule'
 
-function segmented(label: string, value: string, options: ReadonlyArray<[string, string]>): HTMLElement {
-  const seg = el('ds-segmented', undefined, ...options.map(([v, text]) => {
+function segmentedButtons(options: ReadonlyArray<[string, string]>): HTMLButtonElement[] {
+  return options.map(([v, text]) => {
     const b = el('button', undefined, text)
     b.value = v
     return b
-  }))
+  })
+}
+
+function segmented(label: string, value: string, options: ReadonlyArray<[string, string]>): HTMLElement {
+  const seg = el('ds-segmented', undefined, ...segmentedButtons(options))
   seg.setAttribute('label', label)
   seg.setAttribute('value', value)
   return seg
 }
 
 /**
- * Crew planning screen: « Crew » sub-tabs (Planning / Statistiques), the « Vue » switch
+ * Crew planning screen: « Crew » sub-tabs (Mes créneaux / Planning / Statistiques), the « Vue » switch
  * (Postes / Bénévoles / Déroulé), the shared filters and the active view.
  * Emits `open-post` ({ postId | null }), `open-volunteer` ({ volunteerId | null }) and
  * `assign` ({ slotId }). `open-post` opens the post drawer and `assign` the assign drawer (admin only); deletions announced by a toast
  * stay hidden until the toast closes (see PendingDeletions).
  */
 export class CrewPlanningScreen extends HTMLElement {
+  /** « Mes créneaux »: wired by the page (send, sendPresence, online, notify). */
+  readonly mySlots: MySlotsScreen = document.createElement('my-slots-screen')
   private currentView: CrewView | null = null
+  private currentUser: CrewScreenUser | null = null
   private isReadonly = false
   private section: Section = 'planning'
   private vue: PlanningVue = 'posts'
@@ -54,6 +72,8 @@ export class CrewPlanningScreen extends HTMLElement {
   private todoOverride: boolean | null = null
   private search = ''
 
+  private crewSegmented?: HTMLElement
+  private minePane?: HTMLElement
   private planningPane?: HTMLElement
   private statsPane?: HTMLElement
   private noticeSlot?: HTMLElement
@@ -84,6 +104,25 @@ export class CrewPlanningScreen extends HTMLElement {
     this.update()
   }
 
+  /** The signed-in account: staff land on « Mes créneaux », and an admin gets it once linked to a volunteer. */
+  set user(user: CrewScreenUser) {
+    const first = this.currentUser === null
+    this.currentUser = user
+    this.mySlots.accountId = user.id
+    this.mySlots.userName = user.name
+    if (first && user.role === 'staff') this.section = 'mine'
+    // Not only in update(): it waits for a view, and the staff must land on « Mes créneaux » before the first state.
+    this.syncSections()
+    this.update()
+  }
+
+  /** « Mes créneaux » is the staff's own screen, and an admin's once linked to a volunteer. */
+  private get sections(): Section[] {
+    const user = this.currentUser
+    const hasMine = user !== null && (user.role === 'staff' || (this.currentView !== null && myVolunteerId(this.currentView, user.id) !== null))
+    return [...(hasMine ? ['mine' as const] : []), 'planning', 'stats']
+  }
+
   set readonly(readonly: boolean) {
     this.isReadonly = readonly
     this.update()
@@ -107,7 +146,8 @@ export class CrewPlanningScreen extends HTMLElement {
   }
 
   private build(): void {
-    const crew = segmented('Crew', this.section, [['planning', 'Planning'], ['stats', 'Statistiques']])
+    const crew = segmented('Crew', this.section, this.sections.map(k => [k, SECTION_LABELS[k]]))
+    this.crewSegmented = crew
     crew.addEventListener('change', e => {
       this.section = (e as CustomEvent<{ value: Section }>).detail.value
       this.showSection()
@@ -151,18 +191,35 @@ export class CrewPlanningScreen extends HTMLElement {
     this.statsView = document.createElement('crew-stats-view')
     this.vuePane = el('div')
 
+    this.minePane = el('div')
     this.planningPane = el('div', undefined, vue, this.noticeSlot, this.bar, this.vuePane)
     this.statsPane = el('div', undefined, this.statsView)
     // The page's h1: the shell has none, and the « Crew » segmented control only names itself.
-    this.replaceChildren(el('h1', 'ds-visually-hidden', 'Crew'), crew, this.planningPane, this.statsPane)
+    this.replaceChildren(el('h1', 'ds-visually-hidden', 'Crew'), crew, this.minePane, this.planningPane, this.statsPane)
     this.showSection()
     this.showVue()
   }
 
   private showSection(): void {
-    if (!this.planningPane || !this.statsPane) return
+    if (!this.minePane || !this.planningPane || !this.statsPane) return
+    this.minePane.hidden = this.section !== 'mine'
     this.planningPane.hidden = this.section !== 'planning'
     this.statsPane.hidden = this.section !== 'stats'
+  }
+
+  /** Keeps the « Crew » options in line with the user and view; the selection stays unless its option is gone. */
+  private syncSections(): void {
+    const crew = this.crewSegmented
+    if (!crew) return
+    const sections = this.sections
+    if (!sections.includes(this.section)) this.section = 'planning'
+    const shown = [...crew.querySelectorAll('button')].map(b => b.value)
+    if (shown.join() !== sections.join()) crew.replaceChildren(...segmentedButtons(sections.map(k => [k, SECTION_LABELS[k]])))
+    crew.setAttribute('value', this.section)
+    // Detached when not offered: an admin without a link has no use for its « not linked » notice.
+    const hasMine = sections.includes('mine')
+    if (this.mySlots.isConnected !== hasMine) this.minePane?.replaceChildren(...(hasMine ? [this.mySlots] : []))
+    this.showSection()
   }
 
   private showVue(): void {
@@ -175,6 +232,8 @@ export class CrewPlanningScreen extends HTMLElement {
   private update(): void {
     const raw = this.currentView
     if (!raw || !this.bar || !this.postsList || !this.volunteersList || !this.derouleView || !this.statsView || !this.noticeSlot) return
+    this.syncSections()
+    this.mySlots.view = raw
     const view = withoutPending(raw, this.deletions)
     this.days = knownDays(view, this.days)
     const filters = this.filters

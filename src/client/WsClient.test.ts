@@ -302,6 +302,19 @@ describe('WsClient identified connection', () => {
     expect(infos).toContain(true)
   })
 
+  it('exposes the current connection state (connected only after auth ok)', async () => {
+    const client = new WsClient('ws://localhost:8080/ws', { getToken: tokens() })
+    const ws = MockWebSocket.getLast()!
+    expect(client.connected).toBe(false)
+    open(ws)
+    await flush()
+    expect(client.connected).toBe(false)
+    receive(ws, { type: 'auth', ok: true, user })
+    expect(client.connected).toBe(true)
+    ws.onclose?.()
+    expect(client.connected).toBe(false)
+  })
+
   it('replays offline queued commands in order after auth ok', async () => {
     queueCommand('q1', 'A')
     queueCommand('q2', 'B')

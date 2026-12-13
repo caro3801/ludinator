@@ -202,6 +202,20 @@ export class VolunteerUnassigned {
   }
 }
 
+export class VolunteerMoved {
+  readonly type = 'VolunteerMoved'
+  readonly module = 'crew'
+  readonly aggregateId: ScheduleId
+  readonly payload: { volunteerId: VolunteerId; fromSlotId: SlotId; toSlotId: SlotId; schedule: ScheduleJSON }
+  readonly occurredAt: string
+
+  constructor({ volunteerId, fromSlotId, toSlotId, schedule, occurredAt = new Date().toISOString() }: { volunteerId: VolunteerId; fromSlotId: SlotId; toSlotId: SlotId; schedule: ScheduleJSON; occurredAt?: string }) {
+    this.aggregateId = schedule.id
+    this.payload = { volunteerId, fromSlotId, toSlotId, schedule }
+    this.occurredAt = occurredAt
+  }
+}
+
 export class SlotsCopiedToPost {
   readonly type = 'SlotsCopiedToPost'
   readonly module = 'crew'

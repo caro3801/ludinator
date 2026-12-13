@@ -6,6 +6,9 @@ import { tokens } from '../tokens/tokens'
 import { initTheme } from '../index'
 import type { ThemeStore } from '../theme/ThemeStore'
 
+// axe over the full catalogue is slow under parallel load (default 5 s is too tight).
+const AXE_TIMEOUT_MS = 20_000
+
 const colourTokens = Object.keys(tokens.themes.normal).filter(k => k.startsWith('color-'))
 
 /** Text inside the `{ … }` block that follows `prelude` (balanced braces). */
@@ -45,7 +48,7 @@ describe('catalogue', () => {
     mount()
     const res = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })
     expect(res.violations.map(v => v.id)).toEqual([])
-  })
+  }, AXE_TIMEOUT_MS)
 
   it('shows every colour token as a labelled swatch', () => {
     mount()
@@ -453,6 +456,33 @@ describe('catalogue', () => {
     expect(css).toMatch(ruleSetting('button.ds-list__item:hover', 'background'))
     expect(css).toMatch(ruleSetting('a.ds-list__item', 'cursor:\\s*pointer'))
     expect(css).not.toMatch(ruleSetting('.ds-list__item', 'cursor'))
+  })
+
+  it('card.css: .ds-card is a token-only surface, imported by the index, shown in the « Carte » section', () => {
+    const css = readFileSync('src/design-system/components/card.css', 'utf8')
+    expect(css).toMatch(ruleSetting('.ds-card', 'background:\\s*var\\(--color-surface\\)'))
+    expect(css).toMatch(ruleSetting('.ds-card', 'border:\\s*var\\(--border-width\\) solid var\\(--color-border\\)'))
+    expect(css).toMatch(ruleSetting('.ds-card', 'border-radius:\\s*var\\(--radius-lg\\)'))
+    expect(css).toMatch(ruleSetting('.ds-card', 'padding:\\s*var\\(--space-4\\)'))
+    expect(css).toMatch(ruleSetting('.ds-card__actions', 'flex-wrap:\\s*wrap'))
+    expect(readFileSync('src/design-system/index.css', 'utf8')).toContain('./components/card.css')
+    const root = document.createElement('div')
+    document.body.append(root)
+    renderCatalogue(root)
+    expect(root.querySelector('section[aria-labelledby="ds-card"] h2')?.textContent).toBe('Carte')
+    expect(root.querySelector('section[aria-labelledby="ds-card"] .ds-card h3')).not.toBeNull()
+  })
+
+  it('list.css: a past row is dimmed with the muted text token, never with opacity (contrast stays checked)', () => {
+    const css = readFileSync('src/design-system/components/list.css', 'utf8')
+    expect(css).toMatch(ruleSetting('.ds-list__item--past', 'color:\\s*var\\(--color-text-muted\\)'))
+    expect(css).not.toMatch(/opacity/)
+    const root = document.createElement('div')
+    document.body.append(root)
+    renderCatalogue(root)
+    expect(root.querySelector('.ds-list__item--past')).not.toBeNull()
+    // The past state is also written, never told by colour alone.
+    expect(root.querySelector('.ds-list__item--past .ds-list__meta')!.textContent).toBe('Terminé')
   })
 
   it('initTheme applies the stored preference', () => {

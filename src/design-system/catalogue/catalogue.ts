@@ -359,7 +359,28 @@ function listSection(): HTMLElement {
   plus.setAttribute('name', 'plus')
   add.append(plus, el('span', { textContent: 'Nouveau poste' }))
   list.append(el('li', {}, add))
+  const past = el('div', {}, el('span', { textContent: 'Accueil · 14:00–16:00' }), el('span', { textContent: 'Terminé' }))
+  past.className = 'ds-list__item ds-list__item--past'
+  past.children[0]!.className = 'ds-list__title'
+  past.children[1]!.className = 'ds-list__meta'
+  past.setAttribute('aria-label', 'Accueil · 14:00–16:00 (passé)')
+  list.append(el('li', {}, past))
   return section('ds-list', 'Liste', list)
+}
+
+function cardSection(): HTMLElement {
+  const card = el('div', {},
+    el('h3', { textContent: 'Dans 20 min' }),
+    el('p', { textContent: 'Bar · 18:00–20:00' }),
+    el('p', { textContent: 'Avec Inès, Tom' }),
+    el('div', {}, button('secondary', 'Changer'), button('ghost', 'Me retirer')),
+  )
+  card.className = 'ds-card'
+  card.children[0]!.className = 'ds-card__title'
+  card.children[1]!.className = 'ds-card__text'
+  card.children[2]!.className = 'ds-card__meta'
+  card.children[3]!.className = 'ds-card__actions'
+  return section('ds-card', 'Carte', card)
 }
 
 function drawerSection(): HTMLElement {
@@ -456,7 +477,7 @@ function navigationSection(): HTMLElement {
 type SectionRenderer = () => HTMLElement
 
 // Add a new brick's section: write one function above and add one line here.
-const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, selectSection, textareaSection, chipSection, disclosureSection, statusSection, noticeSection, pageSection, stepperSection, segmentedSection, listSection, drawerSection, toastSection, navigationSection]
+const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, selectSection, textareaSection, chipSection, disclosureSection, statusSection, noticeSection, pageSection, stepperSection, segmentedSection, listSection, cardSection, drawerSection, toastSection, navigationSection]
 
 export function renderCatalogue(root: HTMLElement, store: ThemeStore = new LocalStorageThemeStore()): void {
   root.replaceChildren(

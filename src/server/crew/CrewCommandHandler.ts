@@ -15,13 +15,21 @@ import { CopySlotsToPost } from '../../crew/application/usecases/CopySlotsToPost
 import { LinkAccount } from '../../crew/application/usecases/LinkAccount'
 import { UnlinkAccount } from '../../crew/application/usecases/UnlinkAccount'
 import { SetVolunteerPresence } from '../../crew/application/usecases/SetVolunteerPresence'
+import { TakeSlot } from '../../crew/application/usecases/TakeSlot'
+import { LeaveSlot } from '../../crew/application/usecases/LeaveSlot'
+import { MoveToSlot } from '../../crew/application/usecases/MoveToSlot'
 import { SetEditionDays } from '../../crew/application/usecases/SetEditionDays'
+import { linkedVolunteerId } from '../../crew/domain/accounts/suggestVolunteer'
+import { windowsOfPosts } from '../../crew/domain/model/overlap'
+import { ForbiddenError } from '../../crew/domain/errors/ForbiddenError'
 import type { Presence } from '../../crew/domain/model/Presence'
 import type { AccountLink } from '../../crew/domain/accounts/AccountLink'
 import { validateCrewPayload } from './crewPayloads'
 import { CrewProjection } from './CrewProjection'
 import { CURRENT_EDITION } from '../../shared/edition'
 import { VolunteerId, PostId, CrewSlotId, EditionId, ScheduleId } from '../../shared/types'
+import { ValidationError } from '../../crew/domain/errors/ValidationError'
+import type { Actor } from '../auth/domain/Actor'
 
 const EDITION_ID: EditionId = CURRENT_EDITION.id
 
@@ -95,6 +103,9 @@ type CopySlotsToPostPayload = { sourcePostId: PostId; targetPostId: PostId }
 type LinkAccountPayload = { accountId: string; accountName: string; volunteerId?: VolunteerId }
 type UnlinkAccountPayload = { accountId: string }
 type SetEditionDaysPayload = { dates: string[] }
+type TakeSlotPayload = { slotId: CrewSlotId }
+type LeaveSlotPayload = { slotId: CrewSlotId }
+type MoveToSlotPayload = { fromSlotId: CrewSlotId; toSlotId: CrewSlotId }
 type SetVolunteerPresencePayload = { volunteerId: VolunteerId; day: string; presence: Presence }
 
 /**
@@ -119,6 +130,9 @@ export const CREW_ACTIONS = [
   'LinkAccount',
   'UnlinkAccount',
   'SetVolunteerPresence',
+  'TakeSlot',
+  'LeaveSlot',
+  'MoveToSlot',
   'SetEditionDays',
 ] as const
 
@@ -129,10 +143,34 @@ export class CrewCommandHandler {
     this.#projection = projection
   }
 
+  /** The volunteer linked to the connected account; ForbiddenError when there is none (admins included). */
+  #ownVolunteerId(state: CrewState, actor: Actor): VolunteerId {
+    const id = linkedVolunteerId(state.accountLinks, actor.id)
+    if (id === null) throw new ForbiddenError()
+    return id
+  }
+
+  /** The volunteer linked to the connected account; ForbiddenError without a link or when it points to no volunteer. */
+  #ownVolunteer(state: CrewState, actor: Actor): Volunteer {
+    const id = this.#ownVolunteerId(state, actor)
+    const volunteer = state.volunteers.find((v) => v.id === id)
+    if (!volunteer) throw new ForbiddenError()
+    return volunteer
+  }
+
+  /** The slot with this id and the post that owns it; `Slot not found: <id>` otherwise. */
+  #findSlot(state: CrewState, slotId: string): { post: Post; slot: CrewSlot } {
+    for (const post of state.posts) {
+      const slot = post.slots.find((s) => s.id === slotId)
+      if (slot) return { post, slot }
+    }
+    throw new Error(`Slot not found: ${slotId}`)
+  }
+
   /**
    * Execute a command and return the domain event
    */
-  async execute(action: string, payload: unknown): Promise<CrewDomainEvent> {
+  async execute(action: string, payload: unknown, actor: Actor): Promise<CrewDomainEvent> {
     validateCrewPayload(action, payload)
     const state = this.#projection.rebuild() as CrewState
 
@@ -212,12 +250,8 @@ export class CrewCommandHandler {
         const p = payload as AssignVolunteerPayload
         const volunteer = state.volunteers.find((v) => v.id === p.volunteerId)
         if (!volunteer) throw new Error(`Volunteer not found: ${p.volunteerId}`)
-        let slot: { id: CrewSlotId; postId: PostId; window: TimeWindow } | null = null
-        for (const post of state.posts) {
-          const found = post.slots.find((s) => s.id === p.slotId)
-          if (found) { slot = { id: found.id, postId: post.id, window: found.window }; break }
-        }
-        if (!slot) throw new Error(`Slot not found: ${p.slotId}`)
+        const { post, slot: found } = this.#findSlot(state, p.slotId)
+        const slot = { id: found.id, postId: post.id, window: found.window }
         return new AssignVolunteer().execute({ volunteer, slot, schedule: state.schedule, editionId: EDITION_ID, posts: state.posts })
       }
 
@@ -225,6 +259,34 @@ export class CrewCommandHandler {
         const p = payload as UnassignVolunteerPayload
         if (!state.schedule) throw new Error('No schedule found')
         return new UnassignVolunteer().execute({ schedule: state.schedule, assignmentId: p.assignmentId })
+      }
+
+      case 'TakeSlot': {
+        const p = payload as TakeSlotPayload
+        const volunteer = this.#ownVolunteer(state, actor)
+        const { post, slot } = this.#findSlot(state, p.slotId)
+        return new TakeSlot().execute({
+          volunteer, slot: { id: slot.id, window: slot.window }, post: { minVolunteers: post.minVolunteers },
+          schedule: state.schedule, windows: windowsOfPosts(state.posts), editionId: EDITION_ID,
+        })
+      }
+
+      case 'LeaveSlot': {
+        const p = payload as LeaveSlotPayload
+        const volunteerId = this.#ownVolunteerId(state, actor)
+        if (!state.schedule) throw new ValidationError('not assigned')
+        return new LeaveSlot().execute({ volunteerId, slotId: p.slotId, schedule: state.schedule })
+      }
+
+      case 'MoveToSlot': {
+        const p = payload as MoveToSlotPayload
+        const volunteer = this.#ownVolunteer(state, actor)
+        if (!state.schedule) throw new ValidationError('not assigned')
+        const { post, slot } = this.#findSlot(state, p.toSlotId)
+        return new MoveToSlot().execute({
+          volunteer, fromSlotId: p.fromSlotId, toSlot: { id: slot.id, window: slot.window }, toPost: { minVolunteers: post.minVolunteers },
+          schedule: state.schedule, windows: windowsOfPosts(state.posts), editionId: EDITION_ID,
+        })
       }
 
       case 'CopySlotsToPost': {
@@ -251,6 +313,7 @@ export class CrewCommandHandler {
 
       case 'SetVolunteerPresence': {
         const p = payload as SetVolunteerPresencePayload
+        if (actor.role !== 'admin' && p.volunteerId !== this.#ownVolunteerId(state, actor)) throw new ForbiddenError()
         return new SetVolunteerPresence().execute({ volunteerId: p.volunteerId, day: p.day, presence: p.presence, volunteers: state.volunteers })
       }
 

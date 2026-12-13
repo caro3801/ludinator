@@ -17,8 +17,8 @@ const presence: Rule = value => {
 const stringArray: Rule = value => Array.isArray(value) && value.every(item => typeof item === 'string')
 
 /**
- * Payload shape of the account-link and presence actions, checked at runtime before reaching the domain.
- * Other crew actions are not listed.
+ * Payload shape of the crew actions checked at runtime before reaching the domain; actions not listed
+ * are not checked here.
  */
 const SHAPES: Readonly<Record<string, Readonly<Record<string, Rule>>>> = {
   LinkAccount: { accountId: nonEmptyString, accountName: string, volunteerId: optionalString },
@@ -26,6 +26,9 @@ const SHAPES: Readonly<Record<string, Readonly<Record<string, Rule>>>> = {
   UpdatePostLocation: { postId: nonEmptyString, location: string },
   UpdatePostMinVolunteers: { postId: nonEmptyString, minVolunteers: number },
   SetEditionDays: { dates: stringArray },
+  TakeSlot: { slotId: nonEmptyString },
+  LeaveSlot: { slotId: nonEmptyString },
+  MoveToSlot: { fromSlotId: nonEmptyString, toSlotId: nonEmptyString },
   SetVolunteerPresence: { volunteerId: nonEmptyString, day: nonEmptyString, presence },
 }
 

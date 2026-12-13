@@ -14,6 +14,7 @@ import { FestProjection } from './FestProjection'
 import { validateFestPayload } from './festPayloads'
 import { CURRENT_EDITION } from '../../shared/edition'
 import { ActivityId, FestSlotId, EntryId, RegistrationId, EditionId } from '../../shared/types'
+import type { Actor } from '../auth/domain/Actor'
 
 const EDITION_ID: EditionId = CURRENT_EDITION.id
 
@@ -119,7 +120,7 @@ export class FestCommandHandler {
   /**
    * Execute a command and return the domain event
    */
-  execute(action: string, payload: unknown): FestDomainEvent {
+  execute(action: string, payload: unknown, _actor: Actor): FestDomainEvent {
     validateFestPayload(action, payload)
     const state = this.#projection.rebuild() as FestState
 

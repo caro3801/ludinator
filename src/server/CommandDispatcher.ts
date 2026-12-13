@@ -3,6 +3,7 @@ import { CrewCommandHandler } from './crew/CrewCommandHandler'
 import { CrewProjection } from './crew/CrewProjection'
 import { FestCommandHandler } from './fest/FestCommandHandler'
 import { FestProjection } from './fest/FestProjection'
+import type { Actor } from './auth/domain/Actor'
 import { EventId } from '../shared/types'
 
 interface DomainEventBase {
@@ -14,7 +15,7 @@ interface DomainEventBase {
 }
 
 interface ModuleHandler {
-  execute(action: string, payload: unknown): DomainEventBase | Promise<DomainEventBase>
+  execute(action: string, payload: unknown, actor: Actor): DomainEventBase | Promise<DomainEventBase>
 }
 
 interface ModuleProjection {
@@ -66,7 +67,7 @@ export class CommandDispatcher {
    * Handle an incoming command from a WebSocket client.
    * The resulting state is broadcast to `clients` only (the caller decides who may receive it).
    */
-  async handle(ws: MessageSink, command: Command, clients: Iterable<MessageSink>): Promise<void> {
+  async handle(ws: MessageSink, command: Command, clients: Iterable<MessageSink>, actor: Actor): Promise<void> {
     const module = command.module as ModuleName
     const handler = this.#handlers[module]
     if (!handler) {
@@ -74,7 +75,7 @@ export class CommandDispatcher {
       return
     }
     try {
-      const domainEvent = await handler.execute(command.action, command.payload)
+      const domainEvent = await handler.execute(command.action, command.payload, actor)
       // Use command.id as event id for idempotency - same command won't create duplicate events
       this.#store.append({ ...domainEvent, id: command.id })
       ws.send(JSON.stringify({ id: command.id, ok: true }))

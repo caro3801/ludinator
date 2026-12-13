@@ -2,6 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { CommandDispatcher } from './CommandDispatcher'
 import { EventStore } from './EventStore'
 import { ServerWebSocket } from 'bun'
+import { FestCommandHandler } from './fest/FestCommandHandler'
+import type { Actor } from './auth/domain/Actor'
+
+const ADMIN: Actor = { id: 'admin-1', role: 'admin' }
 
 describe('CommandDispatcher', () => {
   let store: EventStore
@@ -20,7 +24,8 @@ describe('CommandDispatcher', () => {
     await dispatcher.handle(
       fakeWs,
       { id: 'cmd-1', module: 'fest', action: 'CreateActivity', payload: { name: 'Quiz', location: null } },
-      clients
+      clients,
+      ADMIN
     )
 
     expect(sendMock).toHaveBeenCalledTimes(2)
@@ -41,7 +46,8 @@ describe('CommandDispatcher', () => {
     await dispatcher.handle(
       fakeWs,
       { id: 'cmd-2', module: 'fest', action: 'CreateActivity', payload: { name: '', location: null } },
-      clients
+      clients,
+      ADMIN
     )
 
     const ack = JSON.parse(sendMock.mock.calls[0][0] as string)
@@ -62,12 +68,27 @@ describe('CommandDispatcher', () => {
     await dispatcher.handle(
       fakeWs,
       { id: 'cmd-x', module: 'mioum', action: 'CreateProduct', payload: {} },
-      new Set([fakeWs])
+      new Set([fakeWs]),
+      ADMIN
     )
     expect(JSON.parse(sendMock.mock.calls[0][0] as string)).toEqual({ id: 'cmd-x', ok: false, error: 'Unknown module: mioum' })
   })
 
   it('exposes snapshots for crew and fest only', () => {
     expect(dispatcher.snapshots().map(s => s.module).sort()).toEqual(['crew', 'fest'])
+  })
+
+  it('passes the actor given to handle to the module handler', async () => {
+    const spy = vi.spyOn(FestCommandHandler.prototype, 'execute')
+    const fakeWs = { send: vi.fn() } as unknown as ServerWebSocket<unknown>
+    const actor: Actor = { id: 'u-1', role: 'staff' }
+    await dispatcher.handle(
+      fakeWs,
+      { id: 'cmd-a', module: 'fest', action: 'CreateActivity', payload: { name: 'Quiz', location: null } },
+      new Set([fakeWs]),
+      actor
+    )
+    expect(spy).toHaveBeenCalledWith('CreateActivity', { name: 'Quiz', location: null }, actor)
+    spy.mockRestore()
   })
 })
