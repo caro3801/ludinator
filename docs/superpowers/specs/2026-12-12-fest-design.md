@@ -149,7 +149,7 @@ Les commandes de sous-compteurs (`AddSubCounter`, `RemoveSubCounter`, `RecordSub
 
 ### 5.8 Plans de réalisation (dans cet ordre)
 1. **Programme, inscriptions et configuration des activités** : navigation Fest, modèle de lecture, Programme, inscriptions avec liste d'attente et montée, recherche, registre des noms et leur effacement, panneaux admin, invariant jours du festival. Entre le plan 1 et le plan 2, l'ancien compteur (Bootstrap) reste accessible sous « Entrées » ; « Fréquentation » montre l'ancien graphique jusqu'au plan 3.
-2. **Compteur d'entrées** : nouveau domaine d'entrées, vue Entrées, hors ligne ; Bootstrap retiré de `fest.html` à la fin de ce plan.
+2. **Compteur d'entrées** : nouveau domaine d'entrées, vue Entrées, hors ligne ; le script JS Bootstrap disparaît dès le plan 1 ; le `<link>` CSS Bootstrap reste jusqu'à la fin du plan 3, car l'ancien graphique de Fréquentation en dépend.
 3. **Fréquentation** : vue par heure, tableau, export CSV.
 
 Chaque plan se termine par une démo et une relecture, comme pour Crew.
