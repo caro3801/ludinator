@@ -1,6 +1,10 @@
 import { CreateActivity } from '../../fest/application/usecases/CreateActivity'
 import { UpdateActivityName } from '../../fest/application/usecases/UpdateActivityName'
 import { DeleteActivity } from '../../fest/application/usecases/DeleteActivity'
+import { UpdateActivityLocation } from '../../fest/application/usecases/UpdateActivityLocation'
+import { UpdateSlotInActivity } from '../../fest/application/usecases/UpdateSlotInActivity'
+import { RemoveSlotFromActivity } from '../../fest/application/usecases/RemoveSlotFromActivity'
+import { ErasePersonNames } from '../../fest/application/usecases/ErasePersonNames'
 import { AddSlotToActivity } from '../../fest/application/usecases/AddSlotToActivity'
 import { RegisterToActivity } from '../../fest/application/usecases/RegisterToActivity'
 import { CancelRegistration } from '../../fest/application/usecases/CancelRegistration'
@@ -81,7 +85,10 @@ type FestDomainEvent = {
   effects?: EventEffects
 }
 
-type CreateActivityPayload = { name: string }
+type CreateActivityPayload = { name: string; location?: string | null }
+type UpdateActivityLocationPayload = { activityId: ActivityId; location: string | null }
+type UpdateSlotInActivityPayload = { activityId: ActivityId; slotId: FestSlotId; day: string; startTime: string; endTime: string; min: number | null; max: number | null }
+type RemoveSlotFromActivityPayload = { activityId: ActivityId; slotId: FestSlotId }
 type UpdateActivityNamePayload = { activityId: ActivityId; name: string }
 type DeleteActivityPayload = { activityId: ActivityId }
 type AddSlotToActivityPayload = { activityId: ActivityId; day: string; startTime: string; endTime: string; min?: number | null; max?: number | null }
@@ -103,6 +110,10 @@ export const FEST_ACTIONS = [
   'UpdateActivityName',
   'DeleteActivity',
   'AddSlotToActivity',
+  'UpdateActivityLocation',
+  'UpdateSlotInActivity',
+  'RemoveSlotFromActivity',
+  'ErasePersonNames',
   'RegisterToActivity',
   'CancelRegistration',
   'UpdateRegistration',
@@ -138,6 +149,34 @@ export class FestCommandHandler {
       case 'CreateActivity':
         return new CreateActivity().execute(payload as CreateActivityPayload)
 
+      case 'UpdateActivityLocation': {
+        const p = payload as UpdateActivityLocationPayload
+        const activity = state.activities.find((a) => a.id === p.activityId)
+        if (!activity) throw new Error(`Activity not found: ${p.activityId}`)
+        return new UpdateActivityLocation().execute({ activity, location: p.location })
+      }
+
+      case 'UpdateSlotInActivity': {
+        const p = payload as UpdateSlotInActivityPayload
+        const activity = state.activities.find((a) => a.id === p.activityId)
+        if (!activity) throw new Error(`Activity not found: ${p.activityId}`)
+        return new UpdateSlotInActivity().execute({
+          activity, slotId: p.slotId, day: p.day, startTime: p.startTime, endTime: p.endTime,
+          min: p.min, max: p.max, editionDays: this.#crew.editionDays(), now: this.#now(),
+        })
+      }
+
+      case 'RemoveSlotFromActivity': {
+        const p = payload as RemoveSlotFromActivityPayload
+        const activity = state.activities.find((a) => a.id === p.activityId)
+        if (!activity) throw new Error(`Activity not found: ${p.activityId}`)
+        const { event, registrationIds } = new RemoveSlotFromActivity().execute({ activity, slotId: p.slotId })
+        return { ...event, effects: { deleteNames: registrationIds } }
+      }
+
+      case 'ErasePersonNames':
+        return { ...new ErasePersonNames().execute(), effects: { eraseNames: true } }
+
       case 'UpdateActivityName': {
         const p = payload as UpdateActivityNamePayload
         const activity = state.activities.find((a) => a.id === p.activityId)
@@ -145,8 +184,13 @@ export class FestCommandHandler {
         return new UpdateActivityName().execute({ activity, name: p.name })
       }
 
-      case 'DeleteActivity':
-        return new DeleteActivity().execute(payload as DeleteActivityPayload)
+      case 'DeleteActivity': {
+        const p = payload as DeleteActivityPayload
+        const event = new DeleteActivity().execute(p)
+        const registrationIds = state.activities.find((a) => a.id === p.activityId)
+          ?.slots.flatMap((slot) => slot.registrations.map((r) => r.id)) ?? []
+        return { ...event, effects: { deleteNames: registrationIds } }
+      }
 
       case 'AddSlotToActivity': {
         const p = payload as AddSlotToActivityPayload

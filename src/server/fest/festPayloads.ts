@@ -8,6 +8,10 @@ const id: Rule = value => typeof value === 'string'
 /** Ids chosen by the client: a non-empty string. */
 const clientId: Rule = value => typeof value === 'string' && value.trim() !== ''
 const count: Rule = value => typeof value === 'number' && Number.isInteger(value) && value >= 0
+/** A capacity bound: a number or null (the range is the domain's rule). */
+const limit: Rule = value => value === null || typeof value === 'number'
+const text: Rule = value => typeof value === 'string'
+const textOrNull: Rule = value => value === null || typeof value === 'string'
 /** Trimmed first, like the domain: 1 to MAX_PERSON_NAME_LENGTH characters. */
 const personName: Rule = value => {
   if (typeof value !== 'string') return false
@@ -16,10 +20,13 @@ const personName: Rule = value => {
 }
 
 /**
- * Payload shape of every Fest action staff may run. Staff input reaches every admin's screen,
- * so it is checked at runtime before reaching the domain. Admin-only actions are not listed.
+ * Payload shape of the Fest actions checked at runtime (staff actions, and the admin slot and location edits). Staff input reaches every admin's screen,
+ * so it is checked at runtime before reaching the domain.
  */
 const SHAPES: Readonly<Record<string, Readonly<Record<string, Rule>>>> = {
+  UpdateActivityLocation: { activityId: id, location: textOrNull },
+  UpdateSlotInActivity: { activityId: id, slotId: id, day: text, startTime: text, endTime: text, min: limit, max: limit },
+  RemoveSlotFromActivity: { activityId: id, slotId: id },
   RegisterToActivity: { activityId: id, slotId: id, registrationId: clientId, personName },
   CancelRegistration: { activityId: id, slotId: id, registrationId: id },
   UpdateRegistration: { activityId: id, slotId: id, registrationId: id, personName },

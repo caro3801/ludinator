@@ -180,3 +180,58 @@ export class SubCounterBatchDeleted {
     this.occurredAt = occurredAt
   }
 }
+
+export class ActivityLocationUpdated {
+  readonly type = 'ActivityLocationUpdated'
+  readonly module = 'fest'
+  readonly aggregateId: ActivityId
+  readonly payload: ActivityPayload
+  readonly occurredAt: string
+
+  constructor({ activity, occurredAt = new Date().toISOString() }: { activity: ActivityPayload; occurredAt?: string }) {
+    this.aggregateId = activity.id
+    this.payload = activity
+    this.occurredAt = occurredAt
+  }
+}
+
+export class SlotUpdatedInActivity {
+  readonly type = 'SlotUpdatedInActivity'
+  readonly module = 'fest'
+  readonly aggregateId: ActivityId
+  readonly payload: ActivityPayload
+  readonly occurredAt: string
+
+  constructor({ activity, occurredAt = new Date().toISOString() }: { activity: ActivityPayload; occurredAt?: string }) {
+    this.aggregateId = activity.id
+    this.payload = activity
+    this.occurredAt = occurredAt
+  }
+}
+
+export class SlotRemovedFromActivity {
+  readonly type = 'SlotRemovedFromActivity'
+  readonly module = 'fest'
+  readonly aggregateId: ActivityId
+  readonly payload: ActivityPayload
+  readonly occurredAt: string
+
+  constructor({ activity, occurredAt = new Date().toISOString() }: { activity: ActivityPayload; occurredAt?: string }) {
+    this.aggregateId = activity.id
+    this.payload = activity
+    this.occurredAt = occurredAt
+  }
+}
+
+/** Participant names are erased from the registry; the journal holds none, so the payload is empty. */
+export class PersonNamesErased {
+  readonly type = 'PersonNamesErased'
+  readonly module = 'fest'
+  readonly aggregateId = null
+  readonly payload: Record<string, never> = {}
+  readonly occurredAt: string
+
+  constructor({ occurredAt = new Date().toISOString() }: { occurredAt?: string } = {}) {
+    this.occurredAt = occurredAt
+  }
+}

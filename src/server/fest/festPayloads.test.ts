@@ -72,3 +72,21 @@ describe('validateFestPayload (actions staff can run)', () => {
     expect(() => validateFestPayload('CreateActivity', { name: 'Quiz' })).not.toThrow()
   })
 })
+
+describe('validateFestPayload (admin slot and location edits)', () => {
+  const SLOT = { activityId: 'a', slotId: 's', day: 'samedi', startTime: '10:00', endTime: '11:00', min: null, max: 3 }
+
+  it('accepts well-formed payloads', () => {
+    expect(() => validateFestPayload('UpdateSlotInActivity', SLOT)).not.toThrow()
+    expect(() => validateFestPayload('UpdateActivityLocation', { activityId: 'a', location: null })).not.toThrow()
+    expect(() => validateFestPayload('RemoveSlotFromActivity', { activityId: 'a', slotId: 's' })).not.toThrow()
+  })
+
+  it('rejects wrong types', () => {
+    rejects('UpdateSlotInActivity', { ...SLOT, max: '3' })
+    rejects('UpdateSlotInActivity', { ...SLOT, min: undefined })
+    rejects('UpdateSlotInActivity', { ...SLOT, day: 4 })
+    rejects('UpdateActivityLocation', { activityId: 'a', location: 4 })
+    rejects('RemoveSlotFromActivity', { activityId: 'a' })
+  })
+})

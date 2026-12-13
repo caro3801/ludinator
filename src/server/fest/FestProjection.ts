@@ -86,6 +86,9 @@ const INITIAL_STATE: StoredState = { activities: [], entryLog: null }
 // Event payload types for type-safe event handling
 type ActivityCreatedEvent = { type: 'ActivityCreated'; payload: StoredActivity }
 type ActivityNameUpdatedEvent = { type: 'ActivityNameUpdated'; payload: StoredActivity }
+type ActivityLocationUpdatedEvent = { type: 'ActivityLocationUpdated'; payload: StoredActivity }
+type SlotUpdatedInActivityEvent = { type: 'SlotUpdatedInActivity'; payload: StoredActivity }
+type SlotRemovedFromActivityEvent = { type: 'SlotRemovedFromActivity'; payload: StoredActivity }
 type SlotAddedToActivityEvent = { type: 'SlotAddedToActivity'; payload: StoredActivity }
 type RegistrationAddedEvent = { type: 'RegistrationAdded'; payload: StoredActivity }
 type RegistrationUpdatedEvent = { type: 'RegistrationUpdated'; payload: StoredActivity }
@@ -100,6 +103,9 @@ type SubCounterBatchDeletedEvent = { type: 'SubCounterBatchDeleted'; payload: En
 type FestEvent =
   | ActivityCreatedEvent
   | ActivityNameUpdatedEvent
+  | ActivityLocationUpdatedEvent
+  | SlotUpdatedInActivityEvent
+  | SlotRemovedFromActivityEvent
   | SlotAddedToActivityEvent
   | RegistrationAddedEvent
   | RegistrationUpdatedEvent
@@ -117,6 +123,9 @@ function applyEvent(state: StoredState, event: FestEvent): StoredState {
       return { ...state, activities: [...state.activities, event.payload] }
 
     case 'ActivityNameUpdated':
+    case 'ActivityLocationUpdated':
+    case 'SlotUpdatedInActivity':
+    case 'SlotRemovedFromActivity':
     case 'SlotAddedToActivity':
     case 'RegistrationAdded':
     case 'RegistrationUpdated':

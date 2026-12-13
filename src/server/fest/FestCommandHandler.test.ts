@@ -326,4 +326,128 @@ describe('FestCommandHandler', () => {
         .toEqual([{ id: 'r-old', slotId: 's-old', waitlisted: false, promotedAt: null }, { id: 'r-new', slotId: 's-old', waitlisted: true, promotedAt: null }])
     })
   })
+
+  describe('activity configuration: location, slots, erasing names', () => {
+    const NOW = '2026-07-04T13:10:00.000Z'
+    let seq: number
+
+    beforeEach(() => {
+      handler = new FestCommandHandler(projection, { editionDays: () => editionDays }, () => NOW)
+      seq = 0
+    })
+
+    const run = (action: string, payload: unknown) => {
+      const { effects, ...event } = handler.execute(action, payload, ADMIN)
+      seq++
+      store.append({ ...event, id: `cfg-${seq}`, occurredAt: `2026-07-04T12:00:${String(seq).padStart(2, '0')}.000Z` }, effects)
+      return event
+    }
+
+    const tournoi = (max: number | null) => {
+      run('CreateActivity', { name: 'Tournoi' })
+      const activityId = projection.rebuild().activities[0].id
+      run('AddSlotToActivity', { activityId, day: 'samedi', startTime: '15:00', endTime: '17:00', max })
+      return { activityId, slotId: projection.rebuild().activities[0].slots[0].id }
+    }
+    const reg = (ids: { activityId: string; slotId: string }, registrationId: string, personName: string) =>
+      run('RegisterToActivity', { ...ids, registrationId, personName })
+    const slot = () => projection.rebuild().activities[0].slots[0]
+    const edit = (ids: { activityId: string; slotId: string }, over: Record<string, unknown>) =>
+      run('UpdateSlotInActivity', { ...ids, day: 'samedi', startTime: '15:00', endTime: '17:00', min: null, max: 2, ...over })
+
+    it('CreateActivity keeps the location', () => {
+      run('CreateActivity', { name: 'Tournoi', location: ' Grande tente ' })
+      expect(projection.rebuild().activities[0].location).toBe('Grande tente')
+    })
+
+    it('CreateActivity: an empty location becomes null, a 121-character one is refused', () => {
+      run('CreateActivity', { name: 'Quiz', location: '  ' })
+      expect(projection.rebuild().activities[0].location).toBeNull()
+      expect(() => handler.execute('CreateActivity', { name: 'Quiz', location: 'x'.repeat(121) }, ADMIN)).toThrow()
+    })
+
+    it('UpdateActivityLocation changes the location', () => {
+      const ids = tournoi(null)
+      run('UpdateActivityLocation', { activityId: ids.activityId, location: 'Salle B' })
+      expect(projection.rebuild().activities[0].location).toBe('Salle B')
+      run('UpdateActivityLocation', { activityId: ids.activityId, location: '' })
+      expect(projection.rebuild().activities[0].location).toBeNull()
+    })
+
+    it('max 2 with 2 registered and 1 waiting: raising to 3 promotes, removing the max promotes everybody', () => {
+      const ids = tournoi(2)
+      reg(ids, 'a', 'Ana'); reg(ids, 'b', 'Bob'); reg(ids, 'c', 'Cléo'); reg(ids, 'd', 'Dan')
+      edit(ids, { max: 3 })
+      expect(slot().registrations.map(r => [r.personName, r.waitlisted])).toEqual([['Ana', false], ['Bob', false], ['Cléo', false], ['Dan', true]])
+      expect(slot().registrations[2].promotedAt).toBe(NOW)
+      edit(ids, { max: null })
+      expect(slot().registrations.every(r => !r.waitlisted)).toBe(true)
+      expect(slot().registeredCount).toBe(4)
+    })
+
+    it('a max below the registered count is refused and the state is unchanged', () => {
+      const ids = tournoi(2)
+      reg(ids, 'a', 'Ana'); reg(ids, 'b', 'Bob'); reg(ids, 'c', 'Cléo')
+      const before = JSON.stringify(projection.rebuild())
+      expect(() => edit(ids, { max: 1 })).toThrow('max below registered count')
+      expect(JSON.stringify(projection.rebuild())).toBe(before)
+    })
+
+    it('refuses a day outside the festival, and bounds that are not whole numbers >= 1 or min above max', () => {
+      const ids = tournoi(null)
+      expect(() => edit(ids, { day: 'lundi' })).toThrow()
+      expect(() => edit(ids, { max: 0 })).toThrow()
+      expect(() => edit(ids, { min: 1.5 })).toThrow()
+      expect(() => edit(ids, { min: 5, max: 3 })).toThrow()
+      expect(() => handler.execute('AddSlotToActivity', { activityId: ids.activityId, day: 'samedi', startTime: '10:00', endTime: '11:00', min: 5, max: 3 }, ADMIN)).toThrow()
+      expect(slot().window.day).toBe('samedi')
+    })
+
+    it('changes the window of a slot', () => {
+      const ids = tournoi(null)
+      edit(ids, { startTime: '16:00', endTime: '18:00', max: null })
+      expect(slot().window).toEqual({ day: 'samedi', startTime: '16:00', endTime: '18:00' })
+    })
+
+    it('removing a slot deletes the names of its registrations only', () => {
+      const ids = tournoi(null)
+      reg(ids, 'a', 'Ana'); reg(ids, 'b', 'Bob')
+      run('AddSlotToActivity', { activityId: ids.activityId, day: 'samedi', startTime: '18:00', endTime: '19:00' })
+      const other = projection.rebuild().activities[0].slots[1].id
+      reg({ activityId: ids.activityId, slotId: other }, 'z', 'Zoé')
+      run('RemoveSlotFromActivity', ids)
+      expect(projection.rebuild().activities[0].slots).toHaveLength(1)
+      expect([...store.personNames().entries()]).toEqual([['z', 'Zoé']])
+    })
+
+    it('deleting an activity deletes the names of all its registrations', () => {
+      const ids = tournoi(null)
+      reg(ids, 'a', 'Ana'); reg(ids, 'b', 'Bob')
+      run('DeleteActivity', { activityId: ids.activityId })
+      expect(store.personNames().size).toBe(0)
+    })
+
+    it('ErasePersonNames empties the registry; counters stay; later registrations are named again', () => {
+      const ids = tournoi(1)
+      reg(ids, 'a', 'Ana'); reg(ids, 'b', 'Bob')
+      const event = run('ErasePersonNames', {})
+      expect(event.aggregateId).toBeNull()
+      expect(event.payload).toEqual({})
+      expect(slot().registrations.map(r => r.personName)).toEqual([null, null])
+      expect(slot().registeredCount).toBe(1)
+      expect(slot().waitlistCount).toBe(1)
+      reg(ids, 'c', 'Cléo')
+      expect(slot().registrations.map(r => r.personName)).toEqual([null, null, 'Cléo'])
+    })
+
+    it('no new event carries a participant name', () => {
+      const ids = tournoi(1)
+      reg(ids, 'a', 'Ana'); reg(ids, 'b', 'Bob')
+      edit(ids, { max: 2 })
+      run('ErasePersonNames', {})
+      const log = JSON.stringify(store.replayModuleSinceLastReset('fest'))
+      expect(log).not.toContain('Ana')
+      expect(log).not.toContain('Bob')
+    })
+  })
 })

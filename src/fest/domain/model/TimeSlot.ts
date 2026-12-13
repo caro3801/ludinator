@@ -4,6 +4,16 @@ import { Registration, type RegistrationJSON } from './Registration'
 import { generateId } from '../../../shared/generateId'
 import { FestSlotId, ActivityId, RegistrationId } from '../../../shared/types'
 
+/** Capacity bounds: whole numbers >= 1 or null (unbounded); min never above max. */
+export function assertLimits(min: number | null, max: number | null): void {
+  for (const value of [min, max]) {
+    if (value !== null && (typeof value !== 'number' || !Number.isInteger(value) || value < 1)) {
+      throw new ValidationError('min and max must be whole numbers of at least 1')
+    }
+  }
+  if (min !== null && max !== null && min > max) throw new ValidationError('min cannot exceed max')
+}
+
 export class TimeSlot {
   #id: FestSlotId
   #activityId: ActivityId
@@ -55,6 +65,19 @@ export class TimeSlot {
     if (!removed) throw new ValidationError(`Registration not found: ${id}`)
     this.#registrations = this.#registrations.filter(r => r.id !== id)
     if (!removed.waitlisted) this.#promote(now)
+  }
+
+  /**
+   * Changes the window and the bounds. A max below the registered count is refused;
+   * a raised or removed max promotes the waitlist (at `now`).
+   */
+  reconfigure(window: TimeWindow, { min, max }: { min: number | null, max: number | null }, now: string): void {
+    assertLimits(min, max)
+    if (max !== null && max < this.registeredCount) throw new ValidationError('max below registered count')
+    this.#window = window
+    this.#minParticipants = min
+    this.#maxParticipants = max
+    this.#promote(now)
   }
 
   #hasRoom(): boolean {
@@ -110,7 +133,8 @@ export class TimeSlot {
     return slot
   }
 
-  static create(activityId: ActivityId, window: TimeWindow, opts = {}): TimeSlot {
+  static create(activityId: ActivityId, window: TimeWindow, opts: { min?: number | null, max?: number | null } = {}): TimeSlot {
+    assertLimits(opts.min ?? null, opts.max ?? null)
     return new TimeSlot(generateId() as FestSlotId, activityId, window, opts)
   }
 }

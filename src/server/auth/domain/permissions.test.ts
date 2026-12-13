@@ -8,6 +8,10 @@ describe('canExecute', () => {
   it('applies the matrix', () => {
     expect(canExecute('staff', 'fest', 'RegisterToActivity')).toBe(true)
     expect(canExecute('staff', 'fest', 'CreateActivity')).toBe(false)
+    expect(canExecute('staff', 'fest', 'ErasePersonNames')).toBe(false)
+    expect(canExecute('staff', 'fest', 'UpdateSlotInActivity')).toBe(false)
+    expect(canExecute('admin', 'fest', 'UpdateSlotInActivity')).toBe(true)
+    expect(canExecute('admin', 'fest', 'ErasePersonNames')).toBe(true)
     expect(canExecute('staff', 'crew', 'AssignVolunteer')).toBe(false)
     expect(canExecute('staff', 'admin', 'ResetModule')).toBe(false)
     expect(canExecute('admin', 'admin', 'ResetModule')).toBe(true)
