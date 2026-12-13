@@ -12,11 +12,13 @@ describe('FestCommandHandler', () => {
   let store: EventStore
   let projection: FestProjection
   let handler: FestCommandHandler
+  let editionDays: string[]
 
   beforeEach(() => {
     store = new EventStore(':memory:')
     projection = new FestProjection(store)
-    handler = new FestCommandHandler(projection)
+    editionDays = ['2026-07-04'] // a samedi
+    handler = new FestCommandHandler(projection, { editionDays: () => editionDays })
   })
 
   it('CreateActivity returns ActivityCreated', () => {
@@ -36,8 +38,48 @@ describe('FestCommandHandler', () => {
   })
 
   it('AddSlotToActivity throws when activity not found', () => {
-    expect(() => handler.execute('AddSlotToActivity', { activityId: 'x', day: 'saturday', startTime: '10:00', endTime: '12:00' }, ADMIN))
+    expect(() => handler.execute('AddSlotToActivity', { activityId: 'x', day: 'samedi', startTime: '10:00', endTime: '12:00' }, ADMIN))
       .toThrow('Activity not found')
+  })
+
+  describe('festival days only', () => {
+    const withActivity = (): string => {
+      const created = handler.execute('CreateActivity', { name: 'Quiz' }, ADMIN)
+      store.append({ ...created, id: 'c1', occurredAt: new Date().toISOString() })
+      return projection.rebuild().activities[0].id
+    }
+
+    it('normalises the day of a new slot', () => {
+      const activityId = withActivity()
+      const event = handler.execute('AddSlotToActivity', { activityId, day: 'Samedi ', startTime: '10:00', endTime: '12:00' }, ADMIN)
+      expect((event.payload as { slots: { window: { day: string } }[] }).slots[0].window.day).toBe('samedi')
+    })
+
+    it('asks for the festival days when none is configured', () => {
+      const activityId = withActivity()
+      editionDays = []
+      expect(() => handler.execute('AddSlotToActivity', { activityId, day: 'samedi', startTime: '10:00', endTime: '12:00' }, ADMIN))
+        .toThrow("Indique d'abord les jours du festival.")
+    })
+
+    it('refuses a day outside the festival', () => {
+      const activityId = withActivity()
+      expect(() => handler.execute('AddSlotToActivity', { activityId, day: 'lundi', startTime: '10:00', endTime: '12:00' }, ADMIN))
+        .toThrow('Ce jour ne fait pas partie du festival.')
+    })
+
+    it('refuses a malformed time', () => {
+      const activityId = withActivity()
+      expect(() => handler.execute('AddSlotToActivity', { activityId, day: 'samedi', startTime: '9h', endTime: '12:00' }, ADMIN)).toThrow()
+    })
+
+    it('replays an old log holding a slot on saturday', () => {
+      store.append({ id: 'old1', module: 'fest', type: 'ActivityCreated', aggregateId: 'a-old', payload: { id: 'a-old', name: 'Quiz', location: null, slots: [] }, occurredAt: '2024-01-01T00:00:00.000Z' })
+      store.append({ id: 'old2', module: 'fest', type: 'SlotAddedToActivity', aggregateId: 'a-old', payload: { id: 'a-old', name: 'Quiz', location: null, slots: [{ id: 's-old', activityId: 'a-old', window: { day: 'saturday', startTime: '9h', endTime: '10h' }, minParticipants: null, maxParticipants: null, registrations: [] }] }, occurredAt: '2024-01-01T00:00:01.000Z' })
+      const event = handler.execute('UpdateActivityName', { activityId: 'a-old', name: 'Quiz 2' }, ADMIN)
+      expect(event.type).toBe('ActivityNameUpdated')
+      expect(projection.rebuild().activities[0].slots[0].window.day).toBe('saturday')
+    })
   })
 
   it('AddSubCounter on an empty state creates the entry log for the current edition', () => {
@@ -64,7 +106,7 @@ describe('FestCommandHandler', () => {
     const state1 = projection.rebuild()
     const slotEvent = handler.execute('AddSlotToActivity', {
       activityId: state1.activities[0].id,
-      day: 'saturday', startTime: '10:00', endTime: '12:00',
+      day: 'samedi', startTime: '10:00', endTime: '12:00',
     }, ADMIN)
     store.append({ ...slotEvent, id: '2', occurredAt: new Date().toISOString() })
 

@@ -113,8 +113,11 @@ export const FEST_ACTIONS = [
 export class FestCommandHandler {
   readonly #projection: FestProjection
 
-  constructor(projection: FestProjection) {
+  readonly #crew: { editionDays(): readonly string[] }
+
+  constructor(projection: FestProjection, crew: { editionDays(): readonly string[] }) {
     this.#projection = projection
+    this.#crew = crew
   }
 
   /**
@@ -142,7 +145,7 @@ export class FestCommandHandler {
         const p = payload as AddSlotToActivityPayload
         const activity = state.activities.find((a) => a.id === p.activityId)
         if (!activity) throw new Error(`Activity not found: ${p.activityId}`)
-        return new AddSlotToActivity().execute({ activity, day: p.day, startTime: p.startTime, endTime: p.endTime, min: p.min ?? null, max: p.max ?? null })
+        return new AddSlotToActivity().execute({ activity, day: p.day, startTime: p.startTime, endTime: p.endTime, min: p.min ?? null, max: p.max ?? null, editionDays: this.#crew.editionDays() })
       }
 
       case 'RegisterToActivity': {

@@ -60,8 +60,13 @@ export class CommandDispatcher {
       fest: festProjection,
     } as const
     this.#handlers = {
-      crew: new CrewCommandHandler(crewProjection),
-      fest: new FestCommandHandler(festProjection),
+      // Cross-module reads go through closures, called only by the cases that need them.
+      crew: new CrewCommandHandler(crewProjection, {
+        slotDays: () => (festProjection.rebuild().activities).flatMap((a) => a.slots.map((slot) => slot.window.day)),
+      }),
+      fest: new FestCommandHandler(festProjection, {
+        editionDays: () => crewProjection.rebuild().editionDays,
+      }),
     } as const
   }
 

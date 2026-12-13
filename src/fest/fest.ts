@@ -2,7 +2,6 @@ import { Activity } from './domain/model/Activity'
 import { EntryLog, EntryLogData } from './domain/model/EntryLog'
 import { CreateActivity } from './application/usecases/CreateActivity'
 import { UpdateActivityName } from './application/usecases/UpdateActivityName'
-import { AddSlotToActivity } from './application/usecases/AddSlotToActivity'
 import { RegisterToActivity } from './application/usecases/RegisterToActivity'
 import { CURRENT_EDITION } from '../shared/edition'
 import { startApp, type StartedApp } from '../shell/bootstrap'
@@ -48,8 +47,7 @@ function mountFest({ ws }: StartedApp): void {
   if (addSlotForm) {
     addSlotForm.addSlotToActivityUseCase = {
       execute: async ({ activityId, day, startTime, endTime, min = null, max = null }: { activityId: string; day: string; startTime: string; endTime: string; min?: number | null; max?: number | null }): Promise<unknown> => {
-        const activity = currentActivities.find((a) => a.id === activityId)
-        if (activity) new AddSlotToActivity().execute({ activity: activity.toJSON(), day, startTime, endTime, min, max })
+        // The festival days live in Crew's state: the server is the only judge of the day.
         return ws.send('fest', 'AddSlotToActivity', { activityId, day, startTime, endTime, min, max })
       },
     }

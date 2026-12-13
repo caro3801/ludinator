@@ -12,6 +12,8 @@ describe('Fest integration', () => {
 
   beforeAll(async () => {
     store = new EventStore(':memory:')
+    // Slots only sit on festival days: 2026-07-04 is a samedi.
+    store.append({ id: 'days', module: 'crew', type: 'EditionDaysSet', aggregateId: null, payload: { dates: ['2026-07-04'] }, occurredAt: '2024-01-01T00:00:00.000Z' })
     dispatcher = new CommandDispatcher(store)
     const clients = new Set<ServerWebSocket<unknown>>()
 
@@ -90,7 +92,7 @@ describe('Fest integration', () => {
     })
     const state = dispatcher.snapshots().find(s => s.module === 'fest')!.data as { activities: { id: string }[] }
     const activityId = state.activities[0].id
-    ws1.send(JSON.stringify({ id: 'cmd-2', module: 'fest', action: 'AddSlotToActivity', payload: { activityId, day: 'saturday', startTime: '10:00', endTime: '12:00' } }))
+    ws1.send(JSON.stringify({ id: 'cmd-2', module: 'fest', action: 'AddSlotToActivity', payload: { activityId, day: 'samedi', startTime: '10:00', endTime: '12:00' } }))
     await slotStatePromise
 
     const state1 = dispatcher.snapshots().find(s => s.module === 'fest')!.data as { activities: { slots: { id: string }[] }[] }

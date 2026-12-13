@@ -14,11 +14,13 @@ describe('CrewCommandHandler', () => {
   let store: EventStore
   let projection: CrewProjection
   let handler: CrewCommandHandler
+  let festSlotDays: string[]
 
   beforeEach(() => {
     store = new EventStore(':memory:')
     projection = new CrewProjection(store)
-    handler = new CrewCommandHandler(projection)
+    festSlotDays = []
+    handler = new CrewCommandHandler(projection, { slotDays: () => festSlotDays })
     // Slots only sit on festival days: 2026-07-04 is a samedi.
     store.append({ id: 'days', module: 'crew', type: 'EditionDaysSet', aggregateId: null, payload: { dates: ['2026-07-04'] }, occurredAt: '2024-01-01T00:00:00.000Z' })
   })
@@ -241,6 +243,23 @@ describe('CrewCommandHandler', () => {
       expect(projection.rebuild().editionDays).toEqual(['2026-07-04', '2026-07-05'])
     })
 
+    it('SetEditionDays refuses removing a day that only a Fest slot still uses', async () => {
+      festSlotDays = ['samedi']
+      await expect(handler.execute('SetEditionDays', { dates: [] }, ADMIN))
+        .rejects.toThrow(new ValidationError("Ce jour a encore 1 créneau : supprime-les ou déplace-les d'abord."))
+    })
+
+    it('SetEditionDays counts Fest slots with Crew slots', async () => {
+      const post = (await handler.execute('CreatePost', { name: 'Bar', minVolunteers: 1 }, ADMIN))
+      store.append({ ...post, id: 'p1', occurredAt: new Date().toISOString() })
+      const postId = projection.rebuild().posts[0].id
+      const slot = await handler.execute('AddSlotToPost', { postId, day: 'samedi', startTime: '10:00', endTime: '12:00' }, ADMIN)
+      store.append({ ...slot, id: 's1', occurredAt: new Date().toISOString() })
+      festSlotDays = ['samedi', 'samedi']
+      await expect(handler.execute('SetEditionDays', { dates: [] }, ADMIN))
+        .rejects.toThrow(new ValidationError("Ce jour a encore 3 créneaux : supprime-les ou déplace-les d'abord."))
+    })
+
     it('refuses invalid or same-named dates with ValidationError and a malformed payload with BadRequestError', async () => {
       await expect(handler.execute('SetEditionDays', { dates: ['2026-02-30'] }, ADMIN)).rejects.toBeInstanceOf(ValidationError)
       await expect(handler.execute('SetEditionDays', { dates: ['2026-07-04', '2026-07-11'] }, ADMIN)).rejects.toBeInstanceOf(ValidationError)
@@ -271,7 +290,7 @@ describe('CrewCommandHandler', () => {
     it('AddSlotToPost asks for the festival days when none is configured', async () => {
       const bareStore = new EventStore(':memory:')
       const bareProjection = new CrewProjection(bareStore)
-      const bareHandler = new CrewCommandHandler(bareProjection)
+      const bareHandler = new CrewCommandHandler(bareProjection, { slotDays: () => [] })
       const created = await bareHandler.execute('CreatePost', { name: 'Bar', minVolunteers: 1 }, ADMIN)
       bareStore.append({ ...created, id: 'b1', occurredAt: new Date().toISOString() })
       await expect(bareHandler.execute('AddSlotToPost', { postId: bareProjection.rebuild().posts[0].id, day: 'samedi', startTime: '10:00', endTime: '12:00' }, ADMIN))

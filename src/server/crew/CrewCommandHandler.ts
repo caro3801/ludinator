@@ -139,8 +139,11 @@ export const CREW_ACTIONS = [
 export class CrewCommandHandler {
   readonly #projection: CrewProjection
 
-  constructor(projection: CrewProjection) {
+  readonly #fest: { slotDays(): readonly string[] }
+
+  constructor(projection: CrewProjection, fest: { slotDays(): readonly string[] }) {
     this.#projection = projection
+    this.#fest = fest
   }
 
   /** The volunteer linked to the connected account; ForbiddenError when there is none (admins included). */
@@ -319,7 +322,7 @@ export class CrewCommandHandler {
 
       case 'SetEditionDays': {
         const p = payload as SetEditionDaysPayload
-        return new SetEditionDays().execute({ dates: p.dates, posts: state.posts, currentDates: state.editionDays })
+        return new SetEditionDays().execute({ dates: p.dates, posts: state.posts, currentDates: state.editionDays, otherSlotDays: this.#fest.slotDays() })
       }
 
       default:

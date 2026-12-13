@@ -110,10 +110,12 @@ describe('ConnectionGateway', () => {
   }
 
   async function createActivityWithSlot(admin: FakeWs): Promise<{ activityId: string; slotId: string }> {
+    // Slots only sit on festival days: 2026-07-04 is a samedi.
+    store.append({ id: 'days', module: 'crew', type: 'EditionDaysSet', aggregateId: null, payload: { dates: ['2026-07-04'] }, occurredAt: '2024-01-01T00:00:00.000Z' })
     await gateway.message(admin, cmd('a1', 'fest', 'CreateActivity', { name: 'Quiz', location: null }))
     const fest1 = dispatcher.snapshots().find(s => s.module === 'fest')!.data as { activities: { id: string }[] }
     const activityId = fest1.activities[0].id
-    await gateway.message(admin, cmd('a2', 'fest', 'AddSlotToActivity', { activityId, day: 'saturday', startTime: '10:00', endTime: '12:00' }))
+    await gateway.message(admin, cmd('a2', 'fest', 'AddSlotToActivity', { activityId, day: 'samedi', startTime: '10:00', endTime: '12:00' }))
     const fest2 = dispatcher.snapshots().find(s => s.module === 'fest')!.data as { activities: { slots: { id: string }[] }[] }
     admin.sent.length = 0
     return { activityId, slotId: fest2.activities[0].slots[0].id }
