@@ -1,5 +1,5 @@
 import type { WsClient } from '../../client/WsClient'
-import { frenchDateLabel } from '../../crew/domain/edition/editionDays'
+import { frenchDateLabel } from '../../shared/edition/editionDays'
 import { CURRENT_EDITION } from '../../shared/edition'
 
 const FORBIDDEN = 'forbidden'

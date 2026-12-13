@@ -1,6 +1,6 @@
 import { conflictsOf } from '../../domain/model/overlap'
-import { normalizeName } from '../../domain/accounts/normalizeName'
-import { festivalDays } from '../../domain/edition/editionDays'
+import { normalizeName } from '../../../shared/text/normalizeName'
+import { festivalDays } from '../../../shared/edition/editionDays'
 import type { CrewView, PostView, SlotView } from './CrewView'
 
 export interface PlanningFilters {

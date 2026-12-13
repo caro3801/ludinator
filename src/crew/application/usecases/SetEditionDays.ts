@@ -1,7 +1,7 @@
 import { EditionDaysSet } from '../../domain/events'
 import { ValidationError } from '../../domain/errors/ValidationError'
-import { compareDays } from '../../domain/utils/dayOrder'
-import { dayNameOf, isIsoDate } from '../../domain/edition/editionDays'
+import { compareDays } from '../../../shared/edition/dayOrder'
+import { dayNameOf, isIsoDate } from '../../../shared/edition/editionDays'
 
 interface SetEditionDaysParams {
   dates: string[]

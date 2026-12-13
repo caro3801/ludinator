@@ -1,8 +1,8 @@
-import { festivalDays } from '../../../domain/edition/editionDays'
+import { festivalDays } from '../../../../shared/edition/editionDays'
 import type { CrewView } from '../../../application/planning/CrewView'
 import { todoCount, type PlanningFilters } from '../../../application/planning/filters'
 import { capitalize, shortDayLabel } from '../../../application/planning/format'
-import { el, icon } from './dom'
+import { el, icon } from '../../../../shared/ui/dom'
 
 export const FILTERS_CHANGE = 'filters-change'
 

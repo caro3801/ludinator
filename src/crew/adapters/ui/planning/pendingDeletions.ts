@@ -1,4 +1,5 @@
 import type { ToastOptions } from '../../../../design-system/components/DsToaster'
+import { PendingDeletions as GenericPendingDeletions } from '../../../../shared/ui/pendingDeletions'
 import type { PendingIds } from '../../../application/planning/withoutPending'
 import { refusalMessage } from './refusals'
 
@@ -18,60 +19,26 @@ interface Deps {
   changed(): void
 }
 
-/**
- * Deletions announced by an « Annuler » toast. The item is hidden at once; the command is sent when the
- * toast closes for any reason other than « Annuler » (action toasts never time out, WCAG 2.2.1).
- */
+function command(item: DeletionItem): { action: string; payload: unknown } {
+  switch (item.kind) {
+    case 'post': return { action: 'DeletePost', payload: { postId: item.id } }
+    case 'slot': return { action: 'RemoveSlotFromPost', payload: { postId: item.postId, slotId: item.id } }
+    case 'volunteer': return { action: 'DeleteVolunteer', payload: { volunteerId: item.id } }
+  }
+}
+
+/** Crew's three kinds of announced deletions, on top of the shared generic helper. */
 export class PendingDeletions implements DeletionRequester, PendingIds {
-  readonly posts = new Set<string>()
-  readonly slots = new Set<string>()
-  readonly volunteers = new Set<string>()
+  private readonly inner: GenericPendingDeletions<DeletionItem>
 
-  /** Items whose toast is still open (neither cancelled nor sent). */
-  private readonly waiting = new Set<DeletionItem>()
-
-  constructor(private readonly deps: Deps) {}
-
-  request(item: DeletionItem, message: string): void {
-    this.setOf(item).add(item.id)
-    this.waiting.add(item)
-    this.deps.changed()
-    this.deps.toast({
-      message,
-      actionLabel: 'Annuler',
-      onAction: () => { if (this.waiting.delete(item)) this.restore(item) },
-      onClose: reason => { if (reason !== 'action') this.commit(item) },
-    })
+  constructor(deps: Deps) {
+    this.inner = new GenericPendingDeletions<DeletionItem>({ ...deps, command, refusal: refusalMessage })
   }
 
-  /**
-   * Sends every deletion still waiting for its toast (the page is being left: the toaster never closes).
-   * `send` writes to the persisted offline queue at once, which replays on the next load.
-   */
-  commitAll(): void {
-    for (const item of [...this.waiting]) this.commit(item)
-  }
+  get posts(): ReadonlySet<string> { return this.inner.hidden('post') }
+  get slots(): ReadonlySet<string> { return this.inner.hidden('slot') }
+  get volunteers(): ReadonlySet<string> { return this.inner.hidden('volunteer') }
 
-  private setOf(item: DeletionItem): Set<string> {
-    return item.kind === 'post' ? this.posts : item.kind === 'slot' ? this.slots : this.volunteers
-  }
-
-  private restore(item: DeletionItem): void {
-    this.setOf(item).delete(item.id)
-    this.deps.changed()
-  }
-
-  private commit(item: DeletionItem): void {
-    if (!this.waiting.delete(item)) return
-    const sent = item.kind === 'post'
-      ? this.deps.send('DeletePost', { postId: item.id })
-      : item.kind === 'slot'
-        ? this.deps.send('RemoveSlotFromPost', { postId: item.postId, slotId: item.id })
-        : this.deps.send('DeleteVolunteer', { volunteerId: item.id })
-    sent.catch(err => {
-      this.restore(item)
-      const message = refusalMessage(err)
-      if (message !== null) this.deps.toast({ message })
-    })
-  }
+  request(item: DeletionItem, message: string): void { this.inner.request(item, message) }
+  commitAll(): void { this.inner.commitAll() }
 }

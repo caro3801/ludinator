@@ -1,12 +1,12 @@
 import { CURRENT_EDITION } from '../../../../shared/edition'
-import { frenchDateLabel, festivalDays } from '../../../domain/edition/editionDays'
+import { frenchDateLabel, festivalDays } from '../../../../shared/edition/editionDays'
 import type { CrewView } from '../../../application/planning/CrewView'
 import { capitalize } from '../../../application/planning/format'
 import { presenceSummary } from '../../../application/planning/volunteersView'
 import { mySlots, myVolunteerId, type MySlotRow } from '../../../application/mySlots/mySlots'
 import { openSlots, changeCandidates } from '../../../application/mySlots/openSlots'
 import { mySlotsErrorMessage } from '../../../application/mySlots/mySlotsErrors'
-import { el, icon } from '../planning/dom'
+import { el, icon } from '../../../../shared/ui/dom'
 import { PresenceEditor } from '../planning/PresenceEditor'
 import '../planning/PresenceEditor'
 import '../../../../design-system/components/DsDrawer'
@@ -15,7 +15,7 @@ import { ChangeSlotDrawer } from './ChangeSlotDrawer'
 import './ChangeSlotDrawer'
 import { OpenSlotsDrawer } from './OpenSlotsDrawer'
 import './OpenSlotsDrawer'
-import { guardedButton } from './guardedButton'
+import { guardedButton } from '../../../../shared/ui/guardedButton'
 
 const REFRESH_MS = 60_000
 let nextNoticeId = 0

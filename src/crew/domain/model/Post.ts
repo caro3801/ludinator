@@ -4,7 +4,7 @@ import { TimeWindow } from './TimeWindow'
 import { ValidationError } from '../errors/ValidationError'
 import { generateId } from '../../../shared/generateId'
 import { PostId, SlotId } from '../../../shared/types'
-import { compareSlotsByDay } from '../utils/dayOrder'
+import { compareSlotsByDay } from '../../../shared/edition/dayOrder'
 
 const MAX_LOCATION_LENGTH = 120
 

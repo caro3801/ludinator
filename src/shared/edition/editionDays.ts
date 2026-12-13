@@ -1,4 +1,4 @@
-import { compareDays } from '../utils/dayOrder'
+import { compareDays } from './dayOrder'
 import { ValidationError } from '../errors/ValidationError'
 
 export interface FestivalDay {

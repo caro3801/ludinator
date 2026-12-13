@@ -1,6 +1,6 @@
 import type { OpenSlot } from '../../../application/mySlots/openSlots'
-import { el } from '../planning/dom'
-import { guardedButton, replaceKeepingFocus } from './guardedButton'
+import { el } from '../../../../shared/ui/dom'
+import { guardedButton, replaceKeepingFocus } from '../../../../shared/ui/guardedButton'
 
 /**
  * Content of the « Changer » drawer: the slots the volunteer could move to (computed by the caller).

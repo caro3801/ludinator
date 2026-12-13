@@ -1,4 +1,4 @@
-import { el } from '../planning/dom'
+import { el } from './dom'
 
 /**
  * A DS button that stays focusable when unavailable (busy or offline): `aria-disabled="true"` plus a

@@ -2,7 +2,7 @@ import type { CrewView } from '../../../application/planning/CrewView'
 import type { PlanningFilters } from '../../../application/planning/filters'
 import { shortDayLabel } from '../../../application/planning/format'
 import { postsView, type PostRows, type SlotRow } from '../../../application/planning/postsView'
-import { el } from './dom'
+import { el } from '../../../../shared/ui/dom'
 
 const NO_FILTERS: PlanningFilters = { days: new Set(), todoOnly: false, search: '' }
 

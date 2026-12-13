@@ -1,7 +1,7 @@
 import type { CrewView } from '../../application/planning/CrewView'
 import { formatHours } from '../../application/planning/format'
 import { postFill, volunteerHours } from '../../application/planning/stats'
-import { el } from './planning/dom'
+import { el } from '../../../shared/ui/dom'
 
 /** « Statistiques »: hours per volunteer and how many slots of each post are complete. */
 export class CrewStatsView extends HTMLElement {

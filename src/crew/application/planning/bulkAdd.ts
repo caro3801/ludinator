@@ -1,4 +1,4 @@
-import { normalizeName } from '../../domain/accounts/normalizeName'
+import { normalizeName } from '../../../shared/text/normalizeName'
 
 export interface BulkAddPreview { toCreate: string[]; duplicates: number; blankLines: number; summary: string }
 

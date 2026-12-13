@@ -1,5 +1,5 @@
 import { windowsOfPosts } from '../../domain/model/overlap'
-import { festivalDays } from '../../domain/edition/editionDays'
+import { festivalDays } from '../../../shared/edition/editionDays'
 import { presenceOn, type Presence } from '../../domain/model/Presence'
 import type { CrewView } from './CrewView'
 import { planningIndex, textMatches, type PlanningFilters } from './filters'

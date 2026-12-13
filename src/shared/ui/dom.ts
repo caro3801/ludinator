@@ -1,4 +1,4 @@
-import type { ToastOptions } from '../../../../design-system/components/DsToaster'
+import type { ToastOptions } from '../../design-system/components/DsToaster'
 
 export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,

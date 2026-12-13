@@ -1,7 +1,7 @@
 import type { OpenSlot } from '../../../application/mySlots/openSlots'
 import { capitalize } from '../../../application/planning/format'
-import { el } from '../planning/dom'
-import { guardedButton, replaceKeepingFocus } from './guardedButton'
+import { el } from '../../../../shared/ui/dom'
+import { guardedButton, replaceKeepingFocus } from '../../../../shared/ui/guardedButton'
 
 /**
  * Content of the « Créneaux à pourvoir » drawer: open slots grouped by day (the caller sorts them).
