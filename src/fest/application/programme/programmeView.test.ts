@@ -1,0 +1,139 @@
+import { describe, expect, it } from 'vitest'
+import { fixtureEditionDays, fixtureFest } from './fixtureFest'
+import { programmeView } from './programmeView'
+import { toFestView } from './FestView'
+import { withoutPendingFest } from './withoutPending'
+import { festRefusalMessage } from './festRefusals'
+
+const none = { days: new Set<string>(), search: '' }
+const before = new Date(2026, 6, 4, 8, 0)
+const slotOf = (groups: ReturnType<typeof programmeView>, id: string) =>
+  groups.flatMap(g => g.slots).find(s => s.slotId === id)!
+
+describe('programmeView', () => {
+  it('orders days and slots', () => {
+    const groups = programmeView(fixtureFest, fixtureEditionDays, none, before)
+    expect(groups.map(g => [g.day, g.date, g.label])).toEqual([
+      ['samedi', '2026-07-04', 'samedi 4 juillet'],
+      ['dimanche', '2026-07-05', 'dimanche 5 juillet'],
+    ])
+    expect(groups[0].slots.map(s => s.slotId)).toEqual(['crepes-sam-10', 'tournoi-sam-15'])
+    expect(groups[1].slots.map(s => s.slotId)).toEqual(['quiz-dim-14', 'tournoi-dim-15'])
+  })
+
+  it('describes the fill and the warning', () => {
+    const groups = programmeView(fixtureFest, fixtureEditionDays, none, before)
+    expect(slotOf(groups, 'tournoi-sam-15')).toMatchObject({ fill: 'Complet · 2 en attente', full: true, warning: null, location: 'Grande tente' })
+    expect(slotOf(groups, 'crepes-sam-10').fill).toBe('1 inscrit·e')
+    expect(slotOf(groups, 'quiz-dim-14')).toMatchObject({ fill: '1 / 10', warning: 'il manque 3', full: false })
+  })
+
+  it('says Complet without waitlist and pluralises without max', () => {
+    const view = toFestView({ activities: [{ id: 'a', name: 'A', slots: [
+      { id: 's1', day: 'samedi', startTime: '10:00', endTime: '11:00', max: 1, registrations: [{ id: 'x', personName: 'X' }] },
+      { id: 's2', day: 'samedi', startTime: '12:00', endTime: '13:00', registrations: [{ id: 'y' }, { id: 'z' }] },
+    ] }] })
+    const groups = programmeView(view, [], none, before)
+    expect(slotOf(groups, 's1').fill).toBe('Complet')
+    expect(slotOf(groups, 's2').fill).toBe('2 inscrit·es')
+  })
+
+  it('writes the person states', () => {
+    const groups = programmeView(fixtureFest, fixtureEditionDays, none, before)
+    const rows = slotOf(groups, 'tournoi-sam-15').people
+    expect(rows.map(p => [p.name, p.state])).toEqual([
+      ['Léa', 'inscrit·e'], ['Tom', 'inscrit·e'], ['Inès', 'en attente (1re)'], ['Noé', 'en attente (2e)'],
+    ])
+    expect(slotOf(groups, 'crepes-sam-10').people[0].state).toBe("monté·e de la liste d'attente à 10:05")
+  })
+
+  it('shows « Nom effacé » for an erased name', () => {
+    const view = toFestView({ activities: [{ id: 'a', name: 'A', slots: [
+      { id: 's', day: 'samedi', startTime: '10:00', endTime: '11:00', registrations: [{ id: 'x', personName: null }] },
+    ] }] })
+    expect(programmeView(view, [], none, before)[0].slots[0].people[0].name).toBe('Nom effacé')
+  })
+
+  it('searches a person without accents or case, keeping only matching rows', () => {
+    const groups = programmeView(fixtureFest, fixtureEditionDays, { days: new Set(), search: 'ines' }, before)
+    expect(groups.map(g => g.day)).toEqual(['samedi'])
+    expect(groups[0].slots.map(s => s.slotId)).toEqual(['tournoi-sam-15'])
+    expect(groups[0].slots[0].people.map(p => p.name)).toEqual(['Inès'])
+  })
+
+  it('searches an activity name, keeping all its slots and people', () => {
+    const groups = programmeView(fixtureFest, fixtureEditionDays, { days: new Set(), search: 'TOURNOI' }, before)
+    expect(groups.flatMap(g => g.slots.map(s => s.slotId))).toEqual(['tournoi-sam-15', 'tournoi-dim-15'])
+    expect(groups[0].slots[0].people).toHaveLength(4)
+  })
+
+  it('filters by day', () => {
+    const groups = programmeView(fixtureFest, fixtureEditionDays, { days: new Set(['dimanche']), search: '' }, before)
+    expect(groups.map(g => g.day)).toEqual(['dimanche'])
+  })
+
+  it('marks past slots when the date is known', () => {
+    const groups = programmeView(fixtureFest, fixtureEditionDays, none, new Date(2026, 6, 4, 12, 0))
+    expect(slotOf(groups, 'crepes-sam-10').past).toBe(true)
+    expect(slotOf(groups, 'tournoi-sam-15').past).toBe(false)
+    expect(slotOf(groups, 'quiz-dim-14').past).toBe(false)
+  })
+
+  it('groups by day name without date and never past when no days are configured', () => {
+    const groups = programmeView(fixtureFest, [], none, new Date(2030, 0, 1))
+    expect(groups.map(g => [g.day, g.date, g.label])).toEqual([['samedi', null, 'samedi'], ['dimanche', null, 'dimanche']])
+    expect(groups.flatMap(g => g.slots).some(s => s.past)).toBe(false)
+  })
+
+  it('keeps slots on a day outside the configured days', () => {
+    const groups = programmeView(fixtureFest, ['2026-07-04'], none, before)
+    expect(groups.map(g => g.day)).toEqual(['samedi', 'dimanche'])
+    expect(groups[1].date).toBeNull()
+  })
+})
+
+describe('toFestView', () => {
+  it('tolerates old snapshots and missing fields', () => {
+    expect(toFestView(undefined)).toEqual({ activities: [], entryLog: undefined })
+    const view = toFestView({ entryLog: { x: 1 }, activities: [{ id: 'a', name: 'A', slots: [
+      { id: 's', window: { day: 'samedi', startTime: '10:00', endTime: '11:00' }, minParticipants: 2, maxParticipants: 5 },
+    ] }] })
+    expect(view.entryLog).toEqual({ x: 1 })
+    expect(view.activities[0].location).toBeNull()
+    expect(view.activities[0].slots[0]).toMatchObject({
+      activityId: 'a', day: 'samedi', startTime: '10:00', endTime: '11:00', min: 2, max: 5,
+      registeredCount: 0, waitlistCount: 0, registrations: [],
+    })
+  })
+})
+
+describe('withoutPendingFest', () => {
+  it('returns the same view when nothing is pending', () => {
+    expect(withoutPendingFest(fixtureFest, {})).toBe(fixtureFest)
+    expect(withoutPendingFest(fixtureFest, { activities: new Set(), slots: new Set() })).toBe(fixtureFest)
+  })
+  it('hides a pending activity and a pending slot', () => {
+    expect(withoutPendingFest(fixtureFest, { activities: new Set(['quiz']) }).activities.map(a => a.id)).toEqual(['tournoi', 'crepes'])
+    const view = withoutPendingFest(fixtureFest, { slots: new Set(['tournoi-dim-15']) })
+    expect(view.activities[0].slots.map(s => s.id)).toEqual(['tournoi-sam-15'])
+    expect(fixtureFest.activities[0].slots).toHaveLength(2)
+  })
+})
+
+describe('festRefusalMessage', () => {
+  const msg = (m: string) => festRefusalMessage(new Error(m))
+  it('maps the codes', () => {
+    expect(msg('forbidden')).toBeNull()
+    expect(msg('Registration already exists')).toBeNull()
+    expect(msg("Indique d'abord les jours du festival.")).toBe("Indique d'abord les jours du festival.")
+    expect(msg('Ce jour ne fait pas partie du festival.')).toBe('Ce jour ne fait pas partie du festival.')
+    expect(msg("Ce jour a encore 2 créneaux : supprime-les ou déplace-les d'abord.")).toContain('Ce jour a encore 2')
+    expect(msg('max below registered count')).toBe("Le maximum ne peut pas être inférieur au nombre d'inscrit·es.")
+    expect(msg('Activity not found: x')).toBe("Cet élément n'existe plus.")
+    expect(msg('not found')).toBe("Cet élément n'existe plus.")
+    expect(msg('offline')).toBe('Hors ligne : réessaie une fois reconnecté·e.')
+    expect(msg('connection-lost')).toBe('Connexion perdue, réessaie.')
+    expect(msg('boom')).toBe('Action impossible.')
+    expect(festRefusalMessage('forbidden')).toBeNull()
+  })
+})
