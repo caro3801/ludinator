@@ -11,7 +11,9 @@ export type FestWs = Pick<WsClient, 'send' | 'sendNow' | 'onState' | 'onConnecti
 
 /**
  * Wires the Fest screen to the page's connection: the projected `fest` state (programme and entry log),
- * the festival days of the `crew` state (either may arrive first) and the legacy counter and chart.
+ * the festival days of the `crew` state (either may arrive first), the offline queue (« à envoyer »
+ * registrations, read again on every connection change and every state), the refused queued
+ * registrations and the legacy counter and chart.
  */
 export function wireFest(screen: FestScreen, app: { user: FestScreenUser; ws: FestWs }): void {
   const { ws, user } = app
@@ -30,12 +32,22 @@ export function wireFest(screen: FestScreen, app: { user: FestScreenUser; ws: Fe
     if ((e as CustomEvent<{ section: string }>).detail.section === 'attendance') refreshEntries(latestEntryLog)
   })
 
+  const readQueue = () => { screen.queue = ws.pendingCommands() }
+  readQueue()
+  ws.onConnectionChange(readQueue)
+  ws.onCommandRejected(rejection => {
+    if (rejection.module !== 'fest' || rejection.action !== 'RegisterToActivity') return
+    readQueue()
+    screen.registrationRefused(rejection)
+  })
+
   ws.onState('crew', data => {
     screen.editionDays = readEditionDays(data)
   })
   ws.onState('fest', data => {
     const view = toFestView(data)
     latestEntryLog = view.entryLog
+    readQueue()
     screen.view = view
     refreshEntries(latestEntryLog)
   })

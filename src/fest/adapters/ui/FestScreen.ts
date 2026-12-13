@@ -1,10 +1,18 @@
 import type { ToastOptions } from '../../../design-system/components/DsToaster'
 import '../../../design-system/components/DsSegmented'
 import { el, shellToast } from '../../../shared/ui/dom'
+import { generateId } from '../../../shared/generateId'
 import type { FestView } from '../../application/programme/FestView'
+import { festRefusalMessage } from '../../application/programme/festRefusals'
+import { programmeView, type ProgrammeFilters } from '../../application/programme/programmeView'
 import { parseFestSection, type FestSection } from '../../domain/festSection'
 import type { FestViewStore } from '../../ports/FestViewStore'
 import { LocalStorageFestViewStore } from '../storage/LocalStorageFestViewStore'
+import './programme/ProgrammeFiltersBar'
+import './programme/ProgrammeView'
+import { FILTERS_CHANGE, type ProgrammeFiltersBar } from './programme/ProgrammeFiltersBar'
+import type { ProgrammeView, SlotRef } from './programme/ProgrammeView'
+import { PendingRegistrations, waitlistMessage, type PendingRegistration, type QueuedCommand } from './programme/pendingRegistrations'
 
 export interface FestScreenUser {
   id: string
@@ -15,10 +23,17 @@ export interface FestScreenUser {
 const SECTION_LABELS: Record<FestSection, string> = { programme: 'Programme', entries: 'Entrées', attendance: 'Fréquentation' }
 const EMPTY_VIEW: FestView = { activities: [], entryLog: null }
 
+/** A refused command as the connection reports it (only the payload and the error are read). */
+export interface FestRejection {
+  error: string
+  payload?: unknown
+}
+
 /**
  * Fest screen: the « Fest » sections (Programme / Entrées / Fréquentation), the last one chosen being
- * remembered per device. The Programme pane is filled by the programme screen; the legacy counter and
- * chart are mounted by the page wiring in `entriesPane` and `attendancePane`.
+ * remembered per device. The Programme pane holds the day chips, the search and the programme (register,
+ * cancel, correct, « à envoyer » rows of the offline queue, waitlist toasts); the legacy counter and chart
+ * are mounted by the page wiring in `entriesPane` and `attendancePane`.
  * Emits `section-change` ({ section }).
  */
 export class FestScreen extends HTMLElement {
@@ -29,7 +44,10 @@ export class FestScreen extends HTMLElement {
   private currentView: FestView = EMPTY_VIEW
   private days: readonly string[] = []
   private currentUser: FestScreenUser | null = null
-  private pending: ReadonlyArray<unknown> = []
+  private readonly pending = new PendingRegistrations()
+  private filters: ProgrammeFilters = { days: new Set(), search: '' }
+  private readonly filtersBar = el('programme-filters-bar') as ProgrammeFiltersBar
+  private readonly programme = el('fest-programme') as ProgrammeView
   private store: FestViewStore | null = null
   private section: FestSection | null = null
   private segmentedControl?: HTMLElement
@@ -37,6 +55,22 @@ export class FestScreen extends HTMLElement {
   send: (action: string, payload: unknown) => Promise<unknown> = () => Promise.reject(new Error('not connected'))
   /** Injectable for tests; defaults to the shell's toaster. */
   toast: (options: ToastOptions) => void = shellToast
+  /** Injectable for tests: past slots are those ended before now. */
+  now: () => Date = () => new Date()
+
+  constructor() {
+    super()
+    this.filtersBar.addEventListener(FILTERS_CHANGE, e => {
+      this.filters = (e as CustomEvent<ProgrammeFilters>).detail
+      this.update()
+    })
+    this.programme.actions = {
+      register: (slot, personName) => this.register(slot, personName),
+      cancel: (slot, registrationId) => this.cancel(slot, registrationId),
+      correct: (slot, registrationId, personName) => this.correct(slot, registrationId, personName),
+    }
+    this.programmePane.append(this.filtersBar, this.programme)
+  }
 
   /** Injectable for tests; defaults to the device's localStorage. */
   set viewStore(store: FestViewStore) {
@@ -46,20 +80,85 @@ export class FestScreen extends HTMLElement {
   }
 
   get view(): FestView { return this.currentView }
-  set view(view: FestView) { this.currentView = view }
+  set view(view: FestView) {
+    this.currentView = view
+    for (const notice of this.pending.setView(view)) this.toast({ message: waitlistMessage(notice) })
+    this.update()
+  }
 
   get editionDays(): readonly string[] { return this.days }
-  set editionDays(days: readonly string[]) { this.days = days }
+  set editionDays(days: readonly string[]) {
+    this.days = days
+    this.update()
+  }
 
   get user(): FestScreenUser | null { return this.currentUser }
   set user(user: FestScreenUser) { this.currentUser = user }
 
-  /** Registrations sent and not yet acknowledged (filled by the programme pane, see Programme task). */
-  get pendingRegistrations(): ReadonlyArray<unknown> { return this.pending }
-  set pendingRegistrations(pending: ReadonlyArray<unknown>) { this.pending = pending }
+  /** The offline queue (`ws.pendingCommands()`), read again on every connection change and every state. */
+  set queue(commands: ReadonlyArray<QueuedCommand>) {
+    this.pending.setQueue(commands)
+    this.update()
+  }
+
+  /** A queued registration the server refused: its « à envoyer » row goes, with the reason. */
+  registrationRefused(rejection: FestRejection): void {
+    const registrationId = (rejection.payload as { registrationId?: unknown } | undefined)?.registrationId
+    if (typeof registrationId === 'string') this.pending.rejected(registrationId)
+    this.update()
+    this.toastRefusal(new Error(rejection.error))
+  }
 
   connectedCallback(): void {
     if (!this.segmentedControl) this.build()
+    this.update()
+  }
+
+  private update(): void {
+    const now = this.now()
+    // The chips list every day of the programme, whatever the filters.
+    const days = programmeView(this.currentView, this.days, { days: new Set(), search: '' }, now).map(g => g.day)
+    this.filtersBar.setState({ days, filters: this.filters })
+    this.programme.setState({ view: this.currentView, editionDays: this.days, filters: this.filters, pending: this.pending.rows(), now })
+  }
+
+  private toastRefusal(err: unknown): void {
+    const message = festRefusalMessage(err)
+    if (message !== null) this.toast({ message })
+  }
+
+  private register(slot: SlotRef, personName: string): void {
+    const registration: PendingRegistration = { ...slot, registrationId: generateId(), personName }
+    this.pending.track(registration)
+    // A refusal is told once, by `registrationRefused` (the connection reports every refused queued command).
+    this.send('RegisterToActivity', { ...registration }).then(
+      () => { this.pending.acknowledged(registration); this.update() },
+      () => { this.pending.rejected(registration.registrationId); this.update() },
+    )
+    this.update()
+  }
+
+  private cancel(slot: SlotRef, registrationId: string): void {
+    const personName = this.registration(slot.slotId, registrationId)?.personName ?? null
+    this.send('CancelRegistration', { ...slot, registrationId }).catch(err => this.toastRefusal(err))
+    if (personName === null) {
+      this.toast({ message: 'Inscription retirée' })
+      return
+    }
+    // « Annuler » registers the person again, with the same checks: she may land on the waitlist.
+    this.toast({ message: `${personName} désinscrit·e`, actionLabel: 'Annuler', onAction: () => this.register(slot, personName) })
+  }
+
+  private correct(slot: SlotRef, registrationId: string, personName: string): void {
+    this.send('UpdateRegistration', { ...slot, registrationId, personName }).catch(err => this.toastRefusal(err))
+  }
+
+  private registration(slotId: string, registrationId: string) {
+    for (const activity of this.currentView.activities) {
+      const slot = activity.slots.find(s => s.id === slotId)
+      if (slot) return slot.registrations.find(r => r.id === registrationId) ?? null
+    }
+    return null
   }
 
   private resolveStore(): FestViewStore {

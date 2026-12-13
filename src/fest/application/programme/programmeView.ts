@@ -26,7 +26,8 @@ const ERASED_NAME = 'Nom effacé'
 
 const pad = (n: number): string => String(n).padStart(2, '0')
 
-function ordinal(rank: number): string {
+/** French ordinal of a waitlist rank: 1re, 2e, 3e… */
+export function ordinal(rank: number): string {
   return rank === 1 ? '1re' : `${rank}e`
 }
 

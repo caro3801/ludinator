@@ -13,8 +13,10 @@ class FakeWs implements FestWs {
   send = vi.fn().mockResolvedValue({})
   sendNow = vi.fn().mockResolvedValue({})
   pendingCommands = vi.fn().mockReturnValue([])
-  onConnectionChange = vi.fn()
-  onCommandRejected = vi.fn()
+  connectionHandlers: Array<(info: { connected: boolean; queueLength: number }) => void> = []
+  onConnectionChange = vi.fn((cb: (info: { connected: boolean; queueLength: number }) => void) => { this.connectionHandlers.push(cb) })
+  rejectionHandlers: Array<(r: { module: string; action: string; error: string; id?: string; payload?: unknown }) => void> = []
+  onCommandRejected = vi.fn((cb: (r: { module: string; action: string; error: string; id?: string; payload?: unknown }) => void) => { this.rejectionHandlers.push(cb) })
   handlers = new Map<string, (data: unknown) => void>()
   onState = vi.fn((module: string, cb: (data: unknown) => void) => { this.handlers.set(module, cb) })
   emit(module: string, data: unknown): void { this.handlers.get(module)!(data) }
@@ -75,5 +77,64 @@ describe('wireFest', () => {
     screen.dispatchEvent(new CustomEvent('section-change', { detail: { section: 'attendance' } }))
     expect(spy).toHaveBeenCalledTimes(1)
     expect(spy.mock.calls[0][0]).toBeInstanceOf(EntryLog)
+  })
+
+  const register = (registrationId: string, personName: string) => ({
+    id: `cmd-${registrationId}`, module: 'fest', action: 'RegisterToActivity', timestamp: 0,
+    payload: { activityId: 'a1', slotId: 's1', registrationId, personName },
+  })
+  const slotState = (registrations: unknown[] = []) => ({
+    activities: [{ id: 'a1', name: 'Tournoi', location: null, slots: [
+      { id: 's1', day: 'samedi', startTime: '15:00', endTime: '17:00', max: 1, registrations },
+    ] }],
+    entryLog: null,
+  })
+  const pendingText = (screen: FestScreen) => screen.querySelector('details[data-slot-id="s1"]')?.textContent ?? ''
+
+  it('shows the queued registrations at start (queue kept across a reload)', () => {
+    const ws = new FakeWs()
+    ws.pendingCommands.mockReturnValue([register('r1', 'Jade')])
+    const { screen } = mount(ws)
+    ws.emit('fest', slotState())
+    expect(pendingText(screen)).toContain('Jade')
+    expect(pendingText(screen)).toContain('à envoyer')
+  })
+
+  it('reads the queue again on every connection change', () => {
+    const { screen, ws } = mount()
+    ws.emit('fest', slotState())
+    ws.pendingCommands.mockReturnValue([register('r1', 'Jade')])
+    ws.connectionHandlers.forEach(h => h({ connected: false, queueLength: 1 }))
+    expect(pendingText(screen)).toContain('à envoyer')
+  })
+
+  it('toasts once a queued registration accepted on the waitlist', () => {
+    const { screen, ws } = mount()
+    ws.emit('fest', slotState())
+    ws.pendingCommands.mockReturnValue([register('r1', 'Jade')])
+    ws.connectionHandlers.forEach(h => h({ connected: true, queueLength: 1 }))
+    ws.pendingCommands.mockReturnValue([])
+    ws.connectionHandlers.forEach(h => h({ connected: true, queueLength: 0 }))
+    const state = slotState([{ id: 'r0' }, { id: 'r1', waitlisted: true, rank: 1 }])
+    ws.emit('fest', state)
+    ws.emit('fest', state)
+    expect(screen.toast).toHaveBeenCalledTimes(1)
+    expect(screen.toast).toHaveBeenCalledWith({ message: "Jade est en liste d'attente (1re) pour Tournoi 15:00" })
+    expect(pendingText(screen)).not.toContain('à envoyer')
+  })
+
+  it('routes a refused fest RegisterToActivity to the screen, and only that one', () => {
+    const { screen, ws } = mount()
+    ws.emit('fest', slotState())
+    ws.pendingCommands.mockReturnValue([register('r1', 'Jade')])
+    ws.connectionHandlers.forEach(h => h({ connected: true, queueLength: 1 }))
+    ws.pendingCommands.mockReturnValue([])
+    const refused = register('r1', 'Jade')
+    ws.rejectionHandlers.forEach(h => h({ module: 'crew', action: 'RegisterToActivity', error: 'boom', payload: refused.payload }))
+    ws.rejectionHandlers.forEach(h => h({ module: 'fest', action: 'CancelRegistration', error: 'boom', payload: refused.payload }))
+    expect(screen.toast).not.toHaveBeenCalled()
+    ws.rejectionHandlers.forEach(h => h({ module: 'fest', action: 'RegisterToActivity', error: 'Slot not found: s1', id: refused.id, payload: refused.payload }))
+    expect(screen.toast).toHaveBeenCalledWith({ message: "Cet élément n'existe plus." })
+    expect(pendingText(screen)).not.toContain('à envoyer')
   })
 })
