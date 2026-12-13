@@ -77,6 +77,13 @@ describe('TimeSlot', () => {
       expect(slot.registrations).toHaveLength(0)
     })
 
+    it('throws when the registration is not in this slot', () => {
+      const slot = TimeSlot.create('act-1', window)
+      slot.addRegistration('r-1', 'Alice')
+      expect(() => slot.removeRegistration('nope', AT)).toThrow('Registration not found')
+      expect(slot.registrations.map(r => r.id)).toEqual(['r-1'])
+    })
+
     it('max 2: Léa and Tom registered, Inès then Noé waitlisted', () => {
       const slot = fullSlot()
       expect(slot.registrations.map(r => [r.id, r.waitlisted])).toEqual([['lea', false], ['tom', false], ['ines', true], ['noe', true]])

@@ -244,6 +244,21 @@ describe('FestCommandHandler', () => {
       ])
     })
 
+    it('a cancel aimed at the wrong slot is refused and keeps the name of the registration elsewhere', () => {
+      const ids = tournoi(null)
+      register(ids, 'lea', 'Léa')
+      run('CreateActivity', { name: 'Quiz' })
+      const quiz = projection.rebuild().activities[1].id
+      run('AddSlotToActivity', { activityId: quiz, day: 'samedi', startTime: '10:00', endTime: '11:00' })
+      const quizSlot = projection.rebuild().activities[1].slots[0].id
+      const before = store.replayModule('fest').length
+      expect(() => handler.execute('CancelRegistration', { activityId: quiz, slotId: quizSlot, registrationId: 'lea' }, ADMIN))
+        .toThrow('Registration not found')
+      expect(store.replayModule('fest')).toHaveLength(before)
+      expect(store.personNames().get('lea')).toBe('Léa')
+      expect(people()[0].name).toBe('Léa')
+    })
+
     it('UpdateRegistration corrects the name in the registry only', () => {
       const ids = tournoi(null)
       register(ids, 'lea', 'Léa')

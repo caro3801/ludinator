@@ -45,4 +45,13 @@ describe('CancelRegistration', () => {
       ['lea', false, null], ['tom', false, null], ['noe', true, null],
     ])
   })
+
+  it('refuses a registration that is not in the given slot', () => {
+    const a = Activity.create('Tournoi')
+    const samedi = a.addSlot(new TimeWindow('samedi', '15:00', '17:00'))
+    const other = a.addSlot(new TimeWindow('samedi', '18:00', '19:00'))
+    samedi.addRegistration('lea', 'Léa')
+    expect(() => new CancelRegistration().execute({ activity: a.toJSON(), slotId: other.id, registrationId: 'lea', now: NOW }))
+      .toThrow('Registration not found')
+  })
 })

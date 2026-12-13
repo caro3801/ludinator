@@ -49,11 +49,12 @@ export class TimeSlot {
     reg.updateName(name)
   }
 
-  /** A registered person leaving frees a place: the waitlist moves up, at `now`. */
+  /** A registered person leaving frees a place: the waitlist moves up, at `now`. Unknown id: refused. */
   removeRegistration(id: RegistrationId, now: string): void {
     const removed = this.#registrations.find(r => r.id === id)
+    if (!removed) throw new ValidationError(`Registration not found: ${id}`)
     this.#registrations = this.#registrations.filter(r => r.id !== id)
-    if (removed && !removed.waitlisted) this.#promote(now)
+    if (!removed.waitlisted) this.#promote(now)
   }
 
   #hasRoom(): boolean {
