@@ -119,6 +119,11 @@ Après le festival, la **Fréquentation par heure** sert à anticiper les besoin
 ### 5.6 Données existantes
 - On repart de zéro : avant le festival, l'admin réinitialise Fest (Admin). Le nouveau code n'a pas à relire les anciens événements de sous-compteurs ou de familles (ils sont avant la réinitialisation ; si un ancien événement est rejoué, il est ignoré sans casser l'état).
 
+### 5.6 ter Réinitialisation sans effacement (décision de l'utilisatrice, 2026-12-13)
+- Constat : `ResetModule` supprimait physiquement les événements du module (`DELETE FROM events WHERE module = ?`), contrairement à `AGENTS.md`, ce qui aurait perdu la Fréquentation de l'édition précédente.
+- Décision : la réinitialisation (Crew et Fest) **n'efface plus rien** ; elle ajoute seulement l'événement `ModuleResetInitiated`, et le rejeu ignore déjà ce qui précède la dernière réinitialisation. Le journal est vraiment « jamais supprimé », et reconstruire une édition passée reste possible (§4, option C).
+- La réinitialisation de Fest vide aussi le registre des noms (§5.6 bis). Les anciens événements Fest de test, qui contiennent des noms, restent cachés dans la base.
+
 ### 5.6 bis Effacement des noms (admin)
 - Dans Admin, une action « **Effacer les noms des participant·es** » (confirmation explicite, irréversible, envoyée par `sendNow`, jamais mise en file hors ligne, comme la réinitialisation).
 - Effet : le registre des noms est vidé ; un événement `PersonNamesErased` est ajouté au journal ; partout où un nom s'affichait, on lit « Nom effacé ». Les comptes (inscrit·es, en attente) restent justes.
