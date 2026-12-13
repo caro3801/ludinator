@@ -47,6 +47,8 @@ export class ActivityDrawer extends HTMLElement {
   private currentView: FestView | null = null
   private days: readonly string[] = []
   private currentId: string | null = null
+  /** A location sent right after the adoption, shown until the view confirms it (or the save fails). */
+  private pendingLocation: string | null = null
   private adopting: { name: string; known: ReadonlySet<string> } | null = null
   private editing: Editing | null = null
   private draft: ActivitySlotDraft = { ...EMPTY_DRAFT }
@@ -71,6 +73,7 @@ export class ActivityDrawer extends HTMLElement {
   set activityId(id: string | null) {
     this.currentId = id
     this.adopting = null
+    this.pendingLocation = null
     this.editing = null
     this.slotErrors = {}
     this.lastDay = ''
@@ -174,14 +177,18 @@ export class ActivityDrawer extends HTMLElement {
     if (!created) return
     this.currentId = created.id
     this.adopting = null
+    // A location typed while the creation was in flight was not saved (no activity yet): save it now.
+    this.saveLocation(true)
   }
 
-  private saveLocation(): void {
+  private saveLocation(keepShown = false): void {
     const activity = this.activity
     const location = this.location.control.value.trim()
     if (!activity || location === (activity.location ?? '')) return
     if (location.length > MAX_LOCATION) return this.location.setError('Le lieu ne doit pas dépasser 120 caractères.')
+    if (keepShown) this.pendingLocation = location
     void this.run(this.location, this.send('UpdateActivityLocation', { activityId: activity.id, location: location || null }))
+      .then(ok => { if (!ok && this.pendingLocation === location) { this.pendingLocation = null; this.refresh() } })
   }
 
   // --- slots --------------------------------------------------------------------------------
@@ -347,7 +354,8 @@ export class ActivityDrawer extends HTMLElement {
         if (document.activeElement !== f.control) f.control.value = value
       }
       sync(this.name, activity.name)
-      sync(this.location, activity.location ?? '')
+      if ((activity.location ?? '') === this.pendingLocation) this.pendingLocation = null
+      if (this.pendingLocation === null) sync(this.location, activity.location ?? '')
     }
     this.deleteButton.hidden = activity === null
     this.renderSlots()

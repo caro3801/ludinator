@@ -86,6 +86,20 @@ describe('ActivityDrawer', () => {
     expect(send).toHaveBeenLastCalledWith('UpdateActivityLocation', { activityId: 'new-1', location: 'Scène' })
   })
 
+  it('keeps a location typed between leaving the name and the adoption', async () => {
+    const view: FestView = { ...fixtureFest, activities: [] }
+    const { drawer, send } = mount(null, view)
+    type(input(drawer, 'Nom'), 'Tournoi')
+    blur(input(drawer, 'Nom'))
+    await flush()
+    type(input(drawer, 'Lieu'), 'Scène')
+    blur(input(drawer, 'Lieu'))
+    expect(send).not.toHaveBeenCalledWith('UpdateActivityLocation', expect.anything())
+    drawer.view = { ...view, activities: [{ id: 'new-1', name: 'Tournoi', location: null, slots: [] }] }
+    expect(send).toHaveBeenLastCalledWith('UpdateActivityLocation', { activityId: 'new-1', location: 'Scène' })
+    expect(input(drawer, 'Lieu').value).toBe('Scène')
+  })
+
   it('has the heading « Nouvelle activité » while creating', () => {
     const { drawer } = mount(null)
     const headings: string[] = []
