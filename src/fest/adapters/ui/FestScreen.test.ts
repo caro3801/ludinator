@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import axe from 'axe-core'
 import './FestScreen'
 import type { FestScreen } from './FestScreen'
@@ -7,18 +7,31 @@ import type { FestSection } from '../../domain/festSection'
 import { fixtureFest, fixtureEditionDays } from '../../application/programme/fixtureFest'
 import type { FestView, RegistrationView } from '../../application/programme/FestView'
 
+beforeAll(() => {
+  // jsdom has no modal dialog: same minimal stand-in as DsDrawer.test.ts.
+  const proto = HTMLDialogElement.prototype
+  if (!proto.showModal) proto.showModal = function (this: HTMLDialogElement) { this.setAttribute('open', '') }
+  if (!proto.close) {
+    proto.close = function (this: HTMLDialogElement) {
+      if (!this.hasAttribute('open')) return
+      this.removeAttribute('open')
+      queueMicrotask(() => this.dispatchEvent(new Event('close')))
+    }
+  }
+})
+
 class MemoryStore implements FestViewStore {
   constructor(public section: FestSection = 'programme') {}
   load(): FestSection { return this.section }
   save = vi.fn((section: FestSection) => { this.section = section })
 }
 
-function mount(store: FestViewStore = new MemoryStore()): FestScreen {
+function mount(store: FestViewStore = new MemoryStore(), role: 'admin' | 'staff' = 'staff'): FestScreen {
   const screen = document.createElement('fest-screen') as FestScreen
   screen.viewStore = store
   screen.toast = vi.fn()
   screen.send = vi.fn().mockResolvedValue({})
-  screen.user = { id: 'u-lea', name: 'Léa Martin', role: 'staff' }
+  screen.user = { id: 'u-lea', name: 'Léa Martin', role }
   screen.editionDays = fixtureEditionDays
   screen.view = fixtureFest
   const main = document.createElement('main')
@@ -256,5 +269,103 @@ describe('FestScreen › Programme', () => {
     screen.view = { ...fixtureFest }
     expect(document.activeElement).toBe(byLabel(screen, 'Inscrire sur Quiz dimanche 14:00–15:00'))
     expect((document.activeElement as HTMLElement).dataset.key).toBe('register:quiz-dim-14')
+  })
+})
+
+describe('FestScreen › activity drawer (admin)', () => {
+  const adminScreen = () => mount(new MemoryStore(), 'admin')
+  const drawerOf = (screen: FestScreen) => screen.querySelector('ds-drawer')!
+  const lastToast = (screen: FestScreen) => toastMock(screen).mock.calls.at(-1)![0] as {
+    message: string; actionLabel?: string; onAction?: () => void; onClose?: (reason: string) => void
+  }
+  const slotButton = (screen: FestScreen, label: string) => byLabel(drawerOf(screen), label)
+  const inField = (root: ParentNode, label: string) => {
+    const lab = [...root.querySelectorAll('label')].find(l => l.textContent === label)!
+    return root.querySelector<HTMLInputElement>(`#${lab.htmlFor}`)!
+  }
+
+  it('« Modifier Tournoi » opens a drawer titled with the activity name', () => {
+    const screen = adminScreen()
+    byLabel(screen, 'Modifier Tournoi').click()
+    expect(drawerOf(screen).getAttribute('heading')).toBe('Tournoi')
+    expect(inField(drawerOf(screen), 'Nom').value).toBe('Tournoi')
+  })
+
+  it('« Nouvelle activité » opens a drawer with that title', () => {
+    const screen = adminScreen()
+    byText(screen, 'Nouvelle activité')!.click()
+    expect(drawerOf(screen).getAttribute('heading')).toBe('Nouvelle activité')
+  })
+
+  it('creating « Tournoi » sends CreateActivity and adopts the new activity', async () => {
+    const screen = adminScreen()
+    screen.view = { ...fixtureFest, activities: [] }
+    byText(screen, 'Nouvelle activité')!.click()
+    const name = inField(drawerOf(screen), 'Nom')
+    name.value = 'Quiz musical'
+    name.dispatchEvent(new Event('blur'))
+    await flush()
+    expect(sendMock(screen)).toHaveBeenCalledWith('CreateActivity', { name: 'Quiz musical' })
+    screen.view = { ...fixtureFest, activities: [{ id: 'qm', name: 'Quiz musical', location: null, slots: [] }] }
+    expect(drawerOf(screen).getAttribute('heading')).toBe('Quiz musical')
+  })
+
+  it('a slot deletion hides the slot at once, « Annuler » brings it back and sends nothing', () => {
+    const screen = adminScreen()
+    byLabel(screen, 'Modifier Tournoi').click()
+    slotButton(screen, 'Supprimer le créneau samedi 15:00–17:00').click()
+    expect(lastToast(screen).message).toBe('Créneau supprimé · 4 inscriptions')
+    expect(lastToast(screen).actionLabel).toBe('Annuler')
+    expect(screen.querySelector('li[data-slot-id="tournoi-sam-15"]')).toBeNull()
+    expect(drawerOf(screen).querySelector('[aria-label="Modifier le créneau samedi 15:00–17:00"]')).toBeNull()
+    lastToast(screen).onAction!()
+    lastToast(screen).onClose!('action')
+    expect(screen.querySelector('li[data-slot-id="tournoi-sam-15"]')).not.toBeNull()
+    expect(sendMock(screen)).not.toHaveBeenCalledWith('RemoveSlotFromActivity', expect.anything())
+  })
+
+  it('sends RemoveSlotFromActivity when the toast closes otherwise', () => {
+    const screen = adminScreen()
+    byLabel(screen, 'Modifier Tournoi').click()
+    slotButton(screen, 'Supprimer le créneau dimanche 15:00–17:00').click()
+    expect(lastToast(screen).message).toBe('Créneau supprimé')
+    lastToast(screen).onClose!('dismiss')
+    expect(sendMock(screen)).toHaveBeenCalledWith('RemoveSlotFromActivity', { activityId: 'tournoi', slotId: 'tournoi-dim-15' })
+  })
+
+  it('an activity deletion closes the drawer and sends DeleteActivity once the toast closes', () => {
+    const screen = adminScreen()
+    byLabel(screen, 'Modifier Quiz').click()
+    byText(drawerOf(screen), "Supprimer l'activité")!.click()
+    expect(lastToast(screen).message).toBe('Activité supprimée · 1 inscription')
+    expect(byLabel(screen, 'Modifier Quiz')).toBeUndefined()
+    lastToast(screen).onClose!('dismiss')
+    expect(sendMock(screen)).toHaveBeenCalledWith('DeleteActivity', { activityId: 'quiz' })
+  })
+
+  it('pagehide sends what is waiting, once', () => {
+    const screen = adminScreen()
+    byLabel(screen, 'Modifier Tournoi').click()
+    slotButton(screen, 'Supprimer le créneau dimanche 15:00–17:00').click()
+    window.dispatchEvent(new Event('pagehide'))
+    lastToast(screen).onClose!('dismiss')
+    const sent = sendMock(screen).mock.calls.filter(c => c[0] === 'RemoveSlotFromActivity')
+    expect(sent).toHaveLength(1)
+  })
+
+  it('gives the focus back to « Modifier <nom> » when the drawer closes', () => {
+    const screen = adminScreen()
+    const opener = byLabel(screen, 'Modifier Tournoi')
+    opener.focus()
+    opener.click()
+    drawerOf(screen).dispatchEvent(new CustomEvent('close', { bubbles: true }))
+    expect(document.activeElement).toBe(byLabel(screen, 'Modifier Tournoi'))
+  })
+
+  it('has no axe violation with the drawer open', async () => {
+    const screen = adminScreen()
+    byLabel(screen, 'Modifier Tournoi').click()
+    const results = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })
+    expect(results.violations).toEqual([])
   })
 })

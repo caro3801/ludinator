@@ -1,0 +1,253 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import axe from 'axe-core'
+import './ActivityDrawer'
+import type { ActivityDrawer } from './ActivityDrawer'
+import { fixtureEditionDays, fixtureFest } from '../../../application/programme/fixtureFest'
+import type { FestView } from '../../../application/programme/FestView'
+
+const flush = () => new Promise<void>(resolve => setTimeout(resolve, 0))
+
+function mount(activityId: string | null, view: FestView = fixtureFest, editionDays: readonly string[] = fixtureEditionDays, send = vi.fn().mockResolvedValue({})) {
+  const drawer = document.createElement('activity-drawer') as ActivityDrawer
+  drawer.send = send
+  const deletions = { request: vi.fn() }
+  drawer.deletions = deletions
+  drawer.editionDays = editionDays
+  drawer.view = view
+  drawer.activityId = activityId
+  const main = document.createElement('main')
+  main.append(drawer)
+  document.body.append(main)
+  return { drawer, send, deletions }
+}
+
+function button(root: ParentNode, label: string): HTMLButtonElement {
+  const found = [...root.querySelectorAll('button')].find(b => b.textContent?.trim() === label)
+  if (!found) throw new Error(`no button « ${label} »`)
+  return found
+}
+
+function input(root: ParentNode, label: string): HTMLInputElement {
+  const lab = [...root.querySelectorAll('label')].find(l => l.textContent === label)
+  if (!lab) throw new Error(`no label « ${label} »`)
+  return root.querySelector<HTMLInputElement>(`#${lab.htmlFor}`)!
+}
+
+function type(el: HTMLInputElement | HTMLSelectElement, value: string) {
+  el.value = value
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+  el.dispatchEvent(new Event('change', { bubbles: true }))
+}
+
+const blur = (el: HTMLElement) => el.dispatchEvent(new Event('blur'))
+const errorOf = (drawer: ParentNode, label: string) =>
+  input(drawer, label).closest('.ds-field')!.querySelector('.ds-field__error')!.textContent
+
+/** The fixture with three people registered on « Tournoi dimanche » (tournoi-dim-15, no max). */
+function withThreeRegistered(): FestView {
+  return {
+    ...fixtureFest,
+    activities: fixtureFest.activities.map(a => a.id !== 'tournoi' ? a : {
+      ...a,
+      slots: a.slots.map(s => s.id !== 'tournoi-dim-15' ? s : {
+        ...s, registeredCount: 3,
+        registrations: ['a', 'b', 'c'].map(id => ({ id, personName: null, waitlisted: false, rank: null, promotedAt: null })),
+      }),
+    }),
+  }
+}
+
+afterEach(() => document.body.replaceChildren())
+
+describe('ActivityDrawer', () => {
+  it('prefills an existing activity and lists its slots', () => {
+    const { drawer } = mount('tournoi')
+    expect(input(drawer, 'Nom').value).toBe('Tournoi')
+    expect(input(drawer, 'Lieu').value).toBe('Grande tente')
+    const items = [...drawer.querySelectorAll('li')].map(li => li.textContent)
+    expect(items.some(t => t?.includes('samedi · 15:00–17:00 · max 2'))).toBe(true)
+    expect(items.some(t => t?.includes('dimanche · 15:00–17:00') && !t.includes('max'))).toBe(true)
+  })
+
+  it('creates « Tournoi » on leaving the name, then adopts its id', async () => {
+    const view: FestView = { ...fixtureFest, activities: [] }
+    const { drawer, send } = mount(null, view)
+    const headings: string[] = []
+    drawer.addEventListener('heading-change', e => headings.push((e as CustomEvent<{ heading: string }>).detail.heading))
+    type(input(drawer, 'Nom'), 'Tournoi')
+    blur(input(drawer, 'Nom'))
+    await flush()
+    expect(send).toHaveBeenCalledWith('CreateActivity', { name: 'Tournoi' })
+    drawer.view = { ...view, activities: [{ id: 'new-1', name: 'Tournoi', location: null, slots: [] }] }
+    expect(drawer.activityId).toBe('new-1')
+    expect(headings.at(-1)).toBe('Tournoi')
+    type(input(drawer, 'Lieu'), 'Scène')
+    blur(input(drawer, 'Lieu'))
+    expect(send).toHaveBeenLastCalledWith('UpdateActivityLocation', { activityId: 'new-1', location: 'Scène' })
+  })
+
+  it('has the heading « Nouvelle activité » while creating', () => {
+    const { drawer } = mount(null)
+    const headings: string[] = []
+    drawer.addEventListener('heading-change', e => headings.push((e as CustomEvent<{ heading: string }>).detail.heading))
+    drawer.view = fixtureFest
+    expect(headings.at(-1)).toBe('Nouvelle activité')
+  })
+
+  it('renames on leaving the name and refuses an empty one', () => {
+    const { drawer, send } = mount('crepes')
+    type(input(drawer, 'Nom'), 'Crêpes party')
+    blur(input(drawer, 'Nom'))
+    expect(send).toHaveBeenCalledWith('UpdateActivityName', { activityId: 'crepes', name: 'Crêpes party' })
+    send.mockClear()
+    type(input(drawer, 'Nom'), '  ')
+    blur(input(drawer, 'Nom'))
+    expect(send).not.toHaveBeenCalled()
+    expect(errorOf(drawer, 'Nom')).toBe('Le nom est obligatoire.')
+  })
+
+  it('saves the location on leaving the field, an empty one as null', () => {
+    const { drawer, send } = mount('tournoi')
+    type(input(drawer, 'Lieu'), 'Grande scène')
+    blur(input(drawer, 'Lieu'))
+    expect(send).toHaveBeenCalledWith('UpdateActivityLocation', { activityId: 'tournoi', location: 'Grande scène' })
+    type(input(drawer, 'Lieu'), '')
+    blur(input(drawer, 'Lieu'))
+    expect(send).toHaveBeenLastCalledWith('UpdateActivityLocation', { activityId: 'tournoi', location: null })
+  })
+
+  it('shows a refused name under the field', async () => {
+    const send = vi.fn().mockRejectedValue(new Error('Action impossible'))
+    const { drawer } = mount('tournoi', fixtureFest, fixtureEditionDays, send)
+    type(input(drawer, 'Nom'), 'Autre')
+    blur(input(drawer, 'Nom'))
+    await flush()
+    expect(errorOf(drawer, 'Nom')).toBe('Action impossible.')
+  })
+
+  describe('slots', () => {
+    it('adds a slot with null limits when they are empty', async () => {
+      const { drawer, send } = mount('crepes')
+      button(drawer, 'Ajouter un créneau').click()
+      type(input(drawer, 'Jour'), 'dimanche')
+      type(input(drawer, 'Début'), '10:00')
+      type(input(drawer, 'Fin'), '11:30')
+      button(drawer, 'Ajouter').click()
+      await flush()
+      expect(send).toHaveBeenCalledWith('AddSlotToActivity',
+        { activityId: 'crepes', day: 'dimanche', startTime: '10:00', endTime: '11:30', min: null, max: null })
+    })
+
+    it('sends the limits typed', async () => {
+      const { drawer, send } = mount('crepes')
+      button(drawer, 'Ajouter un créneau').click()
+      type(input(drawer, 'Début'), '10:00')
+      type(input(drawer, 'Fin'), '11:30')
+      type(input(drawer, 'Maximum (facultatif)'), '20')
+      type(input(drawer, 'Minimum (facultatif)'), '4')
+      button(drawer, 'Ajouter').click()
+      await flush()
+      expect(send).toHaveBeenCalledWith('AddSlotToActivity',
+        { activityId: 'crepes', day: 'samedi', startTime: '10:00', endTime: '11:30', min: 4, max: 20 })
+    })
+
+    it('flags a maximum of 0 under the field and sends nothing', () => {
+      const { drawer, send } = mount('crepes')
+      button(drawer, 'Ajouter un créneau').click()
+      type(input(drawer, 'Début'), '10:00')
+      type(input(drawer, 'Fin'), '11:30')
+      type(input(drawer, 'Maximum (facultatif)'), '0')
+      button(drawer, 'Ajouter').click()
+      expect(errorOf(drawer, 'Maximum (facultatif)')).toBe("Le maximum doit être un nombre entier d'au moins 1.")
+      expect(send).not.toHaveBeenCalled()
+    })
+
+    it('refuses a minimum of 5 above a maximum of 3', () => {
+      const { drawer, send } = mount('crepes')
+      button(drawer, 'Ajouter un créneau').click()
+      type(input(drawer, 'Début'), '10:00')
+      type(input(drawer, 'Fin'), '11:30')
+      type(input(drawer, 'Maximum (facultatif)'), '3')
+      type(input(drawer, 'Minimum (facultatif)'), '5')
+      button(drawer, 'Ajouter').click()
+      expect(errorOf(drawer, 'Minimum (facultatif)')).toBe('Le minimum doit être inférieur ou égal au maximum.')
+      expect(send).not.toHaveBeenCalled()
+    })
+
+    it('edits a slot in place with UpdateSlotInActivity', async () => {
+      const { drawer, send } = mount('tournoi')
+      const edit = [...drawer.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Modifier le créneau samedi 15:00–17:00')!
+      edit.click()
+      expect(input(drawer, 'Maximum (facultatif)').value).toBe('2')
+      type(input(drawer, 'Maximum (facultatif)'), '8')
+      button(drawer, 'Enregistrer').click()
+      await flush()
+      expect(send).toHaveBeenCalledWith('UpdateSlotInActivity',
+        { activityId: 'tournoi', slotId: 'tournoi-sam-15', day: 'samedi', startTime: '15:00', endTime: '17:00', min: null, max: 8 })
+    })
+
+    it('warns above « Enregistrer » when the slot has registrations', () => {
+      const { drawer } = mount('tournoi', withThreeRegistered())
+      const edit = [...drawer.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Modifier le créneau dimanche 15:00–17:00')!
+      edit.click()
+      const warning = drawer.querySelector('.ds-notice--warning')!
+      expect(warning.textContent).toContain('3 personnes inscrites ne seront pas prévenues.')
+    })
+
+    it('has no warning when adding a slot or editing an empty one', () => {
+      const { drawer } = mount('crepes')
+      button(drawer, 'Ajouter un créneau').click()
+      expect(drawer.querySelector('.ds-notice--warning')).toBeNull()
+    })
+
+    it('puts a « max below registered count » refusal under Maximum', async () => {
+      const send = vi.fn().mockRejectedValue(new Error('max below registered count'))
+      const { drawer } = mount('tournoi', fixtureFest, fixtureEditionDays, send)
+      const edit = [...drawer.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Modifier le créneau samedi 15:00–17:00')!
+      edit.click()
+      type(input(drawer, 'Maximum (facultatif)'), '1')
+      button(drawer, 'Enregistrer').click()
+      await flush()
+      expect(errorOf(drawer, 'Maximum (facultatif)')).toBe("Le maximum ne peut pas être inférieur au nombre d'inscrit·es.")
+    })
+
+    it('asks for a deferred deletion of a slot, with the registrations it loses', () => {
+      const { drawer, deletions } = mount('tournoi')
+      ;[...drawer.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Supprimer le créneau samedi 15:00–17:00')!.click()
+      expect(deletions.request).toHaveBeenCalledWith({ kind: 'slot', activityId: 'tournoi', id: 'tournoi-sam-15' }, 'Créneau supprimé · 4 inscriptions')
+    })
+
+    it('says only « Créneau supprimé » for a slot without registration', () => {
+      const { drawer, deletions } = mount('tournoi')
+      ;[...drawer.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Supprimer le créneau dimanche 15:00–17:00')!.click()
+      expect(deletions.request).toHaveBeenCalledWith({ kind: 'slot', activityId: 'tournoi', id: 'tournoi-dim-15' }, 'Créneau supprimé')
+    })
+  })
+
+  it('asks for a deferred deletion of the activity, with its registrations', () => {
+    const { drawer, deletions } = mount('tournoi')
+    button(drawer, "Supprimer l'activité").click()
+    expect(deletions.request).toHaveBeenCalledWith({ kind: 'activity', id: 'tournoi' }, 'Activité supprimée · 4 inscriptions')
+  })
+
+  it('says « Cette activité n\'existe plus. » when it disappears', () => {
+    const { drawer } = mount('tournoi')
+    drawer.view = { ...fixtureFest, activities: [] }
+    const missing = [...drawer.querySelectorAll('p')].find(p => p.textContent === "Cette activité n'existe plus.")!
+    expect(missing.hidden).toBe(false)
+  })
+
+  it('without festival days shows the notice and its link, and no way to add a slot', () => {
+    const { drawer } = mount('crepes', fixtureFest, [])
+    expect(drawer.textContent).toContain("Indique d'abord les jours du festival.")
+    expect(drawer.querySelector<HTMLAnchorElement>('a[href="/admin.html#edition"]')!.textContent).toBe("Configurer l'édition")
+    expect([...drawer.querySelectorAll('button')].some(b => b.textContent?.trim() === 'Ajouter un créneau' && !b.hidden)).toBe(false)
+  })
+
+  it('has no axe violation, drawer open with a slot form', async () => {
+    const { drawer } = mount('tournoi', withThreeRegistered())
+    ;[...drawer.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Modifier le créneau dimanche 15:00–17:00')!.click()
+    const results = await axe.run(drawer.parentElement!)
+    expect(results.violations).toEqual([])
+  })
+})

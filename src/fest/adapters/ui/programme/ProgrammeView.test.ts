@@ -205,4 +205,37 @@ describe('ProgrammeView', () => {
     const results = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })
     expect(results.violations).toEqual([])
   })
+
+  describe('admin configuration', () => {
+    it('shows no configuration button to staff', () => {
+      const { programme } = mount()
+      expect(programme.querySelector('button[aria-label="Modifier Tournoi"]')).toBeNull()
+      expect([...programme.querySelectorAll('button')].some(b => b.textContent?.trim() === 'Nouvelle activité')).toBe(false)
+    })
+
+    it('shows « Nouvelle activité » first, and « Modifier <nom> » per activity, to an admin', () => {
+      const { programme } = mount({ admin: true })
+      expect(programme.querySelector('button')!.textContent).toBe('Nouvelle activité')
+      expect(['Tournoi', 'Atelier crêpes', 'Quiz'].every(n => byLabel(programme, `Modifier ${n}`) !== undefined)).toBe(true)
+    })
+
+    it('says which activity to open, null for a new one', () => {
+      const { programme } = mount({ admin: true })
+      const opened: Array<string | null> = []
+      programme.addEventListener('open-activity', e => opened.push((e as CustomEvent<{ activityId: string | null }>).detail.activityId))
+      byText(programme, 'Nouvelle activité').click()
+      byLabel(programme, 'Modifier Tournoi').click()
+      expect(opened).toEqual([null, 'tournoi'])
+    })
+
+    it('still offers « Nouvelle activité » without any activity', () => {
+      const { programme } = mount({ admin: true, view: { ...fixtureFest, activities: [] } })
+      expect(byText(programme, 'Nouvelle activité')).toBeDefined()
+    })
+
+    it('has no axe violation with the admin buttons', async () => {
+      const { programme } = mount({ admin: true })
+      expect((await axe.run(programme.parentElement!)).violations).toEqual([])
+    })
+  })
 })

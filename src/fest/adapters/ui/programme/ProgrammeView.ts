@@ -26,6 +26,8 @@ export interface ProgrammeState {
   /** Registrations of this device not in the state yet: shown « à envoyer ». */
   pending: readonly PendingRegistration[]
   now: Date
+  /** Admins also get « Nouvelle activité » and « Modifier <nom> » (event `open-activity`). */
+  admin?: boolean
 }
 
 type Editing =
@@ -106,7 +108,25 @@ export class ProgrammeView extends HTMLElement {
     }
   }
 
+  /** « Nouvelle activité » and one « Modifier <nom> » per activity: only for an admin. */
+  private adminBar(): Node[] {
+    const { view, admin } = this.state!
+    if (!admin) return []
+    const open = (activityId: string | null) => this.dispatchEvent(new CustomEvent('open-activity', { detail: { activityId }, bubbles: true }))
+    return [
+      button('Nouvelle activité', 'secondary', 'new-activity', () => open(null)),
+      ...(view.activities.length === 0 ? [] : [el('ul', 'ds-list',
+        ...view.activities.map(a => el('li', undefined,
+          el('div', 'ds-list__item', el('span', 'ds-list__title', a.name)),
+          button('Modifier', 'ghost', `edit-activity:${a.id}`, () => open(a.id), `Modifier ${a.name}`))))]),
+    ]
+  }
+
   private content(groups: DayGroup[]): Node[] {
+    return [...this.adminBar(), ...this.programmeContent(groups)]
+  }
+
+  private programmeContent(groups: DayGroup[]): Node[] {
     const { view, filters } = this.state!
     if (view.activities.length === 0) return [el('p', undefined, "Aucune activité pour l'instant.")]
     if (groups.length === 0) {

@@ -1,15 +1,21 @@
 import type { ToastOptions } from '../../../design-system/components/DsToaster'
 import '../../../design-system/components/DsSegmented'
+import '../../../design-system/components/DsDrawer'
+import type { DsDrawer } from '../../../design-system/components/DsDrawer'
+import { PendingDeletions } from '../../../shared/ui/pendingDeletions'
 import { el, shellToast } from '../../../shared/ui/dom'
 import { generateId } from '../../../shared/generateId'
 import type { FestView } from '../../application/programme/FestView'
 import { festRefusalMessage } from '../../application/programme/festRefusals'
+import { withoutPendingFest } from '../../application/programme/withoutPending'
 import { programmeView, type ProgrammeFilters } from '../../application/programme/programmeView'
 import { parseFestSection, type FestSection } from '../../domain/festSection'
 import type { FestViewStore } from '../../ports/FestViewStore'
 import { LocalStorageFestViewStore } from '../storage/LocalStorageFestViewStore'
 import './programme/ProgrammeFiltersBar'
 import './programme/ProgrammeView'
+import './programme/ActivityDrawer'
+import { HEADING_CHANGE, type ActivityDeletion, type ActivityDrawer } from './programme/ActivityDrawer'
 import { FILTERS_CHANGE, type ProgrammeFiltersBar } from './programme/ProgrammeFiltersBar'
 import type { ProgrammeView, SlotRef } from './programme/ProgrammeView'
 import { PendingRegistrations, waitlistMessage, type PendingRegistration, type QueuedCommand } from './programme/pendingRegistrations'
@@ -51,6 +57,19 @@ export class FestScreen extends HTMLElement {
   private store: FestViewStore | null = null
   private section: FestSection | null = null
   private segmentedControl?: HTMLElement
+  private drawer: DsDrawer | null = null
+  private activityDrawer: ActivityDrawer | null = null
+  /** Where the focus goes when the drawer closes: the opener, then each fallback that still exists. */
+  private focusKeys: string[] = []
+  private readonly deletions = new PendingDeletions<ActivityDeletion>({
+    send: (action, payload) => this.send(action, payload),
+    toast: o => this.toast(o),
+    changed: () => this.update(),
+    command: item => item.kind === 'activity'
+      ? { action: 'DeleteActivity', payload: { activityId: item.id } }
+      : { action: 'RemoveSlotFromActivity', payload: { activityId: item.activityId, slotId: item.id } },
+    refusal: festRefusalMessage,
+  })
 
   send: (action: string, payload: unknown) => Promise<unknown> = () => Promise.reject(new Error('not connected'))
   /** Injectable for tests; defaults to the shell's toaster. */
@@ -69,6 +88,7 @@ export class FestScreen extends HTMLElement {
       cancel: (slot, registrationId) => this.cancel(slot, registrationId),
       correct: (slot, registrationId, personName) => this.correct(slot, registrationId, personName),
     }
+    this.programme.addEventListener('open-activity', e => this.openActivity((e as CustomEvent<{ activityId: string | null }>).detail.activityId))
     this.programmePane.append(this.filtersBar, this.programme)
   }
 
@@ -93,7 +113,10 @@ export class FestScreen extends HTMLElement {
   }
 
   get user(): FestScreenUser | null { return this.currentUser }
-  set user(user: FestScreenUser) { this.currentUser = user }
+  set user(user: FestScreenUser) {
+    this.currentUser = user
+    this.update()
+  }
 
   /** The offline queue (`ws.pendingCommands()`), read again on every connection change and every state. */
   set queue(commands: ReadonlyArray<QueuedCommand>) {
@@ -109,17 +132,85 @@ export class FestScreen extends HTMLElement {
     this.toastRefusal(new Error(rejection.error))
   }
 
+  private readonly onPageHide = (): void => this.deletions.commitAll()
+
   connectedCallback(): void {
     if (!this.segmentedControl) this.build()
+    // Leaving the page must not silently cancel a deletion still waiting for its toast.
+    window.addEventListener('pagehide', this.onPageHide)
     this.update()
+  }
+
+  disconnectedCallback(): void {
+    window.removeEventListener('pagehide', this.onPageHide)
+  }
+
+  private get isAdmin(): boolean {
+    return this.currentUser?.role === 'admin'
+  }
+
+  /** The view as if the deletions waiting for their toast were already done. */
+  private get shownView(): FestView {
+    return withoutPendingFest(this.currentView, { activities: this.deletions.hidden('activity'), slots: this.deletions.hidden('slot') })
   }
 
   private update(): void {
     const now = this.now()
+    const view = this.shownView
     // The chips list every day of the programme, whatever the filters.
-    const days = programmeView(this.currentView, this.days, { days: new Set(), search: '' }, now).map(g => g.day)
+    const days = programmeView(view, this.days, { days: new Set(), search: '' }, now).map(g => g.day)
     this.filtersBar.setState({ days, filters: this.filters })
-    this.programme.setState({ view: this.currentView, editionDays: this.days, filters: this.filters, pending: this.pending.rows(), now })
+    this.programme.setState({ view, editionDays: this.days, filters: this.filters, pending: this.pending.rows(), now, admin: this.isAdmin })
+    // Only the drawer shown in the ds-drawer: a closed one must not rename it.
+    if (this.activityDrawer?.isConnected) {
+      this.activityDrawer.editionDays = this.days
+      this.activityDrawer.view = view
+    }
+  }
+
+  private ensureDrawer(): DsDrawer {
+    if (this.drawer) return this.drawer
+    const drawer = document.createElement('ds-drawer')
+    // The programme is rebuilt by every broadcast: the opener the drawer remembers may be gone.
+    drawer.addEventListener('close', () => {
+      this.activityDrawer?.remove()
+      const target = this.focusKeys.map(k => this.programme.byKey(k)).find(e => e)
+      if (target && document.activeElement !== target) target.focus()
+    })
+    this.append(drawer)
+    this.drawer = drawer
+    return drawer
+  }
+
+  private ensureActivityDrawer(): ActivityDrawer {
+    if (this.activityDrawer) return this.activityDrawer
+    const activityDrawer = document.createElement('activity-drawer')
+    activityDrawer.send = (action, payload) => this.send(action, payload)
+    activityDrawer.deletions = {
+      request: (item, message) => {
+        this.deletions.request(item, message)
+        if (item.kind === 'activity') this.drawer?.close()
+      },
+    }
+    activityDrawer.addEventListener(HEADING_CHANGE, e => {
+      const source = e.currentTarget as HTMLElement
+      if (!this.drawer?.body.contains(source)) return
+      this.drawer.setAttribute('heading', (e as CustomEvent<{ heading: string }>).detail.heading)
+    })
+    this.activityDrawer = activityDrawer
+    return activityDrawer
+  }
+
+  private openActivity(activityId: string | null): void {
+    if (!this.isAdmin) return
+    const drawer = this.ensureDrawer()
+    const activityDrawer = this.ensureActivityDrawer()
+    this.focusKeys = activityId ? [`edit-activity:${activityId}`, 'new-activity'] : ['new-activity']
+    drawer.body.replaceChildren(activityDrawer)
+    activityDrawer.activityId = activityId
+    activityDrawer.editionDays = this.days
+    activityDrawer.view = this.shownView
+    drawer.open(this.programme.byKey(this.focusKeys[0]) ?? undefined)
   }
 
   private toastRefusal(err: unknown): void {
