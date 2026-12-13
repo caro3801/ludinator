@@ -23,14 +23,14 @@
 - **Jamais hors du design system** : à la fin de ce plan, `fest.html` n'a plus aucun Bootstrap et le dépôt plus aucune dépendance `chart.js`.
 - Couleurs de série en jetons sémantiques, deux thèmes ; contraste **≥ 3:1** de chaque série contre `color-surface`, et l'information n'est **jamais portée par la couleur seule** (légende textuelle + tableau).
 - Regroupement par **date et heure locales** du clic : une entrée à 14:32 compte dans « 14 h–15 h » de sa date ; les entrées après minuit ou hors des jours du festival restent visibles sous leur propre date et figurent dans le CSV (rien ne disparaît).
-- CSV : séparateur `;`, en-tête `date;heure;adultes;enfants;total`, dates `AAAA-MM-JJ`, heures `HH:00`, encodage UTF-8 avec BOM, une ligne par date et heure **où il y a eu des entrées**, triées ; nom de fichier `frequentation-edition-2026.csv` (`frequentation-${CURRENT_EDITION.id}.csv`).
+- CSV : séparateur `;`, en-tête `date;heure;adultes;enfants;total`, dates `AAAA-MM-JJ`, heures `HH:00`, encodage UTF-8 avec BOM, pour chaque date, une ligne par heure de la première à la dernière heure avec des entrées, **heures creuses incluses à 0** (mêmes lignes que le tableau), triées ; nom de fichier `frequentation-edition-2026.csv` (`frequentation-${CURRENT_EDITION.id}.csv`).
 - Visible par le staff et l'admin. Textes français exacts tels que fixés ici. WCAG 2.2 AA, deux thèmes, axe sans violation.
 
 ## Review Focus
 
 1. **Entrée à 00:30 après une soirée.** Elle apparaît sous la date du lendemain, heure « 00 h–01 h », et dans le CSV. Test : Task 2.
 2. **Entrée d'un jour hors festival (répétition non réinitialisée, téléphone déréglé).** Le jour apparaît en dernière puce, après les jours du festival. Test : Task 2.
-3. **Heure creuse au milieu de la journée.** L'histogramme montre une barre vide (0) entre deux heures pleines, pour ne pas fausser la lecture ; le CSV ne la liste pas. Test : Task 2.
+3. **Heure creuse au milieu de la journée.** L'histogramme, le tableau et le CSV montrent cette heure à 0, pour ne pas fausser la lecture. Test : Task 2.
 4. **Aucune entrée.** La vue affiche « Aucune entrée pour l'instant. » et le bouton CSV est indisponible. Test : Task 3.
 5. **Nouvelle saisie pendant que la vue est ouverte.** Le graphique et le tableau se mettent à jour sans perdre le jour choisi ni le focus. Test : Task 3.
 
@@ -63,14 +63,14 @@
   - ordre : jours du festival (dans l'ordre des dates) qui ont des entrées, puis les autres dates triées ; `festival: false` pour celles hors festival ;
   - `hours` : de la première à la dernière heure avec des entrées, **heures creuses incluses à 0** ; `label` « 14 h–15 h » ;
 - `defaultDay(days: AttendanceDay[], today: string): string | null` : la date du jour si elle a des entrées, sinon la dernière date du festival qui en a, sinon la première, sinon `null`.
-- `attendanceCsv(days: AttendanceDay[]): string` : BOM + en-tête + lignes `2026-07-04;14:00;10;5;15` (heures creuses exclues), fin de ligne `\r\n`.
+- `attendanceCsv(days: AttendanceDay[]): string` : BOM + en-tête + lignes `2026-07-04;14:00;10;5;15`, une par `AttendanceHour` (heures creuses à 0 incluses), fin de ligne `\r\n`.
 
 - [ ] **Step 1: Tests** (fixture : jours 2026-07-04 et 2026-07-05 ; entrées samedi 14:05 (2 ad.), 14:32 (2 ad. 1 enf.), 16:10 (1 enf.), dimanche 00:30 (1 ad.), et une le 2026-07-02 à 10:00) :
   - samedi : heures 14, 15 (0), 16 ; 14 h → 4 adultes 1 enfant 5 total ; `total` du jour = 6 ;
   - dimanche contient l'entrée de 00:30 dans « 00 h–01 h » ;
   - le 2 juillet vient en dernier, `festival: false` ;
   - `defaultDay(days, '2026-07-05')` → `'2026-07-05'` ; `defaultDay(days, '2026-08-01')` → `'2026-07-05'` ;
-  - CSV exact (BOM, en-tête, 4 lignes, aucune ligne pour 15 h) ;
+  - CSV exact (BOM, en-tête, 5 lignes, dont `2026-07-04;15:00;0;0;0`) ;
   - aucune entrée → `[]` et CSV = BOM + en-tête seul.
 - [ ] **Step 2:** `npm test -- src/fest/application/attendance` → FAIL. **Step 3:** Implémenter (pur). **Step 4:** PASS.
 - [ ] **Step 5:** `git commit -m "feat(fest): attendance per hour read model and CSV"`

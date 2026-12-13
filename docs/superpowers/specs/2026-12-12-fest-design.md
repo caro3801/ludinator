@@ -113,7 +113,7 @@ Après le festival, la **Fréquentation par heure** sert à anticiper les besoin
 ### 5.5 Fréquentation
 - **Par heure**, jour par jour (un onglet ou une puce par jour du festival) : histogramme adultes / enfants empilés, et **tableau** dessous (heure, adultes, enfants, total) — le tableau rend l'information accessible sans le graphique.
 - Une entrée compte dans la date et l'heure locales de son clic (14:32 → 14 h–15 h). Les entrées après minuit ou hors des jours du festival restent visibles sous leur propre date et figurent dans le CSV : rien ne disparaît.
-- Bouton « **Télécharger (CSV)** » : une ligne par jour et par heure (date, heure, adultes, enfants, total), toutes les heures où il y a eu des entrées.
+- Bouton « **Télécharger (CSV)** » : une ligne par jour et par heure (date, heure, adultes, enfants, total), de la première à la dernière heure avec des entrées de chaque jour, **heures creuses incluses à 0** (plus facile à lire, décision de l'utilisatrice).
 - Visible par le staff et l'admin.
 
 ### 5.6 Données existantes
@@ -184,4 +184,4 @@ Chaque plan se termine par une démo et une relecture, comme pour Crew.
 - Suppression d'un créneau ou d'une activité avec inscriptions : différée avec « Annuler ».
 - Les totaux du compteur incluent les saisies pas encore envoyées.
 - Une saisie d'entrée compte au moins 1 personne.
-- Fréquentation : groupement par heure locale du clic ; CSV avec seulement les heures où il y a eu des entrées.
+- Fréquentation : groupement par heure locale du clic ; CSV de la première à la dernière heure de chaque jour, heures creuses à 0 (décision de l'utilisatrice).
