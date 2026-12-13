@@ -198,7 +198,7 @@ describe('ConnectionGateway', () => {
     const { activityId, slotId } = await createActivityWithSlot(admin)
     staff.sent.length = 0
 
-    await gateway.message(staff, cmd('r1', 'fest', 'RegisterToActivity', { activityId, slotId, personName: 'Alice' }))
+    await gateway.message(staff, cmd('r1', 'fest', 'RegisterToActivity', { activityId, slotId, registrationId: 'reg-1', personName: 'Alice' }))
 
     expect(staff.sent[0]).toEqual({ id: 'r1', ok: true })
     expect(staff.sent[1]).toMatchObject({ type: 'state', module: 'fest' })
@@ -212,8 +212,8 @@ describe('ConnectionGateway', () => {
     const staff = await connect('staff-token')
     const before = eventCount()
 
-    await gateway.message(staff, cmd('r1', 'fest', 'RegisterToActivity', { activityId, slotId, personName: 'x'.repeat(101) }))
-    await gateway.message(staff, cmd('r2', 'fest', 'RegisterToActivity', { activityId, slotId, personName: 42 }))
+    await gateway.message(staff, cmd('r1', 'fest', 'RegisterToActivity', { activityId, slotId, registrationId: 'reg-1', personName: 'x'.repeat(101) }))
+    await gateway.message(staff, cmd('r2', 'fest', 'RegisterToActivity', { activityId, slotId, registrationId: 'reg-1', personName: 42 }))
 
     expect(staff.sent).toEqual([
       { id: 'r1', ok: false, error: 'bad-request' },
@@ -228,7 +228,7 @@ describe('ConnectionGateway', () => {
     const { activityId, slotId } = await createActivityWithSlot(admin)
     const staff = await connect('staff-token')
     clock = EXP * 1000
-    const register = cmd('r1', 'fest', 'RegisterToActivity', { activityId, slotId, personName: 'Alice' })
+    const register = cmd('r1', 'fest', 'RegisterToActivity', { activityId, slotId, registrationId: 'reg-1', personName: 'Alice' })
 
     await gateway.message(staff, register)
     expect(staff.sent).toEqual([
@@ -410,7 +410,7 @@ describe('ConnectionGateway', () => {
     it('passes the identified actor (sub and role) to the dispatcher', async () => {
       const staff = await connect('u1-staff-token')
       const spy = vi.spyOn(dispatcher, 'handle')
-      await gateway.message(staff, cmd('r9', 'fest', 'RegisterToActivity', { activityId: 'a', slotId: 's', personName: 'Alice' }))
+      await gateway.message(staff, cmd('r9', 'fest', 'RegisterToActivity', { activityId: 'a', slotId: 's', registrationId: 'reg-1', personName: 'Alice' }))
       expect(spy).toHaveBeenCalledTimes(1)
       expect(spy.mock.calls[0][3]).toEqual({ id: 'u-1', role: 'staff' })
     })

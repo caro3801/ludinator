@@ -30,7 +30,7 @@ describe('FestEntryForm', () => {
     const send = vi.fn()
     el.registerEntryUseCase = {
       execute: async ({ personName }: { personName: string }) => {
-        Registration.create('s-1', personName)
+        Registration.create('r-1', 's-1', personName)
         send()
         return {} as Registration
       },

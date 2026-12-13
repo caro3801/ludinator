@@ -39,8 +39,8 @@ describe('FestActivityList', () => {
   it('renders slots with registration count', async () => {
     const a = Activity.create('Quiz')
     const slot = a.addSlot(new TimeWindow('saturday', '10:00', '12:00'))
-    slot.addRegistration('Alice')
-    slot.addRegistration('Bob')
+    slot.addRegistration('r-1', 'Alice')
+    slot.addRegistration('r-2', 'Bob')
     await el.refresh(repoWith([a]))
     expect(el.textContent).toContain('10:00')
     expect(el.textContent).toContain('2')
@@ -100,7 +100,7 @@ describe('FestActivityList', () => {
   it('renders activity names, locations, days and person names as text, never as HTML', async () => {
     const XSS = '"><img src=x onerror="window.__xss=1">'
     const a = Activity.create(XSS, XSS)
-    a.addSlot(new TimeWindow(XSS, '10:00', '12:00')).addRegistration(XSS)
+    a.addSlot(new TimeWindow(XSS, '10:00', '12:00')).addRegistration('r-3', XSS)
     await el.refresh(repoWith([a]))
     expect(el.querySelector('img')).toBeNull()
     expect(el.textContent).toContain(XSS)

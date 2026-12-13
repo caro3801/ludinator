@@ -41,6 +41,11 @@ export class Activity {
     return slot
   }
 
+  /** Registration ids are unique: a known id cannot be registered again anywhere in the activity. */
+  hasRegistration(registrationId: string): boolean {
+    return this.#slots.some(s => s.hasRegistration(registrationId))
+  }
+
   toJSON(): { id: ActivityId, name: string, location: string | null, slots: unknown[] } {
     return {
       id: this.#id,

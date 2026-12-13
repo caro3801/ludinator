@@ -104,10 +104,42 @@ describe('Fest integration', () => {
         if (msg.type === 'state' && msg.module === 'fest' && msg.data.activities[0]?.slots[0]?.registrations?.length > 0) resolve(msg.data)
       })
     })
-    ws1.send(JSON.stringify({ id: 'cmd-3', module: 'fest', action: 'RegisterToActivity', payload: { activityId, slotId, personName: 'Alice' } }))
+    ws1.send(JSON.stringify({ id: 'cmd-3', module: 'fest', action: 'RegisterToActivity', payload: { activityId, slotId, registrationId: 'reg-alice', personName: 'Alice' } }))
     const finalState = await regStatePromise
 
     expect(finalState.activities[0].slots[0].registrations[0].personName).toBe('Alice')
+  })
+
+  it('two clients take the last place: the second one to arrive is waitlisted, rank 1', async () => {
+    type Reg = { id: string; waitlisted: boolean; rank: number | null; personName: string | null }
+    type Slot = { id: string; window: { startTime: string }; registrations: Reg[] }
+    const waitFor = <T>(ws: WebSocket, pick: (msg: any) => T | undefined): Promise<T> => new Promise(resolve => {
+      const listener = ({ data }: MessageEvent): void => {
+        const found = pick(JSON.parse(data as string))
+        if (found !== undefined) { ws.removeEventListener('message', listener); resolve(found) }
+      }
+      ws.addEventListener('message', listener)
+    })
+    const lastPlaceSlot = (msg: any): Slot | undefined =>
+      msg.type === 'state' && msg.module === 'fest' ? (msg.data.activities[0]?.slots as Slot[]).find(s => s.window.startTime === '15:00') : undefined
+
+    const activityId = (dispatcher.snapshots().find(s => s.module === 'fest')!.data as { activities: { id: string }[] }).activities[0].id
+    const slotAdded = waitFor(ws1, lastPlaceSlot)
+    ws1.send(JSON.stringify({ id: 'cmd-last-1', module: 'fest', action: 'AddSlotToActivity', payload: { activityId, day: 'samedi', startTime: '15:00', endTime: '17:00', max: 1 } }))
+    const slotId = (await slotAdded).id
+
+    const firstAck = waitFor(ws1, msg => msg.id === 'cmd-last-2' ? msg : undefined)
+    ws1.send(JSON.stringify({ id: 'cmd-last-2', module: 'fest', action: 'RegisterToActivity', payload: { activityId, slotId, registrationId: 'reg-lea', personName: 'Léa' } }))
+    expect((await firstAck).ok).toBe(true)
+
+    const bothSeen = waitFor(ws1, msg => { const slot = lastPlaceSlot(msg); return slot && slot.registrations.length === 2 ? slot : undefined })
+    ws2.send(JSON.stringify({ id: 'cmd-last-3', module: 'fest', action: 'RegisterToActivity', payload: { activityId, slotId, registrationId: 'reg-tom', personName: 'Tom' } }))
+    const slot = await bothSeen
+
+    expect(slot.registrations).toEqual([
+      { id: 'reg-lea', waitlisted: false, rank: null, promotedAt: null, personName: 'Léa' },
+      { id: 'reg-tom', waitlisted: true, rank: 1, promotedAt: null, personName: 'Tom' },
+    ])
   })
 
   it('entry log flow: add sub-counter and record entries', async () => {

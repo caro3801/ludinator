@@ -1,6 +1,6 @@
 import { ValidationError } from '../errors/ValidationError'
 import { TimeWindow } from './TimeWindow'
-import { Registration } from './Registration'
+import { Registration, type RegistrationJSON } from './Registration'
 import { generateId } from '../../../shared/generateId'
 import { FestSlotId, ActivityId, RegistrationId } from '../../../shared/types'
 
@@ -28,12 +28,17 @@ export class TimeSlot {
   get maxParticipants(): number | null { return this.#maxParticipants }
   get registrations(): Registration[] { return [...this.#registrations] }
   get registrationCount(): number { return this.#registrations.length }
+  /** Registrations holding a place (the waitlist excluded). */
+  get registeredCount(): number { return this.#registrations.filter(r => !r.waitlisted).length }
   get isOverCapacity(): boolean { return this.#registrations.some(r => r.waitlisted) }
-  get isUnderstaffed(): boolean { return this.#minParticipants !== null && this.registrationCount < this.#minParticipants }
+  get isUnderstaffed(): boolean { return this.#minParticipants !== null && this.registeredCount < this.#minParticipants }
 
-  addRegistration(name: string): Registration {
-    const waitlisted = this.#maxParticipants !== null && this.registrationCount >= this.#maxParticipants
-    const reg = Registration.create(this.#id, name, { waitlisted })
+  hasRegistration(id: RegistrationId): boolean { return this.#registrations.some(r => r.id === id) }
+
+  /** Registered while there is room (or no max), otherwise at the end of the waitlist. */
+  addRegistration(id: RegistrationId, name: string): Registration {
+    if (this.hasRegistration(id)) throw new ValidationError('Registration already exists')
+    const reg = Registration.create(id, this.#id, name, { waitlisted: !this.#hasRoom() })
     this.#registrations.push(reg)
     return reg
   }
@@ -44,8 +49,24 @@ export class TimeSlot {
     reg.updateName(name)
   }
 
-  removeRegistration(id: RegistrationId): void {
+  /** A registered person leaving frees a place: the waitlist moves up, at `now`. */
+  removeRegistration(id: RegistrationId, now: string): void {
+    const removed = this.#registrations.find(r => r.id === id)
     this.#registrations = this.#registrations.filter(r => r.id !== id)
+    if (removed && !removed.waitlisted) this.#promote(now)
+  }
+
+  #hasRoom(): boolean {
+    return this.#maxParticipants === null || this.registeredCount < this.#maxParticipants
+  }
+
+  /** Promotes the waitlist in arrival order while there is room. Nobody is ever demoted. */
+  #promote(now: string): void {
+    let next = this.#registrations.find(r => r.waitlisted)
+    while (next && this.#hasRoom()) {
+      next.promote(now)
+      next = this.#registrations.find(r => r.waitlisted)
+    }
   }
 
   toJSON(): {
@@ -54,7 +75,7 @@ export class TimeSlot {
     window: { day: string, startTime: string, endTime: string },
     minParticipants: number | null,
     maxParticipants: number | null,
-    registrations: unknown[]
+    registrations: RegistrationJSON[]
   } {
     return {
       id: this.#id,
@@ -83,7 +104,8 @@ export class TimeSlot {
         max: data.maxParticipants,
       }
     )
-    slot.#registrations = (data.registrations ?? []).map(r => Registration.fromJSON(r as any))
+    // Projected registrations carry no slotId: it is always the slot's own id.
+    slot.#registrations = (data.registrations ?? []).map(r => Registration.fromJSON({ ...(r as RegistrationJSON), slotId: data.id }))
     return slot
   }
 

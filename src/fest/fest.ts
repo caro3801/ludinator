@@ -4,6 +4,7 @@ import { CreateActivity } from './application/usecases/CreateActivity'
 import { UpdateActivityName } from './application/usecases/UpdateActivityName'
 import { RegisterToActivity } from './application/usecases/RegisterToActivity'
 import { CURRENT_EDITION } from '../shared/edition'
+import { generateId } from '../shared/generateId'
 import { startApp, type StartedApp } from '../shell/bootstrap'
 import { sendErrorHandler } from './adapters/ui/sendErrorHandler'
 import './adapters/ui/FestActivityForm'
@@ -58,12 +59,16 @@ function mountFest({ ws }: StartedApp): void {
       execute: async ({ activityId, slotId, personName }: { activityId: string; slotId: string; personName: string }): Promise<unknown> => {
         const activity = currentActivities.find((a) => a.id === activityId)
         if (!activity) throw new Error(`Activity not found: ${activityId}`)
-        const event = new RegisterToActivity().execute({ activity: activity.toJSON(), slotId, personName })
+        // The client chooses the registration id: a replayed command is recognised by the server.
+        const registrationId = generateId()
+        const event = new RegisterToActivity().execute({ activity: activity.toJSON(), slotId, registrationId, personName })
         // A refusal is signalled through onCommandRejected; nothing to await here.
-        ws.send('fest', 'RegisterToActivity', { activityId, slotId, personName }).catch(() => {})
+        ws.send('fest', 'RegisterToActivity', { activityId, slotId, registrationId, personName }).catch(() => {})
         const slots = (event.payload as ActivityJSON).slots
         const slot = slots.find((s: { id: string; registrations: unknown[] }) => s.id === slotId)
-        return slot?.registrations[slot.registrations.length - 1]
+        const added = slot?.registrations.find((r) => (r as { id: string }).id === registrationId)
+        // Events never carry the name: the form shows the one just typed.
+        return added ? { ...(added as object), personName: personName.trim() } : undefined
       },
     }
 

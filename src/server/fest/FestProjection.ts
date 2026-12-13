@@ -7,25 +7,47 @@ interface TimeWindow {
   endTime: string
 }
 
-interface Slot {
+/** A registration as written in the events: never a name (old events may still carry one). */
+interface StoredRegistration {
+  id: RegistrationId
+  waitlisted?: boolean
+  promotedAt?: string | null
+}
+
+interface StoredSlot {
   id: FestSlotId
   activityId: ActivityId
   window: TimeWindow
-  min: number | null
-  max: number | null
-  registrations: Registration[]
+  minParticipants: number | null
+  maxParticipants: number | null
+  registrations: StoredRegistration[]
 }
 
-interface Activity {
+interface StoredActivity {
   id: ActivityId
   name: string
   location: string | null
-  slots: Slot[]
+  slots: StoredSlot[]
 }
 
+/** A projected registration: the name comes from the names registry only (null when absent). */
 interface Registration {
   id: RegistrationId
-  personName: string
+  waitlisted: boolean
+  /** Position on the waitlist (1, 2…), null when registered. */
+  rank: number | null
+  promotedAt: string | null
+  personName: string | null
+}
+
+interface Slot extends Omit<StoredSlot, 'registrations'> {
+  registrations: Registration[]
+  registeredCount: number
+  waitlistCount: number
+}
+
+interface Activity extends Omit<StoredActivity, 'slots'> {
+  slots: Slot[]
 }
 
 interface Batch {
@@ -53,15 +75,21 @@ interface FestState {
   entryLog: EntryLog | null
 }
 
-const INITIAL_STATE: FestState = { activities: [], entryLog: null }
+/** The replayed journal, before the names registry is joined. */
+interface StoredState {
+  activities: StoredActivity[]
+  entryLog: EntryLog | null
+}
+
+const INITIAL_STATE: StoredState = { activities: [], entryLog: null }
 
 // Event payload types for type-safe event handling
-type ActivityCreatedEvent = { type: 'ActivityCreated'; payload: Activity }
-type ActivityNameUpdatedEvent = { type: 'ActivityNameUpdated'; payload: Activity }
-type SlotAddedToActivityEvent = { type: 'SlotAddedToActivity'; payload: Activity }
-type RegistrationAddedEvent = { type: 'RegistrationAdded'; payload: Activity }
-type RegistrationUpdatedEvent = { type: 'RegistrationUpdated'; payload: Activity }
-type RegistrationCancelledEvent = { type: 'RegistrationCancelled'; payload: Activity }
+type ActivityCreatedEvent = { type: 'ActivityCreated'; payload: StoredActivity }
+type ActivityNameUpdatedEvent = { type: 'ActivityNameUpdated'; payload: StoredActivity }
+type SlotAddedToActivityEvent = { type: 'SlotAddedToActivity'; payload: StoredActivity }
+type RegistrationAddedEvent = { type: 'RegistrationAdded'; payload: StoredActivity }
+type RegistrationUpdatedEvent = { type: 'RegistrationUpdated'; payload: StoredActivity }
+type RegistrationCancelledEvent = { type: 'RegistrationCancelled'; payload: StoredActivity }
 type ActivityDeletedEvent = { type: 'ActivityDeleted'; payload: { activityId: ActivityId } }
 type SubCounterAddedEvent = { type: 'SubCounterAdded'; payload: EntryLog }
 type SubCounterRemovedEvent = { type: 'SubCounterRemoved'; payload: EntryLog }
@@ -83,7 +111,7 @@ type FestEvent =
   | SubCounterBatchUpdatedEvent
   | SubCounterBatchDeletedEvent
 
-function applyEvent(state: FestState, event: FestEvent): FestState {
+function applyEvent(state: StoredState, event: FestEvent): StoredState {
   switch (event.type) {
     case 'ActivityCreated':
       return { ...state, activities: [...state.activities, event.payload] }
@@ -121,6 +149,25 @@ function applyEvent(state: FestState, event: FestEvent): FestState {
 }
 
 /**
+ * Joins the names registry and derives the waitlist ranks and the slot counts.
+ * A name written in an old event is never read: only the registry feeds `personName`.
+ */
+function projectSlot(slot: StoredSlot, names: ReadonlyMap<string, string>): Slot {
+  let waitlistCount = 0
+  const registrations = (slot.registrations ?? []).map((r): Registration => {
+    const waitlisted = r.waitlisted ?? false
+    return {
+      id: r.id,
+      waitlisted,
+      rank: waitlisted ? ++waitlistCount : null,
+      promotedAt: r.promotedAt ?? null,
+      personName: names.get(r.id) ?? null,
+    }
+  })
+  return { ...slot, registrations, registeredCount: registrations.length - waitlistCount, waitlistCount }
+}
+
+/**
  * Projection for Fest module - rebuilds state from events
  */
 export class FestProjection {
@@ -139,6 +186,11 @@ export class FestProjection {
       type: e.type,
       payload: e.payload,
     })) as FestEvent[]
-    return events.reduce(applyEvent, { ...INITIAL_STATE })
+    const stored = events.reduce(applyEvent, { ...INITIAL_STATE })
+    const names = this.#store.personNames()
+    return {
+      ...stored,
+      activities: stored.activities.map((a) => ({ ...a, slots: (a.slots ?? []).map((slot) => projectSlot(slot, names)) })),
+    }
   }
 }

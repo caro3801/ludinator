@@ -54,8 +54,8 @@ describe('FestProgrammeView', () => {
   it('shows registration count', async () => {
     const a = Activity.create('Quiz')
     const slot = a.addSlot(new TimeWindow('saturday', '10:00', '12:00'), { max: 20 })
-    slot.addRegistration('Alice')
-    slot.addRegistration('Bob')
+    slot.addRegistration('r-1', 'Alice')
+    slot.addRegistration('r-2', 'Bob')
     await el.refresh(repoWith([a]), { nowFn: AT_10H })
     expect(el.textContent).toContain('2')
     expect(el.textContent).toContain('20')
@@ -64,8 +64,8 @@ describe('FestProgrammeView', () => {
   it('marks over-capacity slots visually', async () => {
     const a = Activity.create('Quiz')
     const slot = a.addSlot(new TimeWindow('saturday', '10:00', '12:00'), { max: 1 })
-    slot.addRegistration('Alice')
-    slot.addRegistration('Bob')
+    slot.addRegistration('r-3', 'Alice')
+    slot.addRegistration('r-4', 'Bob')
     await el.refresh(repoWith([a]), { nowFn: AT_10H })
     expect(el.querySelector<HTMLElement>('[data-overcapacity]')).not.toBeNull()
   })

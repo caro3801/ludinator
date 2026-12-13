@@ -15,6 +15,8 @@ import { validateFestPayload } from './festPayloads'
 import { CURRENT_EDITION } from '../../shared/edition'
 import { ActivityId, FestSlotId, EntryId, RegistrationId, EditionId } from '../../shared/types'
 import type { Actor } from '../auth/domain/Actor'
+import type { EventEffects } from '../EventStore'
+import { ValidationError } from '../../fest/domain/errors/ValidationError'
 
 const EDITION_ID: EditionId = CURRENT_EDITION.id
 
@@ -28,8 +30,8 @@ interface Slot {
   id: FestSlotId
   activityId: ActivityId
   window: TimeWindow
-  min: number | null
-  max: number | null
+  minParticipants: number | null
+  maxParticipants: number | null
   registrations: Registration[]
 }
 
@@ -42,7 +44,6 @@ interface Activity {
 
 interface Registration {
   id: RegistrationId
-  personName: string
 }
 
 interface Batch {
@@ -76,13 +77,15 @@ type FestDomainEvent = {
   aggregateId: string | null
   payload: unknown
   occurredAt: string
+  /** Names registry changes, applied with the event in one transaction (never in the payload). */
+  effects?: EventEffects
 }
 
 type CreateActivityPayload = { name: string }
 type UpdateActivityNamePayload = { activityId: ActivityId; name: string }
 type DeleteActivityPayload = { activityId: ActivityId }
 type AddSlotToActivityPayload = { activityId: ActivityId; day: string; startTime: string; endTime: string; min?: number | null; max?: number | null }
-type RegisterToActivityPayload = { activityId: ActivityId; slotId: FestSlotId; personName: string }
+type RegisterToActivityPayload = { activityId: ActivityId; slotId: FestSlotId; registrationId: RegistrationId; personName: string }
 type CancelRegistrationPayload = { activityId: ActivityId; slotId: FestSlotId; registrationId: RegistrationId }
 type UpdateRegistrationPayload = { activityId: ActivityId; slotId: FestSlotId; registrationId: RegistrationId; personName: string }
 type AddSubCounterPayload = { label: string }
@@ -115,9 +118,13 @@ export class FestCommandHandler {
 
   readonly #crew: { editionDays(): readonly string[] }
 
-  constructor(projection: FestProjection, crew: { editionDays(): readonly string[] }) {
+  /** Time of the command (promotions are stamped with it); injected for tests. */
+  readonly #now: () => string
+
+  constructor(projection: FestProjection, crew: { editionDays(): readonly string[] }, now: () => string = () => new Date().toISOString()) {
     this.#projection = projection
     this.#crew = crew
+    this.#now = now
   }
 
   /**
@@ -152,21 +159,28 @@ export class FestCommandHandler {
         const p = payload as RegisterToActivityPayload
         const activity = state.activities.find((a) => a.id === p.activityId)
         if (!activity) throw new Error(`Activity not found: ${p.activityId}`)
-        return new RegisterToActivity().execute({ activity, slotId: p.slotId, personName: p.personName })
+        // The names registry is keyed by registration id: an id is unique across all activities.
+        if (state.activities.some((a) => a.slots.some((s) => s.registrations.some((r) => r.id === p.registrationId)))) {
+          throw new ValidationError('Registration already exists')
+        }
+        const event = new RegisterToActivity().execute({ activity, slotId: p.slotId, registrationId: p.registrationId, personName: p.personName })
+        return { ...event, effects: { setNames: [{ registrationId: p.registrationId, name: p.personName.trim() }] } }
       }
 
       case 'CancelRegistration': {
         const p = payload as CancelRegistrationPayload
         const activity = state.activities.find((a) => a.id === p.activityId)
         if (!activity) throw new Error(`Activity not found: ${p.activityId}`)
-        return new CancelRegistration().execute({ activity, slotId: p.slotId, registrationId: p.registrationId })
+        const event = new CancelRegistration().execute({ activity, slotId: p.slotId, registrationId: p.registrationId, now: this.#now() })
+        return { ...event, effects: { deleteNames: [p.registrationId] } }
       }
 
       case 'UpdateRegistration': {
         const p = payload as UpdateRegistrationPayload
         const activity = state.activities.find((a) => a.id === p.activityId)
         if (!activity) throw new Error(`Activity not found: ${p.activityId}`)
-        return new UpdateRegistration().execute({ activity, slotId: p.slotId, registrationId: p.registrationId, personName: p.personName })
+        const event = new UpdateRegistration().execute({ activity, slotId: p.slotId, registrationId: p.registrationId, personName: p.personName })
+        return { ...event, effects: { setNames: [{ registrationId: p.registrationId, name: p.personName.trim() }] } }
       }
 
       case 'AddSubCounter':

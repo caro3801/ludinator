@@ -1,10 +1,15 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { FestCommandHandler } from './FestCommandHandler'
 import { FestProjection } from './FestProjection'
 import { EventStore } from '../EventStore'
 import { CURRENT_EDITION } from '../../shared/edition'
 import { BadRequestError } from '../BadRequestError'
 import type { Actor } from '../auth/domain/Actor'
+import { CommandDispatcher } from '../CommandDispatcher'
+import { Database } from 'bun:sqlite'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 
 const ADMIN: Actor = { id: 'admin-1', role: 'admin' }
 
@@ -114,9 +119,10 @@ describe('FestCommandHandler', () => {
     const activityId = state.activities[0].id
     const slotId = state.activities[0].slots[0].id
 
-    const regEvent = handler.execute('RegisterToActivity', { activityId, slotId, personName: 'Alice' }, ADMIN)
+    const regEvent = handler.execute('RegisterToActivity', { activityId, slotId, registrationId: 'r-1', personName: ' Alice ' }, ADMIN)
     expect(regEvent.type).toBe('RegistrationAdded')
-    expect((regEvent.payload as { slots: { registrations: { personName: string }[] }[] }).slots[0].registrations[0].personName).toBe('Alice')
+    expect((regEvent.payload as { slots: { registrations: { id: string }[] }[] }).slots[0].registrations[0].id).toBe('r-1')
+    expect(regEvent.effects).toEqual({ setNames: [{ registrationId: 'r-1', name: 'Alice' }] })
   })
 
   it('full entry log flow: add sub-counter, record entries', () => {
@@ -135,9 +141,174 @@ describe('FestCommandHandler', () => {
   })
 
   it('a malformed staff payload throws BadRequestError before reaching the domain', () => {
-    expect(() => handler.execute('RegisterToActivity', { activityId: 'a', slotId: 's', personName: 'x'.repeat(101) }, ADMIN))
+    expect(() => handler.execute('RegisterToActivity', { activityId: 'a', slotId: 's', registrationId: 'r', personName: 'x'.repeat(101) }, ADMIN))
       .toThrow(BadRequestError)
     expect(() => handler.execute('RecordSubCounterEntries', { subCounterId: 'sc', adults: -1, children: 0, families: 0 }, ADMIN))
       .toThrow(BadRequestError)
+  })
+
+  describe('registrations: names outside the journal, waitlist, automatic promotion', () => {
+    const NOW = '2026-07-04T13:10:00.000Z'
+    let dbPath: string
+    let seq: number
+
+    beforeEach(() => {
+      dbPath = join(tmpdir(), `ludinator-fest-${crypto.randomUUID()}.db`)
+      store = new EventStore(dbPath)
+      projection = new FestProjection(store)
+      handler = new FestCommandHandler(projection, { editionDays: () => editionDays }, () => NOW)
+      seq = 0
+    })
+
+    afterEach(() => {
+      rmSync(dbPath, { force: true })
+    })
+
+    /** What the dispatcher does: the event and its effects, in one append (replay order = seq). */
+    const run = (action: string, payload: unknown): void => {
+      const { effects, ...event } = handler.execute(action, payload, ADMIN)
+      seq++
+      store.append({ ...event, id: `cmd-${seq}`, occurredAt: `2026-07-04T12:00:${String(seq).padStart(2, '0')}.000Z` }, effects)
+    }
+
+    const tournoi = (max: number | null): { activityId: string; slotId: string } => {
+      run('CreateActivity', { name: 'Tournoi' })
+      const activityId = projection.rebuild().activities[0].id
+      run('AddSlotToActivity', { activityId, day: 'samedi', startTime: '15:00', endTime: '17:00', max })
+      return { activityId, slotId: projection.rebuild().activities[0].slots[0].id }
+    }
+
+    const register = (ids: { activityId: string; slotId: string }, registrationId: string, personName: string): void =>
+      run('RegisterToActivity', { ...ids, registrationId, personName })
+
+    const people = () => projection.rebuild().activities[0].slots[0].registrations
+      .map(r => ({ name: r.personName, waitlisted: r.waitlisted, rank: r.rank, promotedAt: r.promotedAt }))
+
+    it('max 2: Tom leaves, Inès is promoted at the time of the command, Noé moves up to rank 1', () => {
+      const ids = tournoi(2)
+      register(ids, 'lea', 'Léa')
+      register(ids, 'tom', 'Tom')
+      register(ids, 'ines', 'Inès')
+      register(ids, 'noe', 'Noé')
+      expect(people()).toEqual([
+        { name: 'Léa', waitlisted: false, rank: null, promotedAt: null },
+        { name: 'Tom', waitlisted: false, rank: null, promotedAt: null },
+        { name: 'Inès', waitlisted: true, rank: 1, promotedAt: null },
+        { name: 'Noé', waitlisted: true, rank: 2, promotedAt: null },
+      ])
+
+      run('CancelRegistration', { ...ids, registrationId: 'tom' })
+      expect(people()).toEqual([
+        { name: 'Léa', waitlisted: false, rank: null, promotedAt: null },
+        { name: 'Inès', waitlisted: false, rank: null, promotedAt: NOW },
+        { name: 'Noé', waitlisted: true, rank: 1, promotedAt: null },
+      ])
+      const slot = projection.rebuild().activities[0].slots[0]
+      expect([slot.registeredCount, slot.waitlistCount]).toEqual([2, 1])
+      expect(store.personNames().has('tom')).toBe(false)
+    })
+
+    it('a waitlisted person leaving promotes nobody', () => {
+      const ids = tournoi(2)
+      register(ids, 'lea', 'Léa')
+      register(ids, 'tom', 'Tom')
+      register(ids, 'ines', 'Inès')
+      register(ids, 'noe', 'Noé')
+      run('CancelRegistration', { ...ids, registrationId: 'ines' })
+      expect(people()).toEqual([
+        { name: 'Léa', waitlisted: false, rank: null, promotedAt: null },
+        { name: 'Tom', waitlisted: false, rank: null, promotedAt: null },
+        { name: 'Noé', waitlisted: true, rank: 1, promotedAt: null },
+      ])
+    })
+
+    it('without a max, everybody is registered', () => {
+      const ids = tournoi(null)
+      for (let i = 0; i < 5; i++) register(ids, `r-${i}`, `P${i}`)
+      expect(people().every(p => !p.waitlisted && p.rank === null)).toBe(true)
+    })
+
+    it('« Annuler » after a promotion registers the person again, last on the waitlist', () => {
+      const ids = tournoi(2)
+      register(ids, 'lea', 'Léa')
+      register(ids, 'tom', 'Tom')
+      register(ids, 'ines', 'Inès')
+      register(ids, 'noe', 'Noé')
+      run('CancelRegistration', { ...ids, registrationId: 'tom' })
+      register(ids, 'tom-again', 'Tom')
+      expect(people()).toEqual([
+        { name: 'Léa', waitlisted: false, rank: null, promotedAt: null },
+        { name: 'Inès', waitlisted: false, rank: null, promotedAt: NOW },
+        { name: 'Noé', waitlisted: true, rank: 1, promotedAt: null },
+        { name: 'Tom', waitlisted: true, rank: 2, promotedAt: null },
+      ])
+    })
+
+    it('UpdateRegistration corrects the name in the registry only', () => {
+      const ids = tournoi(null)
+      register(ids, 'lea', 'Léa')
+      run('UpdateRegistration', { ...ids, registrationId: 'lea', personName: 'Léana' })
+      expect(people()[0].name).toBe('Léana')
+    })
+
+    it('no stored event contains a name; the projected state shows it', () => {
+      const ids = tournoi(1)
+      register(ids, 'lea', 'Léa')
+      register(ids, 'tom', 'Tom')
+      run('UpdateRegistration', { ...ids, registrationId: 'lea', personName: 'Léa' })
+      run('UpdateActivityName', { activityId: ids.activityId, name: 'Tournoi 2' })
+      run('CancelRegistration', { ...ids, registrationId: 'tom' })
+
+      const db = new Database(dbPath, { readonly: true })
+      const rows = db.query(`SELECT id FROM events WHERE payload LIKE '%Léa%'`).all()
+      db.close()
+      expect(rows).toHaveLength(0)
+      expect(projection.rebuild().activities[0].slots[0].registrations[0].personName).toBe('Léa')
+    })
+
+    it('a registrationId already known is refused, wherever it is', () => {
+      const ids = tournoi(null)
+      register(ids, 'lea', 'Léa')
+      expect(() => handler.execute('RegisterToActivity', { ...ids, registrationId: 'lea', personName: 'Tom' }, ADMIN))
+        .toThrow('Registration already exists')
+      run('CreateActivity', { name: 'Quiz' })
+      const quiz = projection.rebuild().activities[1].id
+      run('AddSlotToActivity', { activityId: quiz, day: 'samedi', startTime: '10:00', endTime: '11:00' })
+      const quizSlot = projection.rebuild().activities[1].slots[0].id
+      expect(() => handler.execute('RegisterToActivity', { activityId: quiz, slotId: quizSlot, registrationId: 'lea', personName: 'Tom' }, ADMIN))
+        .toThrow('Registration already exists')
+      expect(store.personNames().get('lea')).toBe('Léa')
+    })
+
+    it('the same command replayed (same id) is refused: one registration, one name', async () => {
+      const ids = tournoi(null)
+      const dispatcher = new CommandDispatcher(store)
+      const sent: string[] = []
+      const ws = { send: (m: string) => { sent.push(m) } }
+      const command = { id: 'queued-1', module: 'fest', action: 'RegisterToActivity', payload: { ...ids, registrationId: 'lea', personName: 'Léa' } }
+      await dispatcher.handle(ws, command, [], ADMIN)
+      await dispatcher.handle(ws, command, [], ADMIN)
+      const acks = sent.map(m => JSON.parse(m) as { ok: boolean })
+      expect(acks.map(a => a.ok)).toEqual([true, false])
+      expect(projection.rebuild().activities[0].slots[0].registrations).toHaveLength(1)
+      expect([...store.personNames().entries()]).toEqual([['lea', 'Léa']])
+    })
+
+    it('a payload without registrationId is a bad request', () => {
+      const ids = tournoi(null)
+      expect(() => handler.execute('RegisterToActivity', { ...ids, personName: 'Léa' }, ADMIN)).toThrow('bad-request')
+    })
+
+    it('an old log with personName in the snapshot replays with personName null, and keeps working', () => {
+      const slot = { id: 's-old', activityId: 'a-old', window: { day: 'saturday', startTime: '10:00', endTime: '12:00' }, minParticipants: null, maxParticipants: 1, registrations: [{ id: 'r-old', slotId: 's-old', personName: 'Léa', waitlisted: false }] }
+      store.append({ id: 'old1', module: 'fest', type: 'ActivityCreated', aggregateId: 'a-old', payload: { id: 'a-old', name: 'Quiz', location: null, slots: [] }, occurredAt: '2024-01-01T00:00:00.000Z' })
+      store.append({ id: 'old2', module: 'fest', type: 'RegistrationAdded', aggregateId: 'a-old', payload: { id: 'a-old', name: 'Quiz', location: null, slots: [slot] }, occurredAt: '2024-01-01T00:00:01.000Z' })
+      expect(projection.rebuild().activities[0].slots[0].registrations[0].personName).toBeNull()
+
+      const event = handler.execute('RegisterToActivity', { activityId: 'a-old', slotId: 's-old', registrationId: 'r-new', personName: 'Tom' }, ADMIN)
+      expect(JSON.stringify(event.payload)).not.toContain('Léa')
+      expect((event.payload as { slots: { registrations: { id: string; waitlisted: boolean }[] }[] }).slots[0].registrations)
+        .toEqual([{ id: 'r-old', slotId: 's-old', waitlisted: false, promotedAt: null }, { id: 'r-new', slotId: 's-old', waitlisted: true, promotedAt: null }])
+    })
   })
 })

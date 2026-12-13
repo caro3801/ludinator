@@ -27,7 +27,7 @@ export class FestActivityList extends HTMLElement {
     })
   }
 
-  async refresh(repo: { findAll(): Promise<{ id: string; name: { value: string }; location: string | null; slots: { id: string; window: { day: string; startTime: string; endTime: string }; maxParticipants: number | null; isOverCapacity: boolean; registrationCount: number; registrations: { id: string; personName: string; waitlisted: boolean }[] }[] }[]> }): Promise<void> {
+  async refresh(repo: { findAll(): Promise<{ id: string; name: { value: string }; location: string | null; slots: { id: string; window: { day: string; startTime: string; endTime: string }; maxParticipants: number | null; isOverCapacity: boolean; registrationCount: number; registrations: { id: string; personName: string | null; waitlisted: boolean }[] }[] }[]> }): Promise<void> {
     const activities = await repo.findAll()
     if (!activities.length) {
       this.innerHTML = '<p class="text-muted">Aucune activité enregistrée.</p>'

@@ -1,7 +1,8 @@
 import { escapeHtml } from '../../../shared/escapeHtml'
 interface Registration {
   id: string
-  personName: string
+  /** null once names are erased (they live outside the journal). */
+  personName: string | null
   waitlisted: boolean
 }
 
@@ -75,7 +76,7 @@ export class FestEntryForm extends HTMLElement {
       ${this.#registrations.map(r => `
         <li class="list-group-item d-flex align-items-center justify-content-between py-1 px-0 small">
           <span>
-            ${escapeHtml(r.personName)}
+            ${escapeHtml(r.personName ?? '')}
             ${r.waitlisted ? '<span class="badge bg-warning text-dark ms-1" data-waitlisted>liste d\'attente</span>' : ''}
           </span>
           <button class="btn btn-outline-danger btn-sm py-0 px-1"
@@ -116,7 +117,7 @@ export class FestEntryForm extends HTMLElement {
     try {
       if (!this.#registerUseCase) return
       // Check for duplicate name
-      if (personName && this.#registrations.some(r => r.personName.toLowerCase() === personName.toLowerCase())) {
+      if (personName && this.#registrations.some(r => r.personName?.toLowerCase() === personName.toLowerCase())) {
         return
       }
       const reg: Registration = await this.#registerUseCase.execute({

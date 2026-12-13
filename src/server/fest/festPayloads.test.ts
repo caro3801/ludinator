@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { validateFestPayload, MAX_PERSON_NAME_LENGTH } from './festPayloads'
 import { BadRequestError } from '../BadRequestError'
 
-const REG = { activityId: 'a', slotId: 's', personName: 'Alice' }
+const REG = { activityId: 'a', slotId: 's', registrationId: 'r', personName: 'Alice' }
 const COUNTS = { subCounterId: 'sc', adults: 2, children: 0, families: 1 }
 
 function rejects(action: string, payload: unknown): void {
@@ -18,6 +18,13 @@ describe('validateFestPayload (actions staff can run)', () => {
     expect(() => validateFestPayload('UpdateSubCounterBatch', { ...COUNTS, batchId: 'b' })).not.toThrow()
     expect(() => validateFestPayload('DeleteSubCounterBatch', { subCounterId: 'sc', batchId: 'b' })).not.toThrow()
     expect(() => validateFestPayload('RegisterToActivity', { ...REG, personName: 'x'.repeat(MAX_PERSON_NAME_LENGTH) })).not.toThrow()
+  })
+
+  it('RegisterToActivity needs a non-empty registrationId chosen by the client', () => {
+    const { registrationId: _omitted, ...withoutId } = REG
+    rejects('RegisterToActivity', withoutId)
+    rejects('RegisterToActivity', { ...REG, registrationId: '' })
+    rejects('RegisterToActivity', { ...REG, registrationId: 42 })
   })
 
   it('the error message is the wire code bad-request', () => {

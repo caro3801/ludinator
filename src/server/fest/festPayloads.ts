@@ -5,6 +5,8 @@ export const MAX_PERSON_NAME_LENGTH = 100
 type Rule = (value: unknown) => boolean
 
 const id: Rule = value => typeof value === 'string'
+/** Ids chosen by the client: a non-empty string. */
+const clientId: Rule = value => typeof value === 'string' && value.trim() !== ''
 const count: Rule = value => typeof value === 'number' && Number.isInteger(value) && value >= 0
 /** Trimmed first, like the domain: 1 to MAX_PERSON_NAME_LENGTH characters. */
 const personName: Rule = value => {
@@ -18,7 +20,7 @@ const personName: Rule = value => {
  * so it is checked at runtime before reaching the domain. Admin-only actions are not listed.
  */
 const SHAPES: Readonly<Record<string, Readonly<Record<string, Rule>>>> = {
-  RegisterToActivity: { activityId: id, slotId: id, personName },
+  RegisterToActivity: { activityId: id, slotId: id, registrationId: clientId, personName },
   CancelRegistration: { activityId: id, slotId: id, registrationId: id },
   UpdateRegistration: { activityId: id, slotId: id, registrationId: id, personName },
   RecordSubCounterEntries: { subCounterId: id, adults: count, children: count, families: count },

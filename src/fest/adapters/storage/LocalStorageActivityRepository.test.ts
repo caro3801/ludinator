@@ -31,12 +31,14 @@ describe('LocalStorageActivityRepository', () => {
     const repo = new LocalStorageActivityRepository()
     const a = Activity.create('Quiz')
     const slot = a.addSlot(new TimeWindow('saturday', '10:00', '12:00'))
-    slot.addRegistration('Alice')
-    slot.addRegistration('Bob')
+    slot.addRegistration('r-1', 'Alice')
+    slot.addRegistration('r-2', 'Bob')
     await repo.save(a)
     const found = await repo.findById(a.id)
     expect(found?.slots[0].registrations).toHaveLength(2)
-    expect(found?.slots[0].registrations[0].personName).toBe('Alice')
+    expect(found?.slots[0].registrations[0].id).toBe('r-1')
+    // Names never leave the domain object through toJSON (they live in the server's registry).
+    expect(found?.slots[0].registrations[0].personName).toBeNull()
   })
 
   it('returns null when activity is not found', async () => {
