@@ -36,4 +36,17 @@ describe('UpdateSlotInActivity', () => {
     const { activity, slotId } = setup(null)
     expect(() => new UpdateSlotInActivity().execute({ activity, slotId, ...params, max: null, day: 'lundi' })).toThrow()
   })
+
+  it('without festival days (Crew reset) still changes the limits of a slot kept on its day, promoting the waitlist', () => {
+    const { activity, slotId } = setup(2)
+    const event = new UpdateSlotInActivity().execute({ activity, slotId, ...params, max: 3, editionDays: [] })
+    const slot = (event.payload.slots as { registrations: { waitlisted: boolean }[] }[])[0]
+    expect(slot.registrations.map(r => r.waitlisted)).toEqual([false, false, false])
+  })
+
+  it('without festival days, moving a slot to another day is refused', () => {
+    const { activity, slotId } = setup(null)
+    expect(() => new UpdateSlotInActivity().execute({ activity, slotId, ...params, max: null, day: 'dimanche', editionDays: [] }))
+      .toThrow("Indique d'abord les jours du festival.")
+  })
 })

@@ -23,7 +23,8 @@ export class UpdateSlotInActivity {
   execute({ activity: activityData, slotId, day, startTime, endTime, min, max, editionDays, now }: UpdateSlotInActivityParams): SlotUpdatedInActivity {
     const activity = Activity.fromJSON(activityData)
     const window = new TimeWindow(day, startTime, endTime)
-    assertFestivalDay(editionDays, window.day)
+    // A slot kept on its day stays editable (limits) even when the festival days are gone (Crew reset).
+    if (window.day !== activity.findSlot(slotId).window.day) assertFestivalDay(editionDays, window.day)
     activity.updateSlot(slotId, window, { min, max }, now)
     return new SlotUpdatedInActivity({ activity: activity.toJSON(), occurredAt: now })
   }
