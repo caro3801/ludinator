@@ -51,6 +51,52 @@ describe('FestProjection', () => {
     expect(state.entryLog!.subCounters).toHaveLength(1)
   })
 
+  describe('entries', () => {
+    const T = Date.UTC(2026, 6, 4, 14, 32)
+    let seq = 0
+    const append = (store: EventStore, type: string, payload: unknown): void => {
+      seq++
+      store.append({ id: `entry-${seq}`, module: 'fest', type, aggregateId: 'entries', payload, occurredAt: '2026-07-04T14:40:00.000Z' })
+    }
+    const recorded = (store: EventStore, entryId: string, adults: number, children: number, recordedAt: number): void =>
+      append(store, 'EntryRecorded', { entryId, adults, children, recordedAt })
+
+    it('starts with no entry', () => {
+      expect(new FestProjection(new EventStore(':memory:')).rebuild().entries).toEqual([])
+    })
+
+    it('lists the recorded entries by click time; the same time keeps the arrival order', () => {
+      const store = new EventStore(':memory:')
+      recorded(store, 'late', 1, 0, T + 60_000)
+      recorded(store, 'first', 2, 1, T)
+      recorded(store, 'second', 0, 3, T)
+      recorded(store, 'early', 1, 1, T - 60_000)
+      expect(new FestProjection(store).rebuild().entries).toEqual([
+        { id: 'early', adults: 1, children: 1, recordedAt: T - 60_000 },
+        { id: 'first', adults: 2, children: 1, recordedAt: T },
+        { id: 'second', adults: 0, children: 3, recordedAt: T },
+        { id: 'late', adults: 1, children: 0, recordedAt: T + 60_000 },
+      ])
+    })
+
+    it('a correction replaces the counts and keeps the place; a deletion removes the entry', () => {
+      const store = new EventStore(':memory:')
+      recorded(store, 'a', 2, 1, T)
+      recorded(store, 'b', 1, 0, T + 1)
+      append(store, 'EntryCorrected', { entryId: 'a', adults: 4, children: 0 })
+      append(store, 'EntryDeleted', { entryId: 'b' })
+      expect(new FestProjection(store).rebuild().entries).toEqual([{ id: 'a', adults: 4, children: 0, recordedAt: T }])
+    })
+
+    it('entries recorded before the last fest reset are not replayed', () => {
+      const store = new EventStore(':memory:')
+      recorded(store, 'rehearsal', 3, 0, T)
+      store.resetModule('fest', { id: 'reset', module: 'admin', type: 'ModuleResetInitiated', aggregateId: null, payload: { module: 'fest' }, occurredAt: '2026-07-04T15:00:00.000Z' })
+      recorded(store, 'festival', 1, 0, T + 3_600_000)
+      expect(new FestProjection(store).rebuild().entries.map(e => e.id)).toEqual(['festival'])
+    })
+  })
+
   it('adds slot from SlotAddedToActivity', () => {
     const store = new EventStore(':memory:')
     const a = Activity.create('Quiz')

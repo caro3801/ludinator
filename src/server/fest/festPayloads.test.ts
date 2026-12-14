@@ -68,6 +68,32 @@ describe('validateFestPayload (actions staff can run)', () => {
     }
   })
 
+  describe('entry counter', () => {
+    const ENTRY = { entryId: 'e-1', adults: 2, children: 1, recordedAt: 1_783_175_520_000 }
+
+    it('accepts well-formed payloads', () => {
+      expect(() => validateFestPayload('RecordEntry', ENTRY)).not.toThrow()
+      expect(() => validateFestPayload('RecordEntry', { ...ENTRY, adults: 0, children: 0, recordedAt: 0 })).not.toThrow()
+      expect(() => validateFestPayload('CorrectEntry', { entryId: 'e-1', adults: 3, children: 0 })).not.toThrow()
+      expect(() => validateFestPayload('DeleteEntry', { entryId: 'e-1' })).not.toThrow()
+    })
+
+    it('entryId is a non-empty string', () => {
+      for (const entryId of [undefined, '', '  ', 7, null]) {
+        rejects('RecordEntry', { ...ENTRY, entryId })
+        rejects('CorrectEntry', { entryId, adults: 1, children: 0 })
+        rejects('DeleteEntry', { entryId })
+      }
+    })
+
+    it('counts and click time are integers >= 0', () => {
+      for (const bad of [-1, 1.5, Number.NaN, Infinity, '2', null, undefined]) {
+        for (const field of ['adults', 'children', 'recordedAt']) rejects('RecordEntry', { ...ENTRY, [field]: bad })
+        for (const field of ['adults', 'children']) rejects('CorrectEntry', { entryId: 'e-1', adults: 1, children: 0, [field]: bad })
+      }
+    })
+  })
+
   it('admin-only actions are left to the domain', () => {
     expect(() => validateFestPayload('CreateActivity', { name: 'Quiz' })).not.toThrow()
   })

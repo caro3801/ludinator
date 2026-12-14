@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
 import { EventStore } from '../EventStore'
 import { CommandDispatcher } from '../CommandDispatcher'
 import { ServerWebSocket, Server } from 'bun'
@@ -179,5 +179,54 @@ describe('Fest integration', () => {
 
     expect(ack.ok).toBe(false)
     expect(ack.error).toBeDefined()
+  })
+})
+
+describe('Fest integration: entry counter through the dispatcher', () => {
+  const STAFF = { id: 'staff-1', role: 'staff' } as const
+  let store: EventStore
+  let dispatcher: CommandDispatcher
+  let sent: { id: string; ok: boolean; duplicate?: boolean; error?: string }[]
+  const ws = { send: (m: string) => { sent.push(JSON.parse(m)) } }
+  const entries = () => (dispatcher.snapshots().find(s => s.module === 'fest')!.data as { entries: { id: string }[] }).entries
+  const recordEntry = (id: string, entryId: string, recordedAt: number) =>
+    dispatcher.handle(ws, { id, module: 'fest', action: 'RecordEntry', payload: { entryId, adults: 2, children: 1, recordedAt } }, [], STAFF)
+
+  beforeEach(() => {
+    store = new EventStore(':memory:')
+    dispatcher = new CommandDispatcher(store)
+    sent = []
+  })
+
+  it('the same command replayed (same id) is an idempotent success: one entry', async () => {
+    const at = Date.now()
+    await recordEntry('queued-1', 'e-1', at)
+    await recordEntry('queued-1', 'e-1', at)
+    expect(sent).toEqual([{ id: 'queued-1', ok: true }, { id: 'queued-1', ok: true, duplicate: true }])
+    expect(entries()).toEqual([{ id: 'e-1', adults: 2, children: 1, recordedAt: at }])
+  })
+
+  it('another command with the same entryId is refused: Entry already exists', async () => {
+    const at = Date.now()
+    await recordEntry('cmd-a', 'e-1', at)
+    await recordEntry('cmd-b', 'e-1', at)
+    expect(sent[1]).toEqual({ id: 'cmd-b', ok: false, error: 'Entry already exists' })
+    expect(entries()).toHaveLength(1)
+  })
+
+  it('a phone offline since the rehearsal: its entries clicked before the fest reset are refused, the journal is unchanged', async () => {
+    const rehearsal = Date.now() - 3_600_000
+    await recordEntry('rehearsal-1', 'r-1', rehearsal)
+    const resetAt = new Date(Date.now() - 60_000)
+    store.resetModule('fest', { id: 'reset-1', module: 'admin', type: 'ModuleResetInitiated', aggregateId: null, payload: { module: 'fest' }, occurredAt: resetAt.toISOString() })
+    const journal = store.replayModule('fest').length
+
+    await recordEntry('stale-1', 'r-2', resetAt.getTime() - 1)
+    expect(sent.at(-1)).toEqual({ id: 'stale-1', ok: false, error: 'Entry recorded before the last reset' })
+    expect(store.replayModule('fest')).toHaveLength(journal)
+    expect(entries()).toEqual([])
+
+    await recordEntry('fresh-1', 'f-1', resetAt.getTime())
+    expect(entries().map(e => e.id)).toEqual(['f-1'])
   })
 })

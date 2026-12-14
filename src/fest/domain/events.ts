@@ -235,3 +235,45 @@ export class PersonNamesErased {
     this.occurredAt = occurredAt
   }
 }
+
+/** Every entry event belongs to the single entrance counter. */
+export const ENTRIES_AGGREGATE = 'entries'
+
+export class EntryRecorded {
+  readonly type = 'EntryRecorded'
+  readonly module = 'fest'
+  readonly aggregateId = ENTRIES_AGGREGATE
+  readonly payload: { entryId: EntryId; adults: number; children: number; recordedAt: number }
+  readonly occurredAt: string
+
+  constructor({ entryId, adults, children, recordedAt, occurredAt = new Date().toISOString() }: { entryId: EntryId; adults: number; children: number; recordedAt: number; occurredAt?: string }) {
+    this.payload = { entryId, adults, children, recordedAt }
+    this.occurredAt = occurredAt
+  }
+}
+
+export class EntryCorrected {
+  readonly type = 'EntryCorrected'
+  readonly module = 'fest'
+  readonly aggregateId = ENTRIES_AGGREGATE
+  readonly payload: { entryId: EntryId; adults: number; children: number }
+  readonly occurredAt: string
+
+  constructor({ entryId, adults, children, occurredAt = new Date().toISOString() }: { entryId: EntryId; adults: number; children: number; occurredAt?: string }) {
+    this.payload = { entryId, adults, children }
+    this.occurredAt = occurredAt
+  }
+}
+
+export class EntryDeleted {
+  readonly type = 'EntryDeleted'
+  readonly module = 'fest'
+  readonly aggregateId = ENTRIES_AGGREGATE
+  readonly payload: { entryId: EntryId }
+  readonly occurredAt: string
+
+  constructor({ entryId, occurredAt = new Date().toISOString() }: { entryId: EntryId; occurredAt?: string }) {
+    this.payload = { entryId }
+    this.occurredAt = occurredAt
+  }
+}

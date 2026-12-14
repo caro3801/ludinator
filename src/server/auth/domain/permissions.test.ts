@@ -39,6 +39,12 @@ describe('canExecute', () => {
     expect(canExecute('staff', 'crew', 'SetEditionDays')).toBe(false)
     expect(canExecute('admin', 'crew', 'SetEditionDays')).toBe(true)
   })
+  it('the entry counter is open to staff and admin', () => {
+    for (const action of ['RecordEntry', 'CorrectEntry', 'DeleteEntry']) {
+      expect(canExecute('staff', 'fest', action)).toBe(true)
+      expect(canExecute('admin', 'fest', action)).toBe(true)
+    }
+  })
   it('denies unknown actions and prototype keys', () => {
     expect(canExecute('admin', 'crew', 'Inconnue')).toBe(false)
     expect(canExecute('admin', 'constructor', 'toString')).toBe(false)

@@ -23,7 +23,7 @@ describe('FestCommandHandler', () => {
     store = new EventStore(':memory:')
     projection = new FestProjection(store)
     editionDays = ['2026-07-04'] // a samedi
-    handler = new FestCommandHandler(projection, { editionDays: () => editionDays })
+    handler = new FestCommandHandler(projection, { editionDays: () => editionDays, lastFestResetAt: () => null })
   })
 
   it('CreateActivity returns ActivityCreated', () => {
@@ -154,6 +154,77 @@ describe('FestCommandHandler', () => {
       .toThrow(BadRequestError)
   })
 
+  describe('entry counter: one group per click, click time bounded by the server', () => {
+    const T = Date.UTC(2026, 6, 4, 14, 32)
+    const MINUTE = 60_000
+    let resetAt: number | null
+    let seq: number
+
+    beforeEach(() => {
+      resetAt = null
+      seq = 0
+      handler = new FestCommandHandler(projection, { editionDays: () => editionDays, lastFestResetAt: () => resetAt }, () => new Date(T).toISOString())
+    })
+
+    const run = (action: string, payload: unknown): void => {
+      const { effects, ...event } = handler.execute(action, payload, ADMIN)
+      seq++
+      store.append({ ...event, id: `cmd-${seq}` }, effects)
+    }
+    const record = (entryId: string, recordedAt: number, adults = 2, children = 1): void =>
+      run('RecordEntry', { entryId, adults, children, recordedAt })
+    const entries = () => projection.rebuild().entries
+
+    it('RecordEntry adds the group to the projected entries', () => {
+      record('e-1', T)
+      expect(entries()).toEqual([{ id: 'e-1', adults: 2, children: 1, recordedAt: T }])
+    })
+
+    it('refuses an empty group and counts out of range; a non-integer count is a bad request', () => {
+      expect(() => record('e-1', T, 0, 0)).toThrow('An entry counts at least one person')
+      expect(() => record('e-1', T, 100, 0)).toThrow('Counts must be integers from 0 to 99')
+      expect(() => record('e-1', T, 1.5, 0)).toThrow(BadRequestError)
+      expect(() => record('e-1', T, 1.5, 0)).toThrow('bad-request')
+      expect(entries()).toEqual([])
+    })
+
+    it('a phone 2 hours ahead: the entry counts at the server time; 4 minutes ahead is kept', () => {
+      record('ahead', T + 120 * MINUTE)
+      record('close', T + 4 * MINUTE)
+      expect(entries().map(e => [e.id, e.recordedAt])).toEqual([['ahead', T], ['close', T + 4 * MINUTE]])
+    })
+
+    it('a click before the last fest reset is refused and nothing is stored', () => {
+      const R = T - 30 * MINUTE
+      resetAt = R
+      expect(() => record('stale', R - 1)).toThrow('Entry recorded before the last reset')
+      expect(store.replayModule('fest')).toEqual([])
+      record('fresh', R)
+      expect(entries().map(e => e.id)).toEqual(['fresh'])
+    })
+
+    it('another command carrying a known entryId is refused', () => {
+      record('e-1', T)
+      expect(() => record('e-1', T + MINUTE, 1, 0)).toThrow('Entry already exists')
+      expect(entries()).toHaveLength(1)
+    })
+
+    it('two successive corrections: the last one arrived wins', () => {
+      record('e-1', T)
+      run('CorrectEntry', { entryId: 'e-1', adults: 3, children: 0 })
+      run('CorrectEntry', { entryId: 'e-1', adults: 1, children: 4 })
+      expect(entries()).toEqual([{ id: 'e-1', adults: 1, children: 4, recordedAt: T }])
+    })
+
+    it('a deleted entry can no longer be corrected nor deleted', () => {
+      record('e-1', T)
+      run('DeleteEntry', { entryId: 'e-1' })
+      expect(entries()).toEqual([])
+      expect(() => run('CorrectEntry', { entryId: 'e-1', adults: 1, children: 0 })).toThrow('Entry not found')
+      expect(() => run('DeleteEntry', { entryId: 'e-1' })).toThrow('Entry not found')
+    })
+  })
+
   describe('registrations: names outside the journal, waitlist, automatic promotion', () => {
     const NOW = '2026-07-04T13:10:00.000Z'
     let dbPath: string
@@ -163,7 +234,7 @@ describe('FestCommandHandler', () => {
       dbPath = join(tmpdir(), `ludinator-fest-${crypto.randomUUID()}.db`)
       store = new EventStore(dbPath)
       projection = new FestProjection(store)
-      handler = new FestCommandHandler(projection, { editionDays: () => editionDays }, () => NOW)
+      handler = new FestCommandHandler(projection, { editionDays: () => editionDays, lastFestResetAt: () => null }, () => NOW)
       seq = 0
     })
 
@@ -338,7 +409,7 @@ describe('FestCommandHandler', () => {
     let seq: number
 
     beforeEach(() => {
-      handler = new FestCommandHandler(projection, { editionDays: () => editionDays }, () => NOW)
+      handler = new FestCommandHandler(projection, { editionDays: () => editionDays, lastFestResetAt: () => null }, () => NOW)
       seq = 0
     })
 

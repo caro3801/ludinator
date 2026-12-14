@@ -14,6 +14,10 @@ import { RemoveSubCounter } from '../../fest/application/usecases/RemoveSubCount
 import { RecordSubCounterEntries } from '../../fest/application/usecases/RecordSubCounterEntries'
 import { UpdateSubCounterBatch } from '../../fest/application/usecases/UpdateSubCounterBatch'
 import { DeleteSubCounterBatch } from '../../fest/application/usecases/DeleteSubCounterBatch'
+import { RecordEntry } from '../../fest/application/usecases/RecordEntry'
+import { CorrectEntry } from '../../fest/application/usecases/CorrectEntry'
+import { DeleteEntry } from '../../fest/application/usecases/DeleteEntry'
+import type { Entry } from '../../fest/domain/model/Entry'
 import { FestProjection } from './FestProjection'
 import { validateFestPayload } from './festPayloads'
 import { CURRENT_EDITION } from '../../shared/edition'
@@ -73,6 +77,14 @@ interface EntryLog {
 interface FestState {
   activities: Activity[]
   entryLog: EntryLog | null
+  entries: Entry[]
+}
+
+/** Reads the handler needs from outside the Fest projection; built by CommandDispatcher. */
+interface FestPorts {
+  editionDays(): readonly string[]
+  /** Time of the last Fest reset (ms since the epoch), null if never reset. */
+  lastFestResetAt(): number | null
 }
 
 type FestDomainEvent = {
@@ -100,6 +112,9 @@ type RemoveSubCounterPayload = { subCounterId: string }
 type RecordSubCounterEntriesPayload = { subCounterId: string; adults: number; children: number; families: number }
 type UpdateSubCounterBatchPayload = { subCounterId: string; batchId: string; adults: number; children: number; families: number }
 type DeleteSubCounterBatchPayload = { subCounterId: string; batchId: string }
+type RecordEntryPayload = { entryId: EntryId; adults: number; children: number; recordedAt: number }
+type CorrectEntryPayload = { entryId: EntryId; adults: number; children: number }
+type DeleteEntryPayload = { entryId: EntryId }
 
 /**
  * Handles commands for the Fest module
@@ -122,19 +137,22 @@ export const FEST_ACTIONS = [
   'RecordSubCounterEntries',
   'UpdateSubCounterBatch',
   'DeleteSubCounterBatch',
+  'RecordEntry',
+  'CorrectEntry',
+  'DeleteEntry',
 ] as const
 
 export class FestCommandHandler {
   readonly #projection: FestProjection
 
-  readonly #crew: { editionDays(): readonly string[] }
+  readonly #ports: FestPorts
 
-  /** Time of the command (promotions are stamped with it); injected for tests. */
+  /** Server time of the command (promotions are stamped with it, click times bounded by it); injected for tests. */
   readonly #now: () => string
 
-  constructor(projection: FestProjection, crew: { editionDays(): readonly string[] }, now: () => string = () => new Date().toISOString()) {
+  constructor(projection: FestProjection, ports: FestPorts, now: () => string = () => new Date().toISOString()) {
     this.#projection = projection
-    this.#crew = crew
+    this.#ports = ports
     this.#now = now
   }
 
@@ -162,7 +180,7 @@ export class FestCommandHandler {
         if (!activity) throw new Error(`Activity not found: ${p.activityId}`)
         return new UpdateSlotInActivity().execute({
           activity, slotId: p.slotId, day: p.day, startTime: p.startTime, endTime: p.endTime,
-          min: p.min, max: p.max, editionDays: this.#crew.editionDays(), now: this.#now(),
+          min: p.min, max: p.max, editionDays: this.#ports.editionDays(), now: this.#now(),
         })
       }
 
@@ -196,7 +214,7 @@ export class FestCommandHandler {
         const p = payload as AddSlotToActivityPayload
         const activity = state.activities.find((a) => a.id === p.activityId)
         if (!activity) throw new Error(`Activity not found: ${p.activityId}`)
-        return new AddSlotToActivity().execute({ activity, day: p.day, startTime: p.startTime, endTime: p.endTime, min: p.min ?? null, max: p.max ?? null, editionDays: this.#crew.editionDays() })
+        return new AddSlotToActivity().execute({ activity, day: p.day, startTime: p.startTime, endTime: p.endTime, min: p.min ?? null, max: p.max ?? null, editionDays: this.#ports.editionDays() })
       }
 
       case 'RegisterToActivity': {
@@ -252,6 +270,22 @@ export class FestCommandHandler {
         const p = payload as DeleteSubCounterBatchPayload
         return new DeleteSubCounterBatch().execute({ entryLog: state.entryLog, subCounterId: p.subCounterId, batchId: p.batchId })
       }
+
+      case 'RecordEntry': {
+        const p = payload as RecordEntryPayload
+        return new RecordEntry().execute({
+          entries: state.entries, entryId: p.entryId, adults: p.adults, children: p.children, recordedAt: p.recordedAt,
+          now: Date.parse(this.#now()), lastResetAt: this.#ports.lastFestResetAt(),
+        })
+      }
+
+      case 'CorrectEntry': {
+        const p = payload as CorrectEntryPayload
+        return new CorrectEntry().execute({ entries: state.entries, entryId: p.entryId, adults: p.adults, children: p.children })
+      }
+
+      case 'DeleteEntry':
+        return new DeleteEntry().execute({ entries: state.entries, entryId: (payload as DeleteEntryPayload).entryId })
 
       default:
         throw new Error(`Unknown action: ${action}`)

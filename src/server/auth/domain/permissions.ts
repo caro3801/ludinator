@@ -44,6 +44,9 @@ export const PERMISSIONS: Readonly<Record<string, Readonly<Record<string, readon
     RecordSubCounterEntries: BOTH,
     UpdateSubCounterBatch: BOTH,
     DeleteSubCounterBatch: BOTH,
+    RecordEntry: BOTH,
+    CorrectEntry: BOTH,
+    DeleteEntry: BOTH,
   },
   admin: {
     ResetModule: ADMIN,

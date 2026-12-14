@@ -66,6 +66,10 @@ export class CommandDispatcher {
       }),
       fest: new FestCommandHandler(festProjection, {
         editionDays: () => crewProjection.rebuild().editionDays,
+        lastFestResetAt: () => {
+          const at = this.#store.lastResetAt('fest')
+          return at === null ? null : Date.parse(at)
+        },
       }),
     } as const
   }

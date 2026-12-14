@@ -232,3 +232,27 @@ describe('EventStore - replay order', () => {
     expect(store.replayModuleSinceLastReset('fest').map(e => e.id)).toEqual(['after'])
   })
 })
+
+describe('EventStore - lastResetAt', () => {
+  let store: EventStore
+  const reset = (id: string, module: string, occurredAt: string) =>
+    ({ id, module: 'admin', type: 'ModuleResetInitiated', aggregateId: null, payload: { module }, occurredAt })
+
+  beforeEach(() => {
+    store = new EventStore(':memory:')
+  })
+
+  it('is null when the module was never reset', () => {
+    store.resetModule('crew', reset('r1', 'crew', '2024-01-01T10:00:00.000Z'))
+    expect(store.lastResetAt('fest')).toBeNull()
+  })
+
+  it('is the time of the last reset of that module, the same one the replay starts after', () => {
+    store.resetModule('fest', reset('r1', 'fest', '2024-01-01T10:00:00.000Z'))
+    store.resetModule('crew', reset('r2', 'crew', '2024-01-03T10:00:00.000Z'))
+    // Appended last, with an earlier clock: still the last reset (append order, as the replay).
+    store.resetModule('fest', reset('r3', 'fest', '2024-01-02T09:00:00.000Z'))
+    expect(store.lastResetAt('fest')).toBe('2024-01-02T09:00:00.000Z')
+    expect(store.lastResetAt('crew')).toBe('2024-01-03T10:00:00.000Z')
+  })
+})
