@@ -6,7 +6,7 @@ import { PendingDeletions } from '../../../shared/ui/pendingDeletions'
 import { el, shellToast } from '../../../shared/ui/dom'
 import { generateId } from '../../../shared/generateId'
 import type { FestView } from '../../application/programme/FestView'
-import { festRefusalMessage } from '../../application/programme/festRefusals'
+import { festRefusalMessage, registrationRefusalMessage } from '../../application/programme/festRefusals'
 import { withoutPendingFest } from '../../application/programme/withoutPending'
 import { programmeView, type ProgrammeFilters } from '../../application/programme/programmeView'
 import { parseFestSection, type FestSection } from '../../domain/festSection'
@@ -131,10 +131,11 @@ export class FestScreen extends HTMLElement {
 
   /** A queued registration the server refused: its « à envoyer » row goes, with the reason. */
   registrationRefused(rejection: FestRejection): void {
-    const registrationId = (rejection.payload as { registrationId?: unknown } | undefined)?.registrationId
+    const { registrationId, personName } = (rejection.payload ?? {}) as { registrationId?: unknown; personName?: unknown }
     if (typeof registrationId === 'string') this.pending.rejected(registrationId)
     this.update()
-    this.toastRefusal(new Error(rejection.error))
+    const message = registrationRefusalMessage(typeof personName === 'string' ? personName : null, new Error(rejection.error))
+    if (message !== null) this.toast({ message })
   }
 
   private readonly onPageHide = (): void => this.deletions.commitAll()

@@ -22,3 +22,14 @@ export function festRefusalMessage(err: unknown): string | null {
   if (FRENCH.some(pattern => pattern.test(raw))) return raw
   return MESSAGES.find(([pattern]) => pattern.test(raw))?.[1] ?? 'Action impossible.'
 }
+
+/**
+ * French message for a refused registration, naming the person: « Léa non inscrit·e : cet élément n'existe plus. ».
+ * Without a name, the plain refusal message; null when the refusal needs no message of its own.
+ */
+export function registrationRefusalMessage(personName: string | null, err: unknown): string | null {
+  const reason = festRefusalMessage(err)
+  const name = personName?.trim() ?? ''
+  if (reason === null || name === '') return reason
+  return `${name} non inscrit·e : ${reason.charAt(0).toLowerCase()}${reason.slice(1)}`
+}
