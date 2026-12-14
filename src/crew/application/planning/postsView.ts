@@ -1,4 +1,4 @@
-import { compareSlotsByDay } from '../../domain/utils/dayOrder'
+import { compareSlotsByDay } from '../../../shared/edition/dayOrder'
 import type { CrewView } from './CrewView'
 import { assigneeNames, dayMatches, slotStatus, textMatches, type PlanningFilters, type SlotStatus } from './filters'
 

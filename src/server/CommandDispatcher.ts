@@ -1,4 +1,4 @@
-import { EventStore } from './EventStore'
+import { EventStore, type EventEffects } from './EventStore'
 import { CrewCommandHandler } from './crew/CrewCommandHandler'
 import { CrewProjection } from './crew/CrewProjection'
 import { FestCommandHandler } from './fest/FestCommandHandler'
@@ -12,6 +12,8 @@ interface DomainEventBase {
   aggregateId: string | null
   payload: unknown
   occurredAt: string
+  /** Applied with the event in one transaction; never stored in the payload. */
+  effects?: EventEffects
 }
 
 interface ModuleHandler {
@@ -58,8 +60,13 @@ export class CommandDispatcher {
       fest: festProjection,
     } as const
     this.#handlers = {
-      crew: new CrewCommandHandler(crewProjection),
-      fest: new FestCommandHandler(festProjection),
+      // Cross-module reads go through closures, called only by the cases that need them.
+      crew: new CrewCommandHandler(crewProjection, {
+        slotDays: () => (festProjection.rebuild().activities).flatMap((a) => a.slots.map((slot) => slot.window.day)),
+      }),
+      fest: new FestCommandHandler(festProjection, {
+        editionDays: () => crewProjection.rebuild().editionDays,
+      }),
     } as const
   }
 
@@ -75,9 +82,9 @@ export class CommandDispatcher {
       return
     }
     try {
-      const domainEvent = await handler.execute(command.action, command.payload, actor)
+      const { effects, ...domainEvent } = await handler.execute(command.action, command.payload, actor)
       // Use command.id as event id for idempotency - same command won't create duplicate events
-      this.#store.append({ ...domainEvent, id: command.id })
+      this.#store.append({ ...domainEvent, id: command.id }, effects)
       ws.send(JSON.stringify({ id: command.id, ok: true }))
       const state = this.#projections[module].rebuild()
       const msg = JSON.stringify({ type: 'state', module, data: state })

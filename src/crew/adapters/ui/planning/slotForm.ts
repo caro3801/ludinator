@@ -1,5 +1,5 @@
-import type { FestivalDay } from '../../../domain/edition/editionDays'
-import { el, field } from './dom'
+import type { FestivalDay } from '../../../../shared/edition/editionDays'
+import { el, field } from '../../../../shared/ui/dom'
 
 export interface SlotDraft { day: string; startTime: string; endTime: string }
 

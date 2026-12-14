@@ -29,13 +29,26 @@ interface ReplayedEvent {
 }
 
 /**
- * Event storage using SQLite via Bun
+ * Side effects applied together with an event, in the same transaction.
+ * They live outside the journal: participant names are never stored in an event.
+ */
+export interface EventEffects {
+  setNames?: { registrationId: string; name: string }[]
+  deleteNames?: string[]
+  eraseNames?: boolean
+}
+
+/**
+ * Event storage using SQLite via Bun.
+ * The journal (`events`) is append-only; `person_names` is the erasable names registry.
  */
 export class EventStore {
   readonly #db: Database
 
   constructor(path: string = 'ludinator.db') {
     this.#db = new Database(path)
+    // Erased names are overwritten on disk, not only unlinked (the registry is meant to be erasable).
+    this.#db.run('PRAGMA secure_delete = ON')
     this.#db.run(`
       CREATE TABLE IF NOT EXISTS events (
         id TEXT PRIMARY KEY,
@@ -46,57 +59,81 @@ export class EventStore {
         occurred_at TEXT NOT NULL
       )
     `)
+    this.#db.run(`
+      CREATE TABLE IF NOT EXISTS person_names (
+        registration_id TEXT PRIMARY KEY,
+        name TEXT NOT NULL
+      )
+    `)
   }
 
   /**
-   * Append an event to the store
+   * Append an event and apply its effects in one transaction:
+   * if the event cannot be inserted (e.g. duplicate id), no effect is applied.
    */
-  append(event: DomainEvent): void {
-    this.#db.run(
-      `INSERT INTO events (id, module, type, aggregate_id, payload, occurred_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [event.id, event.module, event.type, event.aggregateId ?? null, JSON.stringify(event.payload), event.occurredAt]
-    )
+  append(event: DomainEvent, effects: EventEffects = {}): void {
+    this.#db.transaction(() => {
+      this.#db.run(
+        `INSERT INTO events (id, module, type, aggregate_id, payload, occurred_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [event.id, event.module, event.type, event.aggregateId ?? null, JSON.stringify(event.payload), event.occurredAt]
+      )
+      if (effects.eraseNames) {
+        this.#db.run(`DELETE FROM person_names`)
+      }
+      for (const registrationId of effects.deleteNames ?? []) {
+        this.#db.run(`DELETE FROM person_names WHERE registration_id = ?`, [registrationId])
+      }
+      for (const { registrationId, name } of effects.setNames ?? []) {
+        this.#db.run(
+          `INSERT INTO person_names (registration_id, name) VALUES (?, ?)
+           ON CONFLICT(registration_id) DO UPDATE SET name = excluded.name`,
+          [registrationId, name]
+        )
+      }
+    })()
   }
 
   /**
-   * Clear all events for a specific module
+   * Current participant names, by registration id
    */
-  clearModule(module: string): void {
-    this.#db.run(`DELETE FROM events WHERE module = ?`, [module])
+  personNames(): ReadonlyMap<string, string> {
+    const rows = this.#db
+      .query(`SELECT registration_id, name FROM person_names`)
+      .all() as { registration_id: string; name: string }[]
+    return new Map(rows.map((row) => [row.registration_id, row.name]))
   }
 
   /**
-   * Replay all events for a specific module
+   * Record the reset of a module. No event is deleted: projections replay only what
+   * follows the last reset. A Fest reset also erases the names, in the same transaction.
+   */
+  resetModule(module: string, resetEvent: DomainEvent): void {
+    this.append(resetEvent, { eraseNames: module === 'fest' })
+  }
+
+  /**
+   * Every stored event of a module, reset or not (the raw journal), in append order
    */
   replayModule(module: string): ReplayedEvent[] {
     const rows: StoredEventRow[] = this.#db
-      .query(`SELECT * FROM events WHERE module = ? ORDER BY occurred_at ASC`)
+      .query(`SELECT id, module, type, aggregate_id, payload, occurred_at FROM events WHERE module = ? ORDER BY rowid ASC`)
       .all(module) as StoredEventRow[]
     return rows.map((row) => ({ ...row, payload: JSON.parse(row.payload) }))
   }
 
   /**
-   * Replay all events for a specific module, excluding those before the last reset
+   * The events of a module appended after its last reset, in append order (rowid): snapshot events must
+   * replay in the order they were computed, whatever the server clock did. "After" is append order too.
    */
-  async replayModuleSinceLastReset(module: string): Promise<ReplayedEvent[]> {
-    interface ResetRow {
-      occurred_at: string
-    }
-
-    const resetRows: ResetRow[] = this.#db
-      .query(`SELECT occurred_at FROM events WHERE module = 'admin' AND type = 'ModuleResetInitiated' AND json_extract(payload, '$.module') = ? ORDER BY occurred_at DESC LIMIT 1`)
-      .all(module) as ResetRow[]
-
-    if (resetRows.length === 0) {
-      return this.replayModule(module)
-    }
-
-    const lastResetAt = resetRows[0].occurred_at
+  replayModuleSinceLastReset(module: string): ReplayedEvent[] {
+    const lastReset = this.#db
+      .query(`SELECT MAX(rowid) AS reset_rowid FROM events WHERE module = 'admin' AND type = 'ModuleResetInitiated' AND json_extract(payload, '$.module') = ?`)
+      .get(module) as { reset_rowid: number | null }
 
     const rows: StoredEventRow[] = this.#db
-      .query(`SELECT * FROM events WHERE module = ? AND occurred_at > ? ORDER BY occurred_at ASC`)
-      .all(module, lastResetAt) as StoredEventRow[]
+      .query(`SELECT id, module, type, aggregate_id, payload, occurred_at FROM events WHERE module = ? AND rowid > ? ORDER BY rowid ASC`)
+      .all(module, lastReset.reset_rowid ?? 0) as StoredEventRow[]
 
     return rows.map((row) => ({ ...row, payload: JSON.parse(row.payload) }))
   }

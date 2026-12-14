@@ -60,6 +60,17 @@ export interface CommandRejection {
   module: string
   action: string
   error: string
+  id?: EventId
+  payload?: unknown
+}
+
+/** A command persisted in the offline queue and not yet acknowledged. */
+export interface PendingCommand {
+  id: EventId
+  module: string
+  action: string
+  payload: unknown
+  timestamp: number
 }
 
 export interface WsClientOptions {
@@ -262,7 +273,9 @@ export class WsClient {
         this.#removeFromQueue(ackMsg.id)
         this.#notifyConnection()
         if (!ackMsg.ok && queued) {
-          const rejection = { module: queued.module, action: queued.action, error: ackMsg.error ?? 'Unknown error' }
+          const rejection: CommandRejection = {
+            module: queued.module, action: queued.action, error: ackMsg.error ?? 'Unknown error', id: queued.id, payload: queued.payload,
+          }
           for (const h of this.#rejectedHandlers) h(rejection)
         }
         
@@ -309,7 +322,7 @@ export class WsClient {
       return true
     }
     if (error !== 'unauthenticated') {
-      for (const h of this.#rejectedHandlers) h({ module: direct.module, action: direct.action, error })
+      for (const h of this.#rejectedHandlers) h({ module: direct.module, action: direct.action, error, id: ackMsg.id, payload: direct.payload })
     } else {
       this.#markDisconnected()
       this.#authenticate()
@@ -410,7 +423,7 @@ export class WsClient {
   #dropUnreplayable(cmd: QueueCommand): void {
     this.#removeFromQueue(cmd.id)
     this.#notifyConnection()
-    for (const h of this.#rejectedHandlers) h({ module: cmd.module, action: cmd.action, error: 'not-replayed' })
+    for (const h of this.#rejectedHandlers) h({ module: cmd.module, action: cmd.action, error: 'not-replayed', id: cmd.id, payload: cmd.payload })
   }
 
   async send(module: string, action: string, payload: unknown = {}): Promise<unknown> {
@@ -485,6 +498,11 @@ export class WsClient {
 
   onAuthFailed(callback: (error: string) => void): void {
     this.#authFailedHandlers.push(callback)
+  }
+
+  /** Commands persisted and not yet acknowledged (the offline queue), oldest first. Never includes sendNow commands. */
+  pendingCommands(): ReadonlyArray<PendingCommand> {
+    return this.#loadQueue().map(({ id, module, action, payload, timestamp }) => ({ id, module, action, payload, timestamp }))
   }
 
   onCommandRejected(callback: (rejection: CommandRejection) => void): void {

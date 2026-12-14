@@ -1,8 +1,8 @@
-import type { FestivalDay } from '../../../domain/edition/editionDays'
+import type { FestivalDay } from '../../../../shared/edition/editionDays'
 import type { Presence } from '../../../domain/model/Presence'
 import { capitalize } from '../../../application/planning/format'
 import '../../../../design-system/components/DsSegmented'
-import { el, field, type Field } from './dom'
+import { el, field, type Field } from '../../../../shared/ui/dom'
 
 const CHOICES: ReadonlyArray<[Presence['kind'], string]> = [
   ['absent', 'Absent'], ['allDay', 'Toute la journée'], ['range', 'De… à…'],

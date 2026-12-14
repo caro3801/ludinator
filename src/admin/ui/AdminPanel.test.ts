@@ -149,7 +149,7 @@ describe('AdminPanel — admin', () => {
   it('titles the page « Administration » and lists one row per module with a danger reset button', () => {
     const { panel } = mount(ADMIN)
     expect(panel.querySelector('h1')?.textContent).toBe('Administration')
-    const rows = [...panel.querySelectorAll('.ds-list > li')]
+    const rows = [...panel.querySelectorAll('.ds-list')[0]!.querySelectorAll(':scope > li')]
     expect(rows.map(r => r.querySelector('.ds-list__title')?.textContent)).toEqual(['Crew', 'Fest'])
     for (const label of ['Réinitialiser Crew', 'Réinitialiser Fest']) {
       const b = button(panel, label)
@@ -208,7 +208,7 @@ describe('AdminPanel — admin', () => {
   it('resets Fest with its own module id and wording', async () => {
     const { panel, send, notify } = mount(ADMIN)
     button(panel, 'Réinitialiser Fest').click()
-    expect(panel.textContent).toContain('Toutes les données Fest seront effacées. Cette action est irréversible.')
+    expect(panel.textContent).toContain('Toutes les données Fest seront effacées. Les noms des participant·es seront aussi effacés. Cette action est irréversible.')
     button(panel, 'Confirmer la réinitialisation').click()
     expect(send).toHaveBeenCalledWith('admin', 'ResetModule', { module: 'fest' })
     await vi.waitFor(() => expect(notify).toHaveBeenCalledWith('Fest réinitialisé'))
@@ -264,7 +264,7 @@ describe('AdminPanel — admin', () => {
     expect(send).not.toHaveBeenCalled()
     expect(panel.textContent).not.toContain('Cette action est irréversible.')
     expect(document.activeElement).toBe(reset)
-    expect(visibleButtons(panel)).toEqual(['Réinitialiser Crew', 'Réinitialiser Fest'])
+    expect(visibleButtons(panel)).toEqual(['Réinitialiser Crew', 'Réinitialiser Fest', 'Effacer les noms des participant·es'])
   })
 
   it('opening a second confirmation replaces the first (one at a time)', () => {
@@ -287,6 +287,97 @@ describe('AdminPanel — admin', () => {
   it('has no axe violations, with the confirmation open', async () => {
     const { panel } = mount(ADMIN)
     button(panel, 'Réinitialiser Crew').click()
+    const res = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })
+    expect(res.violations.map(v => v.id)).toEqual([])
+  })
+})
+
+const ERASE = 'Effacer les noms des participant·es'
+const ERASE_TEXT = "Tous les noms d'inscrit·es seront effacés. Les inscriptions restent, mais sans nom. Cette action est irréversible."
+
+describe('AdminPanel — personal data', () => {
+  it('shows the section after the reset list, with its row, meta and danger button, to admins only', () => {
+    const { panel } = mount(ADMIN)
+    const headings = [...panel.querySelectorAll('h2')].map(h => h.textContent)
+    expect(headings).toEqual(['Réinitialiser un module', 'Données personnelles'])
+    const heading = [...panel.querySelectorAll('h2')][1]!
+    const row = heading.nextElementSibling!.querySelector('li')!
+    expect(row.querySelector('.ds-list__title')?.textContent).toBe(ERASE)
+    expect(row.querySelector('.ds-list__meta')?.textContent).toBe('Les inscriptions restent, sans nom.')
+    expect(button(row, ERASE).className).toBe('ds-button ds-button--danger')
+    const staff = mount(STAFF)
+    expect(staff.panel.textContent).not.toContain(ERASE)
+  })
+
+  it('opening the confirmation sends nothing, titled with a non-breaking space', () => {
+    const { panel, send } = mount(ADMIN)
+    button(panel, ERASE).click()
+    expect(panel.querySelector('.ds-notice__title')?.textContent).toBe(`Effacer les noms des participant·es${NBSP}?`)
+    expect(panel.querySelector('.ds-notice__body')?.textContent).toBe(ERASE_TEXT)
+    expect(button(panel, 'Confirmer l\'effacement').className).toBe('ds-button ds-button--danger')
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('confirming sends fest/ErasePersonNames once through sendNow, then toasts « Noms effacés »', async () => {
+    const { panel, send, notify } = mount(ADMIN)
+    const opener = button(panel, ERASE)
+    opener.click()
+    button(panel, "Confirmer l'effacement").click()
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(send).toHaveBeenCalledWith('fest', 'ErasePersonNames', {})
+    expect(document.activeElement).toBe(opener)
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith('Noms effacés'))
+  })
+
+  it('« Annuler » gives the focus back to the button and sends nothing', () => {
+    const { panel, send } = mount(ADMIN)
+    const opener = button(panel, ERASE)
+    opener.click()
+    button(panel, 'Annuler').click()
+    expect(send).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(opener)
+    expect(panel.querySelector('.ds-notice')).toBeNull()
+  })
+
+  it('forbidden raises no toast; another failure says « L\'effacement des noms a échoué. »', async () => {
+    const forbidden = mount(ADMIN, vi.fn().mockRejectedValue(new Error('forbidden')))
+    button(forbidden.panel, ERASE).click()
+    button(forbidden.panel, "Confirmer l'effacement").click()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(forbidden.notify).not.toHaveBeenCalled()
+    document.body.replaceChildren()
+    const failed = mount(ADMIN, vi.fn().mockRejectedValue(new Error('connection-lost')))
+    button(failed.panel, ERASE).click()
+    button(failed.panel, "Confirmer l'effacement").click()
+    await vi.waitFor(() => expect(failed.notify).toHaveBeenCalledWith("L'effacement des noms a échoué."))
+  })
+
+  it('offline: exact message and nothing is queued', async () => {
+    class ClosedSocket { readyState = 0; send = vi.fn(); close = vi.fn(); onopen = null; onclose = null; onmessage = null; onerror = null }
+    vi.stubGlobal('WebSocket', Object.assign(ClosedSocket, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 }))
+    try {
+      const ws = new WsClient('ws://test/ws', { getToken: async () => 'token' })
+      const notify = vi.fn()
+      const panel = document.createElement('admin-panel') as AdminPanel
+      panel.ws = ws
+      panel.notify = notify
+      panel.user = ADMIN
+      const main = document.createElement('main')
+      main.append(panel)
+      document.body.append(main)
+      button(panel, ERASE).click()
+      button(panel, "Confirmer l'effacement").click()
+      await vi.waitFor(() => expect(notify).toHaveBeenCalledWith('Hors ligne : effacement impossible.'))
+      const queues = Object.keys(localStorage).filter(k => k.startsWith('ludinator:queue'))
+      expect(queues.every(k => (localStorage.getItem(k) ?? '[]') === '[]')).toBe(true)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('has no axe violations, confirmation open', async () => {
+    const { panel } = mount(ADMIN)
+    button(panel, ERASE).click()
     const res = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })
     expect(res.violations.map(v => v.id)).toEqual([])
   })

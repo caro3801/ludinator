@@ -1,6 +1,6 @@
 import type { VolunteerId } from '../../../shared/types'
 import type { AccountLink } from './AccountLink'
-import { normalizeName } from './normalizeName'
+import { normalizeName } from '../../../shared/text/normalizeName'
 
 export function suggestVolunteerForAccount(
   accountName: string,

@@ -3,7 +3,7 @@ import type { CrewView } from '../../../application/planning/CrewView'
 import { findSlot, slotStatus, textMatches } from '../../../application/planning/filters'
 import { capitalize, formatHours } from '../../../application/planning/format'
 import { pickerGroups } from '../../../application/planning/picker'
-import { el, field, icon, shellToast, type Field } from './dom'
+import { el, field, icon, shellToast, type Field } from '../../../../shared/ui/dom'
 import { refuseAssignment, unassignWithUndo, type AssignmentDeps } from './assignmentCommands'
 import { HEADING_CHANGE } from './PostDrawer'
 

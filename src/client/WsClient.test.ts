@@ -264,7 +264,7 @@ describe('WsClient identified connection', () => {
       await flush()
       expect(commandsSent(ws).map(c => c.id)).toEqual(['c1'])
       expect(JSON.parse(localStorage.getItem(KEY_A)!).map((c: { id: string }) => c.id)).toEqual(['c1'])
-      expect(rejected).toHaveBeenCalledWith({ module: 'admin', action: 'ResetModule', error: 'not-replayed' })
+      expect(rejected).toHaveBeenCalledWith(expect.objectContaining({ module: 'admin', action: 'ResetModule', error: 'not-replayed' }))
     })
   })
 
@@ -380,7 +380,7 @@ describe('WsClient identified connection', () => {
     receive(ws, { id: cmd.id, ok: false, error: 'forbidden' })
     expect((await caught as Error).message).toBe('forbidden')
     expect(readQueue()).toEqual([])
-    expect(rejected).toHaveBeenCalledWith({ module: 'crew', action: 'DeletePost', error: 'forbidden' })
+    expect(rejected).toHaveBeenCalledWith(expect.objectContaining({ module: 'crew', action: 'DeletePost', error: 'forbidden' }))
   })
 
   it('notifies onCommandRejected for a replayed command without a caller', async () => {
@@ -394,7 +394,7 @@ describe('WsClient identified connection', () => {
     receive(ws, { id: 'q1', ok: false, error: 'forbidden' })
     await flush()
     expect(rejected).toHaveBeenCalledTimes(1)
-    expect(rejected).toHaveBeenCalledWith({ module: 'crew', action: 'DeletePost', error: 'forbidden' })
+    expect(rejected).toHaveBeenCalledWith(expect.objectContaining({ module: 'crew', action: 'DeletePost', error: 'forbidden' }))
     expect(readQueue()).toEqual([])
   })
 
@@ -694,6 +694,88 @@ describe('WsClient identified connection', () => {
     await flush()
     expect(commandsSent(ws).map(c => c.action)).toEqual(['A', 'B', 'C'])
   })
+
+  describe('pending commands', () => {
+    it('lists the queued commands, oldest first, with their payload', async () => {
+      const { client } = await connected()
+      void client.send('fest', 'RegisterToActivity', { registrationId: 'r1' }).catch(() => {})
+      void client.send('fest', 'RegisterToActivity', { registrationId: 'r2' }).catch(() => {})
+      const pending = client.pendingCommands()
+      expect(pending.map(c => (c.payload as { registrationId: string }).registrationId)).toEqual(['r1', 'r2'])
+      expect(pending[0]).toMatchObject({ module: 'fest', action: 'RegisterToActivity' })
+      expect(typeof pending[0].id).toBe('string')
+      expect(typeof pending[0].timestamp).toBe('number')
+      expect(pending[0]).not.toHaveProperty('retries')
+    })
+
+    it('keeps only the unacknowledged commands after an ack', async () => {
+      const { client, ws } = await connected()
+      receive(ws, { type: 'auth', ok: true, user })
+      void client.send('fest', 'RegisterToActivity', { registrationId: 'r1' })
+      void client.send('fest', 'RegisterToActivity', { registrationId: 'r2' })
+      await flush()
+      const [first] = commandsSent(ws)
+      receive(ws, { id: first.id, ok: true })
+      await flush()
+      expect(client.pendingCommands().map(c => (c.payload as { registrationId: string }).registrationId)).toEqual(['r2'])
+    })
+
+    it('lists commands queued before a reload', () => {
+      queueCommand('q1', 'A')
+      const client = new WsClient('ws://localhost:8080/ws', { getToken: tokens() })
+      expect(client.pendingCommands().map(c => c.id)).toEqual(['q1'])
+    })
+
+    it('never lists a sendNow command', async () => {
+      const { client, ws } = await connected()
+      receive(ws, { type: 'auth', ok: true, user })
+      void client.sendNow('fest', 'ErasePersonNames', {}).catch(() => {})
+      expect(commandsSent(ws)).toHaveLength(1)
+      expect(client.pendingCommands()).toEqual([])
+    })
+
+    it('a refused queued command reports its id and payload', async () => {
+      const { client, ws } = await connected()
+      const rejected = vi.fn()
+      client.onCommandRejected(rejected)
+      receive(ws, { type: 'auth', ok: true, user })
+      const caught = client.send('fest', 'RegisterToActivity', { registrationId: 'r1' }).catch((e: Error) => e)
+      await flush()
+      const cmd = commandsSent(ws)[0]
+      receive(ws, { id: cmd.id, ok: false, error: 'forbidden' })
+      await caught
+      expect(rejected).toHaveBeenCalledWith({
+        module: 'fest', action: 'RegisterToActivity', error: 'forbidden', id: cmd.id, payload: { registrationId: 'r1' },
+      })
+    })
+
+    it('a refused sendNow command reports its id and payload', async () => {
+      const { client, ws } = await connected()
+      const rejected = vi.fn()
+      client.onCommandRejected(rejected)
+      receive(ws, { type: 'auth', ok: true, user })
+      const caught = client.sendNow('admin', 'ResetModule', { module: 'crew' }).catch((e: Error) => e)
+      const [cmd] = commandsSent(ws)
+      receive(ws, { id: cmd.id, ok: false, error: 'forbidden' })
+      await caught
+      expect(rejected).toHaveBeenCalledWith({
+        module: 'admin', action: 'ResetModule', error: 'forbidden', id: cmd.id, payload: { module: 'crew' },
+      })
+    })
+
+    it('a dropped unreplayable command reports its id and payload', async () => {
+      const queue = [{ id: 'a1', module: 'admin', action: 'ResetModule', payload: { module: 'crew' }, timestamp: 1, retries: 0 }]
+      localStorage.setItem('ludinator:queue', JSON.stringify(queue))
+      const { client, ws } = await connected()
+      const rejected = vi.fn()
+      client.onCommandRejected(rejected)
+      receive(ws, { type: 'auth', ok: true, user })
+      await flush()
+      expect(rejected).toHaveBeenCalledWith({
+        module: 'admin', action: 'ResetModule', error: 'not-replayed', id: 'a1', payload: { module: 'crew' },
+      })
+    })
+  })
 })
 
 describe('WsClient.sendNow (irreversible commands: never queued, never replayed)', () => {
@@ -780,7 +862,7 @@ describe('WsClient.sendNow (irreversible commands: never queued, never replayed)
     const [cmd] = commandsSent(ws)
     receive(ws, { id: cmd.id, ok: false, error: 'forbidden' })
     await expect(promise).rejects.toThrow('forbidden')
-    expect(rejected).toHaveBeenCalledWith({ module: 'admin', action: 'ResetModule', error: 'forbidden' })
+    expect(rejected).toHaveBeenCalledWith(expect.objectContaining({ module: 'admin', action: 'ResetModule', error: 'forbidden' }))
   })
 
   it('an unauthenticated ack (server never ran it) re-identifies and retries the command once', async () => {

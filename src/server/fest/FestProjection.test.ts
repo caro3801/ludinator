@@ -60,4 +60,43 @@ describe('FestProjection', () => {
     const state = new FestProjection(store).rebuild()
     expect(state.activities[0].slots).toHaveLength(1)
   })
+
+  describe('registrations', () => {
+    const at = (n: number): string => `2024-01-01T10:00:${String(n).padStart(2, '0')}.000Z`
+
+    it('joins the names registry and ranks the waitlist; slots carry their counts', () => {
+      const store = new EventStore(':memory:')
+      const a = Activity.create('Tournoi')
+      store.append({ id: '1', module: 'fest', type: 'ActivityCreated', aggregateId: a.id, payload: a.toJSON(), occurredAt: at(0) })
+      const slot = a.addSlot(new TimeWindow('samedi', '15:00', '17:00'), { max: 1 })
+      slot.addRegistration('lea', 'Léa')
+      slot.addRegistration('tom', 'Tom')
+      slot.addRegistration('ines', 'Inès')
+      store.append({ id: '2', module: 'fest', type: 'RegistrationAdded', aggregateId: a.id, payload: a.toJSON(), occurredAt: at(1) },
+        { setNames: [{ registrationId: 'lea', name: 'Léa' }, { registrationId: 'tom', name: 'Tom' }] })
+
+      const projected = new FestProjection(store).rebuild().activities[0].slots[0]
+      expect(projected.registeredCount).toBe(1)
+      expect(projected.waitlistCount).toBe(2)
+      expect(projected.registrations).toEqual([
+        { id: 'lea', waitlisted: false, rank: null, promotedAt: null, personName: 'Léa' },
+        { id: 'tom', waitlisted: true, rank: 1, promotedAt: null, personName: 'Tom' },
+        { id: 'ines', waitlisted: true, rank: 2, promotedAt: null, personName: null },
+      ])
+    })
+
+    it('an old event carrying personName never feeds the projected name', () => {
+      const store = new EventStore(':memory:')
+      const slot = { id: 's-old', activityId: 'a-old', window: { day: 'saturday', startTime: '10:00', endTime: '12:00' }, minParticipants: null, maxParticipants: null, registrations: [] as unknown[] }
+      store.append({ id: '1', module: 'fest', type: 'ActivityCreated', aggregateId: 'a-old', payload: { id: 'a-old', name: 'Quiz', location: null, slots: [] }, occurredAt: at(0) })
+      slot.registrations = [{ id: 'r-old', slotId: 's-old', personName: 'Léa', waitlisted: false }]
+      store.append({ id: '2', module: 'fest', type: 'RegistrationAdded', aggregateId: 'a-old', payload: { id: 'a-old', name: 'Quiz', location: null, slots: [slot] }, occurredAt: at(1) })
+
+      const projected = new FestProjection(store).rebuild().activities[0].slots[0]
+      expect(projected.registrations).toEqual([{ id: 'r-old', waitlisted: false, rank: null, promotedAt: null, personName: null }])
+      expect(JSON.stringify(new FestProjection(store).rebuild())).not.toContain('Léa')
+      expect(projected.registeredCount).toBe(1)
+      expect(projected.waitlistCount).toBe(0)
+    })
+  })
 })

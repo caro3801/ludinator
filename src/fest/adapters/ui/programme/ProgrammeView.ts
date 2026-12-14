@@ -1,0 +1,284 @@
+import '../../../../design-system/components/DsIcon'
+import '../../../../design-system/components/DsStatus'
+import { el, icon } from '../../../../shared/ui/dom'
+import { normalizeName } from '../../../../shared/text/normalizeName'
+import type { FestView, SlotView } from '../../../application/programme/FestView'
+import { programmeView, type DayGroup, type PersonRow, type ProgrammeFilters, type ProgrammeSlot } from '../../../application/programme/programmeView'
+import type { PendingRegistration } from './pendingRegistrations'
+import { nameForm, type NameForm } from './RegisterInline'
+
+export interface SlotRef {
+  activityId: string
+  slotId: string
+}
+
+/** What the programme asks its owner to do (the owner sends the commands and says what happened). */
+export interface ProgrammeActions {
+  /** Returns what to announce once the name is taken (« Léa ajouté·e »), if anything. */
+  register(slot: SlotRef, personName: string): string | void
+  cancel(slot: SlotRef, registrationId: string): void
+  correct(slot: SlotRef, registrationId: string, personName: string): void
+}
+
+export interface ProgrammeState {
+  view: FestView
+  editionDays: readonly string[]
+  filters: ProgrammeFilters
+  /** Registrations of this device not in the state yet: shown « à envoyer ». */
+  pending: readonly PendingRegistration[]
+  now: Date
+  /** Admins also get « Nouvelle activité » and « Modifier <nom> » (event `open-activity`). */
+  admin?: boolean
+}
+
+type Editing =
+  | { kind: 'register'; slot: SlotRef; form: NameForm }
+  | { kind: 'correct'; slot: SlotRef; registrationId: string; form: NameForm }
+
+const NO_ACTIONS: ProgrammeActions = { register: () => {}, cancel: () => {}, correct: () => {} }
+
+const capitalize = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
+const plural = (n: number, one: string, many: string): string => `${n} ${n < 2 ? one : many}`
+
+function button(label: string, variant: string, key: string, run: () => void, ariaLabel?: string): HTMLButtonElement {
+  const b = el('button', `ds-button ds-button--${variant}`, label)
+  b.type = 'button'
+  b.dataset.key = key
+  if (ariaLabel) b.setAttribute('aria-label', ariaLabel)
+  b.addEventListener('click', run)
+  return b
+}
+
+function status(text: string, tone: string | null): HTMLElement {
+  const s = el('ds-status', undefined, el('span', undefined, text))
+  if (tone) s.setAttribute('tone', tone)
+  return s
+}
+
+/**
+ * The Programme: slots grouped by festival day, each with its fill, « Inscrire » (inline « Nom » field
+ * opened under the slot) and its people in a disclosure (state, « Corriger », « Désinscrire »).
+ * Rebuilt on every state; the focus goes back to the element with the same `data-key`, and the open
+ * field is the same node, so typing survives a broadcast.
+ */
+export class ProgrammeView extends HTMLElement {
+  actions: ProgrammeActions = NO_ACTIONS
+
+  private state: ProgrammeState | null = null
+  private editing: Editing | null = null
+  /** Disclosures the person opened (kept across renders). */
+  private readonly openSlots = new Set<string>()
+  /** Where the focus goes when its element disappeared (e.g. the person just removed). */
+  private fallbackKeys: string[] = []
+  private slotsById = new Map<string, SlotView>()
+
+  setState(state: ProgrammeState): void {
+    this.state = state
+    this.render()
+  }
+
+  connectedCallback(): void {
+    this.render()
+  }
+
+  /** The current element carrying this `data-key` (`register:<slotId>`, `cancel:<regId>`…). */
+  byKey(key: string): HTMLElement | null {
+    return [...this.querySelectorAll<HTMLElement>('[data-key]')].find(e => e.dataset.key === key) ?? null
+  }
+
+  private render(): void {
+    if (!this.isConnected || !this.state) return
+    const { view, editionDays, filters, now, pending } = this.state
+    this.slotsById = new Map(view.activities.flatMap(a => a.slots.map(s => [s.id, s] as const)))
+    const groups = programmeView(view, editionDays, filters, now, pending)
+    this.dropStaleEditing()
+
+    const active = document.activeElement
+    const hadFocus = active instanceof HTMLElement && this.contains(active)
+    const inForm = hadFocus && this.editing?.form.root.contains(active) ? active : null
+    const key = hadFocus ? active.dataset.key : undefined
+
+    this.replaceChildren(...this.content(groups))
+
+    if (!hadFocus) return
+    if (inForm) { inForm.focus(); return }
+    const target = (key ? this.byKey(key) : null) ?? this.fallbackKeys.map(k => this.byKey(k)).find(e => e !== null)
+    if (target) {
+      this.fallbackKeys = []
+      target.focus()
+    }
+  }
+
+  /** « Nouvelle activité » and one « Modifier <nom> » per activity: only for an admin. */
+  private adminBar(): Node[] {
+    const { view, admin } = this.state!
+    if (!admin) return []
+    const open = (activityId: string | null) => this.dispatchEvent(new CustomEvent('open-activity', { detail: { activityId }, bubbles: true }))
+    return [
+      button('Nouvelle activité', 'secondary', 'new-activity', () => open(null)),
+      ...(view.activities.length === 0 ? [] : [el('ul', 'ds-list',
+        ...view.activities.map(a => el('li', undefined,
+          el('div', 'ds-list__item', el('span', 'ds-list__title', a.name)),
+          button('Modifier', 'ghost', `edit-activity:${a.id}`, () => open(a.id), `Modifier ${a.name}`))))]),
+    ]
+  }
+
+  private content(groups: DayGroup[]): Node[] {
+    return [...this.adminBar(), ...this.programmeContent(groups)]
+  }
+
+  private programmeContent(groups: DayGroup[]): Node[] {
+    const { view, filters } = this.state!
+    if (view.activities.length === 0) return [el('p', undefined, "Aucune activité pour l'instant.")]
+    if (groups.length === 0) {
+      return [el('p', undefined, filters.search.trim() !== '' ? 'Aucun créneau ne correspond à ta recherche.' : 'Aucun créneau pour l\'instant.')]
+    }
+    return groups.flatMap(group => [
+      el('h2', undefined, capitalize(group.label)),
+      group.slots.length === 0
+        ? el('p', undefined, 'Aucun créneau.')
+        : el('ul', 'ds-list', ...group.slots.flatMap(slot => this.slotItems(group.day, slot))),
+    ])
+  }
+
+  private dropStaleEditing(): void {
+    const editing = this.editing
+    if (!editing) return
+    const slot = this.slotsById.get(editing.slot.slotId)
+    if (!slot || (editing.kind === 'correct' && !slot.registrations.some(r => r.id === editing.registrationId))) this.editing = null
+  }
+
+  private slotItems(day: string, slot: ProgrammeSlot): HTMLElement[] {
+    const ref: SlotRef = { activityId: slot.activityId, slotId: slot.slotId }
+    const hours = `${slot.startTime}–${slot.endTime}`
+    const title = `${hours} · ${slot.activityName}`
+    const item = el('div', slot.past ? 'ds-list__item ds-list__item--past' : 'ds-list__item', el('span', 'ds-list__title', title))
+    if (slot.location) item.append(el('span', 'ds-list__meta', slot.location))
+    if (slot.past) {
+      item.append(el('span', 'ds-list__meta', 'Terminé')) // never told by colour alone
+      item.setAttribute('role', 'group')
+      item.setAttribute('aria-label', `${title} (passé)`)
+    }
+    const register = button('Inscrire', 'secondary', `register:${slot.slotId}`, () => this.openRegister(ref),
+      `Inscrire sur ${slot.activityName} ${day} ${hours}`)
+    const row = el('li', undefined, item, status(slot.fill, slot.full ? 'warning' : null),
+      ...(slot.warning ? [status(slot.warning, 'warning')] : []), register)
+    row.dataset.slotId = slot.slotId
+    const items = [row]
+    if (this.editing?.kind === 'register' && this.editing.slot.slotId === slot.slotId) {
+      items.push(el('li', undefined, el('div', 'ds-list__item', this.editing.form.root)))
+    }
+    const people = this.people(ref, slot)
+    if (people) items.push(el('li', undefined, el('div', 'ds-list__item', people)))
+    return items
+  }
+
+  private people(ref: SlotRef, slot: ProgrammeSlot): HTMLElement | null {
+    const pending = slot.pending
+    if (slot.people.length === 0 && pending.length === 0) return null
+    const raw = this.slotsById.get(slot.slotId)
+    const registered = raw?.registeredCount ?? 0
+    const waiting = raw?.waitlistCount ?? 0
+    const summaryText = [
+      plural(registered, 'inscrit·e', 'inscrit·es'),
+      ...(waiting > 0 ? [`${waiting} en attente`] : []),
+      ...(pending.length > 0 ? [`${pending.length} à envoyer`] : []),
+    ].join(' · ')
+    const summary = el('summary', 'ds-disclosure__summary', icon('chevron-down'), el('span', undefined, summaryText))
+    summary.dataset.key = `people:${slot.slotId}`
+    const rows = [
+      ...slot.people.map(person => this.personItem(ref, person)),
+      ...pending.map(p => el('li', undefined,
+        el('div', 'ds-list__item', el('span', 'ds-list__title', p.name), el('span', 'ds-list__meta', 'à envoyer')))),
+    ]
+    const details = el('details', 'ds-disclosure', summary, el('ul', 'ds-list', ...rows))
+    details.dataset.slotId = slot.slotId
+    const open = this.state!.filters.search.trim() !== '' || this.openSlots.has(slot.slotId)
+    details.open = open
+    // Compared with the last known state, not the rendered one: only a change the person makes is recorded.
+    let last = open
+    details.addEventListener('toggle', () => {
+      if (details.open === last) return
+      last = details.open
+      if (details.open) this.openSlots.add(slot.slotId)
+      else this.openSlots.delete(slot.slotId)
+    })
+    return details
+  }
+
+  private personItem(ref: SlotRef, person: PersonRow): HTMLElement {
+    const editing = this.editing
+    if (editing?.kind === 'correct' && editing.registrationId === person.registrationId) {
+      return el('li', undefined, el('div', 'ds-list__item', editing.form.root))
+    }
+    const id = person.registrationId
+    return el('li', undefined,
+      el('div', 'ds-list__item', el('span', 'ds-list__title', person.name), el('span', 'ds-list__meta', person.state)),
+      el('div', 'ds-list__actions',
+        button('Corriger', 'ghost', `correct:${id}`, () => this.openCorrect(ref, id), `Corriger ${person.name}`),
+        button('Désinscrire', 'ghost', `cancel:${id}`, () => {
+          this.fallbackKeys = [`people:${ref.slotId}`, `register:${ref.slotId}`]
+          this.actions.cancel(ref, id)
+        }, `Désinscrire ${person.name}`)))
+  }
+
+  /** The name already on the slot (registered, waiting or not sent yet) that matches `name`, or null. */
+  private homonym(slotId: string, name: string): string | null {
+    const wanted = normalizeName(name)
+    const names = [
+      ...(this.slotsById.get(slotId)?.registrations ?? []).map(r => r.personName),
+      ...(this.state?.pending ?? []).filter(p => p.slotId === slotId).map(p => p.personName),
+    ]
+    return names.find((n): n is string => n !== null && normalizeName(n) === wanted) ?? null
+  }
+
+  private openRegister(slot: SlotRef): void {
+    const form = nameForm({
+      submitLabel: 'Valider',
+      closeLabel: 'Fermer',
+      keepOpen: true,
+      duplicateOf: name => this.homonym(slot.slotId, name),
+      onSubmit: name => {
+        this.openSlots.add(slot.slotId) // the person shows up in the list right under the field
+        return this.actions.register(slot, name)
+      },
+      onClose: () => this.closeEditing(`register:${slot.slotId}`),
+    })
+    this.editing = { kind: 'register', slot, form }
+    this.render()
+    form.focus()
+  }
+
+  private openCorrect(slot: SlotRef, registrationId: string): void {
+    const initial = this.slotsById.get(slot.slotId)?.registrations.find(r => r.id === registrationId)?.personName ?? ''
+    const back = `correct:${registrationId}`
+    const form = nameForm({
+      submitLabel: 'Enregistrer',
+      closeLabel: 'Annuler',
+      initial,
+      keepOpen: false,
+      onSubmit: name => {
+        if (name !== initial) this.actions.correct(slot, registrationId, name)
+        this.closeEditing(back)
+      },
+      onClose: () => this.closeEditing(back),
+    })
+    this.editing = { kind: 'correct', slot, registrationId, form }
+    this.render()
+    form.focus()
+  }
+
+  private closeEditing(focusKey: string): void {
+    this.editing = null
+    this.render()
+    this.byKey(focusKey)?.focus()
+  }
+}
+
+if (!customElements.get('fest-programme')) customElements.define('fest-programme', ProgrammeView)
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'fest-programme': ProgrammeView
+  }
+}

@@ -2,8 +2,8 @@ import type { CrewView } from '../../../application/planning/CrewView'
 import type { PlanningFilters } from '../../../application/planning/filters'
 import { capitalize } from '../../../application/planning/format'
 import { deroule, type DerouleRow } from '../../../application/planning/deroule'
-import { dateOfDay, festivalDays, frenchDateLabel } from '../../../domain/edition/editionDays'
-import { el } from './dom'
+import { dateOfDay, festivalDays, frenchDateLabel } from '../../../../shared/edition/editionDays'
+import { el } from '../../../../shared/ui/dom'
 
 const NO_FILTERS: PlanningFilters = { days: new Set(), todoOnly: false, search: '' }
 

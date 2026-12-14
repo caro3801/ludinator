@@ -1,18 +1,20 @@
 import { EditionDaysSet } from '../../domain/events'
 import { ValidationError } from '../../domain/errors/ValidationError'
-import { compareDays } from '../../domain/utils/dayOrder'
-import { dayNameOf, isIsoDate } from '../../domain/edition/editionDays'
+import { compareDays } from '../../../shared/edition/dayOrder'
+import { dayNameOf, isIsoDate } from '../../../shared/edition/editionDays'
 
 interface SetEditionDaysParams {
   dates: string[]
   /** Current posts: a day cannot be removed while one of their slots is on it. */
   /** Days configured before this change: only removing one of them can be blocked by its slots. */
   currentDates: string[]
+  /** Day name of every Fest slot: they count with the Crew slots. */
+  otherSlotDays: readonly string[]
   posts: { slots: { window: { day: string } }[] }[]
 }
 
 export class SetEditionDays {
-  execute({ dates, posts, currentDates }: SetEditionDaysParams): EditionDaysSet {
+  execute({ dates, posts, currentDates, otherSlotDays }: SetEditionDaysParams): EditionDaysSet {
     for (const date of dates) {
       if (!isIsoDate(date)) throw new ValidationError('Date invalide')
     }
@@ -28,6 +30,10 @@ export class SetEditionDays {
         const day = window.day.trim().toLowerCase()
         if (previous.includes(day) && !names.includes(day)) counts.set(day, (counts.get(day) ?? 0) + 1)
       }
+    }
+    for (const slotDay of otherSlotDays) {
+      const day = slotDay.trim().toLowerCase()
+      if (previous.includes(day) && !names.includes(day)) counts.set(day, (counts.get(day) ?? 0) + 1)
     }
     const [day, count] = [...counts].sort(([a], [b]) => compareDays(a, b))[0] ?? []
     if (day !== undefined && count !== undefined) {

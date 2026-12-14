@@ -4,13 +4,10 @@ import { EventId, ModuleName } from '../../../shared/types'
 export class ResetModule {
   constructor(private eventStore: EventStore) {}
 
+  /** Records the reset; the module's past events stay in the journal (projections skip them). */
   async execute(module: ModuleName): Promise<void> {
-    // Clear all events for the module being reset
-    this.eventStore.clearModule(module)
-
-    // Record the reset in admin module
     const eventId: EventId = crypto.randomUUID()
-    this.eventStore.append({
+    this.eventStore.resetModule(module, {
       id: eventId,
       module: 'admin',
       type: 'ModuleResetInitiated',

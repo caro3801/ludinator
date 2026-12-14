@@ -1,4 +1,4 @@
-import { dateOfDay, festivalDays } from '../../domain/edition/editionDays'
+import { dateOfDay, festivalDays } from '../../../shared/edition/editionDays'
 import { linkedVolunteerId } from '../../domain/accounts/suggestVolunteer'
 import type { CrewView } from '../planning/CrewView'
 import { relativeLabel } from './relativeLabel'

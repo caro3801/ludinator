@@ -73,4 +73,15 @@ describe('Activity', () => {
       expect(a.slots).toHaveLength(0)
     })
   })
+
+  describe('hasRegistration', () => {
+    it('finds a registration id in any of its slots', () => {
+      const a = Activity.create('Quiz')
+      a.addSlot(new TimeWindow('samedi', '10:00', '12:00'))
+      const second = a.addSlot(new TimeWindow('samedi', '14:00', '16:00'))
+      second.addRegistration('r-1', 'Léa')
+      expect(a.hasRegistration('r-1')).toBe(true)
+      expect(a.hasRegistration('r-2')).toBe(false)
+    })
+  })
 })

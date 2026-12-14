@@ -264,10 +264,10 @@ export class CrewProjection {
   }
 
   /**
-   * Rebuild the current state by replaying all events
+   * Rebuild the current state by replaying the events since the last crew reset
    */
   rebuild(): CrewState {
-    const replayedEvents = this.#store.replayModule('crew')
+    const replayedEvents = this.#store.replayModuleSinceLastReset('crew')
     const events: CrewEvent[] = replayedEvents.map((e) => ({
       type: e.type,
       payload: e.payload,

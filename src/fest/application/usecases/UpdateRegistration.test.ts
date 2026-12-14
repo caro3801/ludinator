@@ -4,31 +4,25 @@ import { RegistrationUpdated } from '../../domain/events'
 import { Activity } from '../../domain/model/Activity'
 import { TimeWindow } from '../../domain/model/TimeWindow'
 
-interface ActivityJSON {
-  id: string
-  name: string
-  location: string | null
-  slots: {
-    id: string
-    activityId: string
-    window: { day: string; startTime: string; endTime: string }
-    min: number | null
-    max: number | null
-    registrations: { id: string; personName: string; waitlisted: boolean }[]
-  }[]
-}
-
 describe('UpdateRegistration', () => {
-  it('emits RegistrationUpdated with updated name', () => {
+  const withAlice = () => {
     const a = Activity.create('Quiz')
-    a.addSlot(new TimeWindow('saturday', '10:00', '12:00'))
-    const slot = a.slots[0]
-    slot.addRegistration('Alice')
-    const activityJSON = a.toJSON() as ActivityJSON
-    const regId = activityJSON.slots[0].registrations[0].id
+    const slot = a.addSlot(new TimeWindow('samedi', '10:00', '12:00'))
+    slot.addRegistration('r-1', 'Alice')
+    return { activity: a.toJSON(), slotId: slot.id }
+  }
 
-    const event = new UpdateRegistration().execute({ activity: activityJSON, slotId: slot.id, registrationId: regId, personName: 'Alice M.' })
+  it('emits RegistrationUpdated with an unchanged, name-free snapshot', () => {
+    const { activity, slotId } = withAlice()
+    const event = new UpdateRegistration().execute({ activity, slotId, registrationId: 'r-1', personName: 'Alice M.' })
     expect(event).toBeInstanceOf(RegistrationUpdated)
-    expect((event.payload as { slots: { registrations: { personName: string }[] }[] }).slots[0].registrations[0].personName).toBe('Alice M.')
+    expect(event.payload).toEqual(activity)
+    expect(JSON.stringify(event)).not.toContain('Alice')
+  })
+
+  it('still validates the name and the registration', () => {
+    const { activity, slotId } = withAlice()
+    expect(() => new UpdateRegistration().execute({ activity, slotId, registrationId: 'r-1', personName: '  ' })).toThrow()
+    expect(() => new UpdateRegistration().execute({ activity, slotId, registrationId: 'nope', personName: 'Bob' })).toThrow()
   })
 })

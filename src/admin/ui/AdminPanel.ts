@@ -17,11 +17,21 @@ const NBSP = '\u00a0'
 interface ResettableModule {
   readonly id: 'crew' | 'fest'
   readonly label: string
+  /** Sentence inserted between « Toutes les données … effacées. » and the irreversibility warning. */
+  readonly extraWarning?: string
+}
+
+/** What an inline confirmation says and does; shared by the module reset and the names erasure. */
+interface Confirmation {
+  readonly title: string
+  readonly body: string
+  readonly confirmLabel: string
+  readonly run: () => Promise<void>
 }
 
 const RESETTABLE_MODULES: ReadonlyArray<ResettableModule> = [
   { id: 'crew', label: 'Crew' },
-  { id: 'fest', label: 'Fest' },
+  { id: 'fest', label: 'Fest', extraWarning: 'Les noms des participant·es seront aussi effacés.' },
 ]
 
 let panelIds = 0
@@ -102,7 +112,8 @@ export class AdminPanel extends HTMLElement {
     const rows = RESETTABLE_MODULES.map(module => this.moduleRow(module))
     const accounts = this.accounts ? [this.accounts] : []
     const edition = this.edition ? [this.edition] : []
-    this.replaceChildren(el('h1', undefined, 'Administration'), ...accounts, ...edition, el('h2', undefined, 'Réinitialiser un module'), el('ul', 'ds-list', ...rows), this.confirmSlot)
+    this.replaceChildren(el('h1', undefined, 'Administration'), ...accounts, ...edition, el('h2', undefined, 'Réinitialiser un module'), el('ul', 'ds-list', ...rows),
+      el('h2', undefined, 'Données personnelles'), el('ul', 'ds-list', this.eraseNamesRow()), this.confirmSlot)
   }
 
   private renderAdminsOnly(): void {
@@ -119,29 +130,47 @@ export class AdminPanel extends HTMLElement {
   }
 
   private moduleRow(module: ResettableModule): HTMLLIElement {
-    const reset = dsButton('danger', `Réinitialiser ${module.label}`, () => this.askConfirmation(module, reset))
+    const reset = dsButton('danger', `Réinitialiser ${module.label}`, () => this.askConfirmation({
+      title: `Réinitialiser ${module.label}${NBSP}?`,
+      body: ['Toutes les données ' + module.label + ' seront effacées.', module.extraWarning, 'Cette action est irréversible.'].filter(Boolean).join(' '),
+      confirmLabel: 'Confirmer la réinitialisation',
+      run: () => this.reset(module),
+    }, reset))
     return el('li', undefined,
       el('div', 'ds-list__item', el('span', 'ds-list__title', module.label)),
       el('div', 'ds-list__actions', reset))
   }
 
+  private eraseNamesRow(): HTMLLIElement {
+    const label = 'Effacer les noms des participant·es'
+    const erase = dsButton('danger', label, () => this.askConfirmation({
+      title: `${label}${NBSP}?`,
+      body: "Tous les noms d'inscrit·es seront effacés. Les inscriptions restent, mais sans nom. Cette action est irréversible.",
+      confirmLabel: "Confirmer l'effacement",
+      run: () => this.eraseNames(),
+    }, erase))
+    return el('li', undefined,
+      el('div', 'ds-list__item', el('span', 'ds-list__title', label), el('span', 'ds-list__meta', 'Les inscriptions restent, sans nom.')),
+      el('div', 'ds-list__actions', erase))
+  }
+
   /** Inline confirmation (no native confirm(), no delayed send): the action is irreversible. */
-  private askConfirmation(module: ResettableModule, opener: HTMLButtonElement): void {
+  private askConfirmation(confirmation: Confirmation, opener: HTMLButtonElement): void {
     if (!this.confirmSlot) return
     const close = (): void => {
       this.confirmSlot?.replaceChildren()
       opener.focus()
     }
-    const confirm = dsButton('danger', 'Confirmer la réinitialisation', () => {
+    const confirm = dsButton('danger', confirmation.confirmLabel, () => {
       close()
-      void this.reset(module)
+      void confirmation.run()
     })
     const cancel = dsButton('secondary', 'Annuler', close)
-    const title = el('h2', 'ds-notice__title', `Réinitialiser ${module.label}${NBSP}?`)
+    const title = el('h2', 'ds-notice__title', confirmation.title)
     title.id = `${this.ids}-confirm`
     // Focus lands on the title so the irreversibility warning is read; Tab then reaches « Confirmer ».
     title.tabIndex = -1
-    const warning = el('p', 'ds-notice__body', `Toutes les données ${module.label} seront effacées. Cette action est irréversible.`)
+    const warning = el('p', 'ds-notice__body', confirmation.body)
     warning.id = `${this.ids}-confirm-warning`
     const notice = el('section', 'ds-notice ds-notice--warning',
       dsIcon('warning'), title, warning,
@@ -150,6 +179,18 @@ export class AdminPanel extends HTMLElement {
     notice.setAttribute('aria-describedby', warning.id)
     this.confirmSlot.replaceChildren(notice)
     title.focus()
+  }
+
+  private async eraseNames(): Promise<void> {
+    try {
+      if (!this.ws) throw new Error(OFFLINE)
+      await this.ws.sendNow('fest', 'ErasePersonNames', {})
+      this.notify('Noms effacés')
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : ''
+      if (reason === FORBIDDEN) return
+      this.notify(reason === OFFLINE ? 'Hors ligne : effacement impossible.' : "L'effacement des noms a échoué.")
+    }
   }
 
   private async reset(module: ResettableModule): Promise<void> {

@@ -1,7 +1,7 @@
 import { Post } from '../../domain/model/Post'
 import { TimeWindow } from '../../domain/model/TimeWindow'
 import { findOverlap, windowsOfPosts } from '../../domain/model/overlap'
-import { assertFestivalDay } from '../../domain/edition/editionDays'
+import { assertFestivalDay } from '../../../shared/edition/editionDays'
 import { ConflictError } from '../../domain/errors/ConflictError'
 import { SlotUpdatedInPost } from '../../domain/events'
 import { PostId, SlotId, VolunteerId } from '../../../shared/types'

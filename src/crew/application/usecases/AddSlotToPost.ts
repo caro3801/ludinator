@@ -1,7 +1,7 @@
 import { Post } from '../../domain/model/Post'
 import { TimeWindow } from '../../domain/model/TimeWindow'
 import { SlotAddedToPost } from '../../domain/events'
-import { assertFestivalDay } from '../../domain/edition/editionDays'
+import { assertFestivalDay } from '../../../shared/edition/editionDays'
 import { PostId, SlotId } from '../../../shared/types'
 
 interface AddSlotToPostParams {

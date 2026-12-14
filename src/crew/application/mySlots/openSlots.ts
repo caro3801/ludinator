@@ -1,6 +1,6 @@
 import { findOverlap, windowsOfPosts } from '../../domain/model/overlap'
 import { covers, presenceOn } from '../../domain/model/Presence'
-import { festivalDays } from '../../domain/edition/editionDays'
+import { festivalDays } from '../../../shared/edition/editionDays'
 import type { CrewView } from '../planning/CrewView'
 
 export interface OpenSlot {
