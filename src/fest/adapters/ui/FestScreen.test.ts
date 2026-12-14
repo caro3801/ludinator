@@ -110,6 +110,33 @@ describe('FestScreen', () => {
     expect(handler).toHaveBeenCalledWith({ section: 'attendance' })
   })
 
+  it('holds the entry counter in « Entrées », fed with the projected entries', () => {
+    const screen = mount()
+    const counter = screen.entriesPane.querySelector('entry-counter')!
+    expect(counter).toBe(screen.entryCounter)
+    screen.view = { ...fixtureFest, entries: [{ id: 'e-1', adults: 2, children: 1, recordedAt: new Date(2026, 6, 4, 14, 32).getTime() }] }
+    expect(counter.querySelector('.ds-figures__value')?.textContent).toBe('3')
+    expect(counter.querySelector('ul.ds-list .ds-list__title')?.textContent).toBe('14:32 · 2 adultes, 1 enfant')
+  })
+
+  it('sends and toasts the counter\'s commands through the screen', () => {
+    const screen = mount()
+    choose(screen, 'Entrées')
+    const validate = [...screen.entriesPane.querySelectorAll('button')].find(b => b.textContent?.startsWith("Valider l'entrée"))!
+    validate.click()
+    expect(sendMock(screen)).toHaveBeenCalledWith('RecordEntry', expect.objectContaining({ adults: 1, children: 0 }))
+    expect(toastMock(screen)).toHaveBeenCalledWith(expect.objectContaining({ message: 'Entrée enregistrée · 1 pers.' }))
+  })
+
+  it('renders the counter again when the queue is read again', () => {
+    const screen = mount()
+    let queue: Array<{ id: string; module: string; action: string; payload: unknown; timestamp: number }> = []
+    screen.entryCounter.pendingCommands = () => queue
+    queue = [{ id: 'c1', module: 'fest', action: 'RecordEntry', timestamp: 0, payload: { entryId: 'q1', adults: 4, children: 0, recordedAt: 1 } }]
+    screen.queue = queue
+    expect(screen.entryCounter.querySelector('.ds-figures__value')?.textContent).toBe('4')
+  })
+
   it('renders no style attribute and has no axe violation', async () => {
     const screen = mount()
     byLabel(screen, 'Inscrire sur Tournoi samedi 15:00–17:00').click()

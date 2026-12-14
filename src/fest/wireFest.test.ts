@@ -34,6 +34,7 @@ const festState = (entries: unknown[] = []) => ({
   entries,
 })
 const ENTRY = { id: 'e-1', adults: 2, children: 1, recordedAt: 1_000 }
+const total = (screen: FestScreen) => screen.entryCounter.querySelector('.ds-figures__value')?.textContent
 const BATCHES = { allBatches: [{ timestamp: 1_000, adults: 2, children: 1 }] }
 
 afterEach(() => document.body.replaceChildren())
@@ -55,13 +56,13 @@ describe('wireFest', () => {
     expect(ws.send).toHaveBeenCalledWith('fest', 'CreateActivity', { name: 'x' })
   })
 
-  it('leaves « Entrées » empty and feeds the legacy chart with the projected entries', () => {
+  it('shows the projected entries in the « Entrées » counter and feeds the legacy chart with them', () => {
     const { screen, ws } = mount()
     const chart = screen.attendancePane.querySelector('fest-attendance-chart') as HTMLElement & { refresh: (l: unknown) => void }
     const spy = vi.spyOn(chart, 'refresh')
     ws.emit('fest', festState([ENTRY]))
-    expect(screen.entriesPane.childElementCount).toBe(0)
-    expect(screen.querySelector('fest-entry-counter')).toBeNull()
+    expect(screen.entriesPane.querySelector('entry-counter')).toBe(screen.entryCounter)
+    expect(total(screen)).toBe('3')
     expect(spy).toHaveBeenLastCalledWith(BATCHES)
   })
 
@@ -143,5 +144,81 @@ describe('wireFest', () => {
     ws.rejectionHandlers.forEach(h => h({ module: 'fest', action: 'RegisterToActivity', error: 'Slot not found: s1', id: refused.id, payload: refused.payload }))
     expect(screen.toast).toHaveBeenCalledWith({ message: "Jade non inscrit·e : cet élément n'existe plus." })
     expect(pendingText(screen)).not.toContain('à envoyer')
+  })
+})
+
+describe('wireFest › entry counter', () => {
+  const record = (entryId: string, adults = 2) => ({
+    id: `cmd-${entryId}`, module: 'fest', action: 'RecordEntry', timestamp: 0,
+    payload: { entryId, adults, children: 0, recordedAt: 2_000 },
+  })
+  const STALE = "Entry recorded before the last reset"
+  const validate = (screen: FestScreen) =>
+    [...screen.entryCounter.querySelectorAll('button')].find(b => b.textContent?.startsWith("Valider l'entrée"))!
+  const toastMessages = (screen: FestScreen) => (screen.toast as ReturnType<typeof vi.fn>).mock.calls.map(c => (c[0] as { message: string }).message)
+
+  it('sends the counter\'s RecordEntry through ws.send on the fest module', () => {
+    const { screen, ws } = mount()
+    ws.emit('fest', festState())
+    validate(screen).click()
+    expect(ws.send).toHaveBeenCalledWith('fest', 'RecordEntry', expect.objectContaining({ adults: 1, children: 0 }))
+  })
+
+  it('counts the queued entries, read again on every connection change and every state', () => {
+    const { screen, ws } = mount()
+    ws.emit('fest', festState([ENTRY]))
+    ws.pendingCommands.mockReturnValue([record('q1')])
+    ws.connectionHandlers.forEach(h => h({ connected: false, queueLength: 1 }))
+    expect(total(screen)).toBe('5')
+    ws.pendingCommands.mockReturnValue([])
+    ws.emit('fest', festState([ENTRY, { id: 'q1', adults: 2, children: 0, recordedAt: 2_000 }]))
+    expect(total(screen)).toBe('5') // in the state now, counted once
+  })
+
+  it('reads the queue right after a validation (written synchronously)', () => {
+    const { screen, ws } = mount()
+    ws.emit('fest', festState())
+    ws.connected = false
+    ws.send.mockImplementation((_m: string, action: string, payload: unknown) => {
+      ws.pendingCommands.mockReturnValue([{ id: 'c', module: 'fest', action, payload, timestamp: 0 }])
+      return new Promise(() => {})
+    })
+    validate(screen).click()
+    expect(total(screen)).toBe('1')
+    expect(screen.entryCounter.querySelector('ul.ds-list .ds-list__meta')?.textContent).toBe('à envoyer')
+  })
+
+  it('tells a refused queued entry with the Fest message, and the totals drop it', () => {
+    const { screen, ws } = mount()
+    ws.emit('fest', festState([ENTRY]))
+    ws.pendingCommands.mockReturnValue([record('old')])
+    ws.connectionHandlers.forEach(h => h({ connected: true, queueLength: 1 }))
+    expect(total(screen)).toBe('5')
+    ws.pendingCommands.mockReturnValue([])
+    ws.rejectionHandlers.forEach(h => h({ module: 'fest', action: 'RecordEntry', error: STALE, id: 'cmd-old', payload: record('old').payload }))
+    expect(toastMessages(screen)).toEqual(["Saisie d'avant la réinitialisation, ignorée."])
+    expect(total(screen)).toBe('3')
+  })
+
+  it('says it once for a burst of refused entries (one flush), and again once that toast is gone', () => {
+    const { screen, ws } = mount()
+    ws.emit('fest', festState())
+    for (let i = 0; i < 10; i++) {
+      ws.rejectionHandlers.forEach(h => h({ module: 'fest', action: 'RecordEntry', error: STALE, id: `cmd-${i}`, payload: record(`e${i}`).payload }))
+    }
+    const toast = screen.toast as ReturnType<typeof vi.fn>
+    expect(toast).toHaveBeenCalledTimes(1)
+    ;(toast.mock.calls[0][0] as { onClose: (r: string) => void }).onClose('timeout')
+    ws.rejectionHandlers.forEach(h => h({ module: 'fest', action: 'RecordEntry', error: STALE, id: 'cmd-x', payload: record('x').payload }))
+    expect(toast).toHaveBeenCalledTimes(2)
+  })
+
+  it('stays silent on an entry already recorded, and leaves corrections and deletions to the counter', () => {
+    const { screen, ws } = mount()
+    ws.emit('fest', festState())
+    ws.rejectionHandlers.forEach(h => h({ module: 'fest', action: 'RecordEntry', error: 'Entry already exists: e1', payload: record('e1').payload }))
+    ws.rejectionHandlers.forEach(h => h({ module: 'fest', action: 'CorrectEntry', error: 'Entry not found: e1', payload: { entryId: 'e1' } }))
+    ws.rejectionHandlers.forEach(h => h({ module: 'fest', action: 'DeleteEntry', error: 'Entry not found: e1', payload: { entryId: 'e1' } }))
+    expect(screen.toast).not.toHaveBeenCalled()
   })
 })

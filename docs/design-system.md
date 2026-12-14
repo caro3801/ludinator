@@ -161,6 +161,12 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 - Markup : `<div class="ds-card"><h3 class="ds-card__title">Dans 20 min</h3><p class="ds-card__text">Bar · 18:00–20:00</p><p class="ds-card__meta">Avec Inès, Tom</p><div class="ds-card__actions">…boutons…</div></div>`.
 - Surface, bordure, rayon (`--radius-lg`) et espacements en jetons ; contraste `--color-text` et `--color-text-muted` sur `--color-surface` déjà contrôlé. Catalogue : section « Carte ».
 
+### Chiffres clés — classes `.ds-figures`
+- Quand : montrer quelques totaux d'un coup d'œil (ex. « Total / Adultes / Enfants » du compteur d'entrées).
+- Markup : `<dl class="ds-figures"><div class="ds-figures__item"><dt class="ds-figures__label">Total</dt><dd class="ds-figures__value">142</dd></div>…</dl>`.
+- Grand nombre en jeton (`--font-size-2xl`, gras, `tabular-nums` pour que les chiffres ne dansent pas) ; libellé `--color-text-muted`, nombre `--color-text`, sur `--color-surface` : paires déjà contrôlées dans les deux thèmes. Les éléments se partagent la ligne et passent à la ligne si besoin. Catalogue : section « Chiffres clés ».
+- a11y : vraie liste de définitions (`dt` libellé, `dd` valeur) ; pas de région live (les totaux changent au rythme de toute l'accueil, l'annonce serait bavarde).
+
 ### Panneau latéral — `<ds-drawer>`
 - Quand : éditer un élément sélectionné (plein écran sur téléphone).
 - Markup : `<ds-drawer heading="Bar">…contenu…</ds-drawer>` ; `drawer.open(opener)`, `drawer.close()` ; émet `close`.
@@ -222,6 +228,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 | `tokensOnly.test.ts` — `z-index` | Aucun `z-index` numérique en dur : uniquement `--z-raised`, `--z-overlay`, `--z-toast`. |
 | `catalogue/catalogue.test.ts` | Catalogue sans violation axe, sans attribut `style`, une pastille (et une règle CSS) par token de couleur, chaque icône et chaque variante présentes ; chaque `.ds-field` a un seul `.ds-field__error`, région live permanente reliée par `aria-describedby` ; navigation : liens nommés, un seul `aria-current="page"` par `nav`, `nav.css` contient l'état actif, le point d'arrêt 40rem, `var(--z-overlay)`, la réserve `padding-block-end`, la marge de défilement `scroll-padding-block-end` sur `html`, la hauteur minimale (jamais fixe) de la barre du bas, les toasts remontés et les actions de la barre cachées sous 40rem, et seul l'actif souligné en fort contraste ; `app-bar.css` : barre collante, opaque, `--z-overlay`, `--app-bar-height`, `scroll-padding-block-start` sur `html`, `.ds-app-bar-host` en `display: contents` ; `notice.css` : marge `--space-N` sur `.ds-notice-slot > .ds-notice`, aucune sur le conteneur ; `page.css` : `.ds-page` centrée, `--page-max-width`, marge intérieure en token, section « Page » (démo en `div`) ; `notice.css` : pas de double gouttière dans une `.ds-page` ; variante de confirmation en ligne présente ; `list.css` : pointeur et survol réservés à `button`/`a.ds-list__item` (ligne statique). |
 | `catalogue/catalogue.test.ts` — puce, section repliable, zone de texte | Sections « Puce de filtre » (active avec icône `check`, inactive sans, `--warning` avec `warning`, groupe nommé), « Section repliable » (`details > summary` + chevron), « Zone de texte » ; `chip.css` : cible `--target-min`, gras si pressée ; `disclosure.css` : marqueur natif masqué, chevron tourné ouvert ; `field.css` : `textarea` de 6 lignes minimum. |
+| `catalogue/catalogue.test.ts` — chiffres clés | Section « Chiffres clés » (`dl.ds-figures`, `dt`/`dd` par élément) ; `figures.css` : surface et bordure en jetons, libellé `--color-text-muted`, nombre `--font-size-2xl` en `tabular-nums`, marge du `dd` remise à zéro. |
 | Tests des briques (`components/*.test.ts`) | Rôles, noms accessibles, clavier, retour du focus, minuteries. |
 
 ## Ajouter un token

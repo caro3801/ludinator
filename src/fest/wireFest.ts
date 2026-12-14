@@ -5,6 +5,7 @@ import type { FestScreen, FestScreenUser } from './adapters/ui/FestScreen'
 import './adapters/ui/FestAttendanceChart'
 import type { FestAttendanceChart } from './adapters/ui/FestAttendanceChart'
 import { wireLegacyAttendance } from './wireLegacyAttendance'
+import { festRefusalMessage } from './application/programme/festRefusals'
 
 /** The part of the page's connection the Fest screen uses. */
 export type FestWs = Pick<WsClient, 'send' | 'sendNow' | 'onState' | 'onConnectionChange' | 'onCommandRejected' | 'pendingCommands' | 'connected'>
@@ -12,13 +13,18 @@ export type FestWs = Pick<WsClient, 'send' | 'sendNow' | 'onState' | 'onConnecti
 /**
  * Wires the Fest screen to the page's connection: the projected `fest` state (programme and entries),
  * the festival days of the `crew` state (either may arrive first), the offline queue (« à envoyer »
- * registrations, read again on every connection change and every state), the refused queued
- * registrations and the legacy attendance chart. The « Entrées » pane stays empty until the new counter.
+ * registrations and entries, read again on every connection change and every state), the refused queued
+ * registrations and entries, and the legacy attendance chart.
+ *
+ * A refused queued `RecordEntry` is told here, and only here (the counter ignores its own promise):
+ * identical messages are told once while their toast is shown, so a phone flushing a burst of stale
+ * entries after a reset gets one toast, not ten (each would replace the previous one).
  */
 export function wireFest(screen: FestScreen, app: { user: FestScreenUser; ws: FestWs }): void {
   const { ws, user } = app
   screen.user = user
   screen.send = (action, payload) => ws.send('fest', action, payload)
+  screen.entryCounter.pendingCommands = () => ws.pendingCommands()
 
   const chart = document.createElement('fest-attendance-chart') as FestAttendanceChart
   screen.attendancePane.replaceChildren(chart)
@@ -36,10 +42,22 @@ export function wireFest(screen: FestScreen, app: { user: FestScreenUser; ws: Fe
   }
   readQueue()
   ws.onConnectionChange(readQueue)
+  const shownRefusals = new Set<string>()
+  const tellEntryRefusal = (error: string) => {
+    const message = festRefusalMessage(new Error(error))
+    if (message === null || shownRefusals.has(message)) return
+    shownRefusals.add(message)
+    screen.toast({ message, onClose: () => shownRefusals.delete(message) })
+  }
   ws.onCommandRejected(rejection => {
-    if (rejection.module !== 'fest' || rejection.action !== 'RegisterToActivity') return
-    readQueue()
-    screen.registrationRefused(rejection)
+    if (rejection.module !== 'fest') return
+    if (rejection.action === 'RegisterToActivity') {
+      readQueue()
+      screen.registrationRefused(rejection)
+    } else if (rejection.action === 'RecordEntry') {
+      readQueue()
+      tellEntryRefusal(rejection.error)
+    }
   })
 
   ws.onState('crew', data => {

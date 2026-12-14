@@ -383,6 +383,19 @@ function cardSection(): HTMLElement {
   return section('ds-card', 'Carte', card)
 }
 
+function figuresSection(): HTMLElement {
+  const list = el('dl', {})
+  list.className = 'ds-figures'
+  for (const [label, value] of [['Total', '142'], ['Adultes', '98'], ['Enfants', '44']]) {
+    const item = el('div', {}, el('dt', { textContent: label }), el('dd', { textContent: value }))
+    item.className = 'ds-figures__item'
+    item.children[0]!.className = 'ds-figures__label'
+    item.children[1]!.className = 'ds-figures__value'
+    list.append(item)
+  }
+  return section('ds-figures', 'Chiffres clés', list)
+}
+
 function drawerSection(): HTMLElement {
   const drawer = el('ds-drawer', {})
   drawer.setAttribute('heading', 'Bar')
@@ -477,7 +490,7 @@ function navigationSection(): HTMLElement {
 type SectionRenderer = () => HTMLElement
 
 // Add a new brick's section: write one function above and add one line here.
-const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, selectSection, textareaSection, chipSection, disclosureSection, statusSection, noticeSection, pageSection, stepperSection, segmentedSection, listSection, cardSection, drawerSection, toastSection, navigationSection]
+const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, selectSection, textareaSection, chipSection, disclosureSection, statusSection, noticeSection, pageSection, stepperSection, segmentedSection, listSection, cardSection, figuresSection, drawerSection, toastSection, navigationSection]
 
 export function renderCatalogue(root: HTMLElement, store: ThemeStore = new LocalStorageThemeStore()): void {
   root.replaceChildren(

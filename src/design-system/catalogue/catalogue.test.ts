@@ -473,6 +473,33 @@ describe('catalogue', () => {
     expect(root.querySelector('section[aria-labelledby="ds-card"] .ds-card h3')).not.toBeNull()
   })
 
+  it('figures.css: key figures, label above a large tabular token-sized number, imported by the index', () => {
+    const css = readFileSync('src/design-system/components/figures.css', 'utf8')
+    expect(css).toMatch(ruleSetting('.ds-figures', 'flex-wrap:\\s*wrap'))
+    expect(css).toMatch(ruleSetting('.ds-figures__item', 'background:\\s*var\\(--color-surface\\)'))
+    expect(css).toMatch(ruleSetting('.ds-figures__item', 'border:\\s*var\\(--border-width\\) solid var\\(--color-border\\)'))
+    expect(css).toMatch(ruleSetting('.ds-figures__label', 'color:\\s*var\\(--color-text-muted\\)'))
+    expect(css).toMatch(ruleSetting('.ds-figures__value', 'font-size:\\s*var\\(--font-size-2xl\\)'))
+    expect(css).toMatch(ruleSetting('.ds-figures__value', 'font-variant-numeric:\\s*tabular-nums'))
+    expect(css).toMatch(ruleSetting('.ds-figures__value', 'color:\\s*var\\(--color-text\\)'))
+    // A <dd> is indented by default: the brick resets it.
+    expect(css).toMatch(ruleSetting('.ds-figures__value', 'margin:\\s*0'))
+    expect(readFileSync('src/design-system/index.css', 'utf8')).toContain('./components/figures.css')
+  })
+
+  it('has a « Chiffres clés » section: a description list of label/number pairs', () => {
+    const root = mount()
+    const s = root.querySelector('section[aria-labelledby="ds-figures"]')!
+    expect(s.querySelector('h2')?.textContent).toBe('Chiffres clés')
+    const items = [...s.querySelectorAll('dl.ds-figures > div.ds-figures__item')]
+    expect(items.length).toBe(3)
+    for (const item of items) {
+      expect(item.querySelector(':scope > dt.ds-figures__label')?.textContent).not.toBe('')
+      expect(item.querySelector(':scope > dd.ds-figures__value')?.textContent).toMatch(/^\d+$/)
+    }
+    expect(items.map(i => i.querySelector('dt')?.textContent)).toEqual(['Total', 'Adultes', 'Enfants'])
+  })
+
   it('list.css: a past row is dimmed with the muted text token, never with opacity (contrast stays checked)', () => {
     const css = readFileSync('src/design-system/components/list.css', 'utf8')
     expect(css).toMatch(ruleSetting('.ds-list__item--past', 'color:\\s*var\\(--color-text-muted\\)'))

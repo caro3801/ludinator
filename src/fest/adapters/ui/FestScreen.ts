@@ -15,6 +15,8 @@ import { LocalStorageFestViewStore } from '../storage/LocalStorageFestViewStore'
 import './programme/ProgrammeFiltersBar'
 import './programme/ProgrammeView'
 import './programme/ActivityDrawer'
+import './entries/EntryCounter'
+import type { EntryCounter } from './entries/EntryCounter'
 import { HEADING_CHANGE, type ActivityDeletion, type ActivityDrawer } from './programme/ActivityDrawer'
 import { FILTERS_CHANGE, type ProgrammeFiltersBar } from './programme/ProgrammeFiltersBar'
 import type { ProgrammeView, SlotRef } from './programme/ProgrammeView'
@@ -38,14 +40,17 @@ export interface FestRejection {
 /**
  * Fest screen: the « Fest » sections (Programme / Entrées / Fréquentation), the last one chosen being
  * remembered per device. The Programme pane holds the day chips, the search and the programme (register,
- * cancel, correct, « à envoyer » rows of the offline queue, waitlist toasts); the page wiring mounts the
- * legacy chart in `attendancePane` (`entriesPane` stays empty until the entry counter).
+ * cancel, correct, « à envoyer » rows of the offline queue, waitlist toasts); the « Entrées » pane holds
+ * the shared entry counter (its `pendingCommands` set by the page wiring); the page wiring mounts the
+ * legacy chart in `attendancePane`.
  * Emits `section-change` ({ section }).
  */
 export class FestScreen extends HTMLElement {
   readonly programmePane: HTMLElement = el('div')
   readonly entriesPane: HTMLElement = el('div')
   readonly attendancePane: HTMLElement = el('div')
+  /** The entry counter of the « Entrées » pane: sends and toasts through this screen. */
+  readonly entryCounter: EntryCounter = el('entry-counter')
 
   private currentView: FestView = EMPTY_VIEW
   private days: readonly string[] = []
@@ -95,6 +100,9 @@ export class FestScreen extends HTMLElement {
     this.programme.addEventListener('open-activity', e => this.openActivity((e as CustomEvent<{ activityId: string | null }>).detail.activityId))
     this.searchStatus.setAttribute('role', 'status')
     this.programmePane.append(this.filtersBar, this.searchStatus, this.programme)
+    this.entryCounter.send = (action, payload) => this.send(action, payload)
+    this.entryCounter.toast = o => this.toast(o)
+    this.entriesPane.append(this.entryCounter)
   }
 
   /** Injectable for tests; defaults to the device's localStorage. */
@@ -108,6 +116,7 @@ export class FestScreen extends HTMLElement {
   set view(view: FestView) {
     this.currentView = view
     for (const notice of this.pending.setView(view)) this.toast({ message: waitlistMessage(notice) })
+    this.entryCounter.view = view
     this.update()
   }
 
@@ -126,6 +135,7 @@ export class FestScreen extends HTMLElement {
   /** The offline queue (`ws.pendingCommands()`), read again on every connection change and every state. */
   set queue(commands: ReadonlyArray<QueuedCommand>) {
     this.pending.setQueue(commands)
+    this.entryCounter.refresh()
     this.update()
   }
 
