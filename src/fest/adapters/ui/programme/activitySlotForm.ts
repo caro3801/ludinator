@@ -64,6 +64,8 @@ export interface ActivitySlotForm {
   focusError(): void
   /** Changes the warning above the buttons in place (none when undefined). */
   setWarning(warning: string | undefined): void
+  /** While the command is in flight the save button is `aria-disabled` and ignores clicks. */
+  setSaving(saving: boolean): void
 }
 
 /** A select of the festival days; a day that is no longer one selects nothing. */
@@ -121,7 +123,7 @@ export function activitySlotForm({ days, draft, errors, submitLabel, warning, on
   const submit = el('button', 'ds-button ds-button--primary', submitLabel)
   submit.type = 'button'
   submit.dataset.key = 'slot-save'
-  submit.addEventListener('click', onSubmit)
+  submit.addEventListener('click', () => { if (submit.getAttribute('aria-disabled') !== 'true') onSubmit() })
   const cancel = el('button', 'ds-button ds-button--ghost', 'Annuler')
   cancel.type = 'button'
   cancel.addEventListener('click', onCancel)
@@ -138,5 +140,9 @@ export function activitySlotForm({ days, draft, errors, submitLabel, warning, on
     setErrors: next => { current = next; setErrors(next) },
     focusError: () => fields[order.find(key => current[key]) ?? 'day'].control.focus(),
     setWarning,
+    setSaving: saving => {
+      if (saving) submit.setAttribute('aria-disabled', 'true')
+      else submit.removeAttribute('aria-disabled')
+    },
   }
 }

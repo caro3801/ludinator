@@ -154,6 +154,24 @@ describe('ActivityDrawer', () => {
         { activityId: 'crepes', day: 'dimanche', startTime: '10:00', endTime: '11:30', min: null, max: null })
     })
 
+    it('sends one AddSlotToActivity while the first is in flight (offline or slow), « Ajouter » aria-disabled', async () => {
+      let fail!: (err: Error) => void
+      const send = vi.fn(() => new Promise((_, reject) => { fail = reject }))
+      const { drawer } = mount('crepes', fixtureFest, fixtureEditionDays, send)
+      button(drawer, 'Ajouter un créneau').click()
+      type(input(drawer, 'Début'), '15:00')
+      type(input(drawer, 'Fin'), '17:00')
+      button(drawer, 'Ajouter').click()
+      button(drawer, 'Ajouter').click()
+      expect(send).toHaveBeenCalledTimes(1)
+      expect(button(drawer, 'Ajouter').getAttribute('aria-disabled')).toBe('true')
+      fail(new Error('boom'))
+      await flush()
+      expect(button(drawer, 'Ajouter').hasAttribute('aria-disabled')).toBe(false)
+      button(drawer, 'Ajouter').click()
+      expect(send).toHaveBeenCalledTimes(2)
+    })
+
     it('sends the limits typed', async () => {
       const { drawer, send } = mount('crepes')
       button(drawer, 'Ajouter un créneau').click()

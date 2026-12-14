@@ -249,14 +249,21 @@ export class ActivityDrawer extends HTMLElement {
     const invalid = validateActivitySlotDraft({ ...this.draft, day })
     if (Object.keys(invalid).length > 0) return this.showSlotErrors(invalid)
     const limits = { min: parseLimit(this.draft.min), max: parseLimit(this.draft.max) }
+    // One command per form: offline the promise waits for the reconnection, a second tap must not duplicate the slot.
+    const form = this.openForm
+    form?.setSaving(true)
     const command = editing.kind === 'new'
       ? this.send('AddSlotToActivity', { activityId: activity.id, day, startTime, endTime, ...limits })
       : this.send('UpdateSlotInActivity', { activityId: activity.id, slotId: editing.slotId, day, startTime, endTime, ...limits })
     try {
       await command
     } catch (err) {
+      form?.setSaving(false)
+      if (form !== this.openForm) return
       return this.showSlotErrors(this.slotRefusal(err))
     }
+    form?.setSaving(false)
+    if (form !== this.openForm) return // closed (or another one opened) meanwhile
     if (editing.kind === 'new') this.lastDay = day
     this.stopEditing(editing.kind === 'new' ? 'slot-add' : `slot-edit:${editing.slotId}`)
   }
