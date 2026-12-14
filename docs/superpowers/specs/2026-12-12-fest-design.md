@@ -77,7 +77,7 @@ Après le festival, la **Fréquentation par heure** sert à anticiper les besoin
 - Créneaux **passés** estompés (classe du design system ajoutée au plan 3 Crew), mais **toujours ouverts** : les activités se décalent dans la réalité, on peut inscrire, désinscrire et la liste d'attente monte même après l'heure de fin (décision de l'utilisatrice).
 - **Un nom = une place** : pour une famille de 3 enfants, on tape 3 noms (décision de l'utilisatrice).
 - **Rang d'attente = ordre d'arrivée au serveur** : une inscription faite hors ligne et synchronisée plus tard passe derrière celles arrivées entre-temps ; personne d'affiché·e « inscrit·e » n'est jamais rétrogradé·e.
-- **Homonymes acceptés** (deux Léa différentes existent), mais l'écran prévient avant d'envoyer : « Léa est déjà inscrite sur ce créneau, l'inscrire quand même ? ».
+- **Homonymes acceptés** (deux Léa différentes existent), mais l'écran prévient avant d'envoyer : « Léa est déjà inscrit·e sur ce créneau, l'inscrire quand même ? ».
 - **« Annuler » après une désinscription** réinscrit la personne avec les mêmes contrôles (même règle que « Mes créneaux ») : si quelqu'un est monté entre-temps, elle passe en attente.
 
 ### 5.3 Configuration des activités (admin)
