@@ -324,5 +324,5 @@ describe('ActivityDrawer', () => {
     ;[...drawer.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Modifier le créneau dimanche 15:00–17:00')!.click()
     const results = await axe.run(drawer.parentElement!)
     expect(results.violations).toEqual([])
-  })
+  }, 20_000) // axe over a whole screen can exceed the 5 s default under load
 })

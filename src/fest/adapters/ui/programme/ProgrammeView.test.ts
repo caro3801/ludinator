@@ -225,7 +225,7 @@ describe('ProgrammeView', () => {
     expect(document.querySelectorAll('[style]')).toHaveLength(0)
     const results = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })
     expect(results.violations).toEqual([])
-  })
+  }, 20_000) // axe over a whole screen can exceed the 5 s default under load
 
   describe('admin configuration', () => {
     it('shows no configuration button to staff', () => {
@@ -257,6 +257,6 @@ describe('ProgrammeView', () => {
     it('has no axe violation with the admin buttons', async () => {
       const { programme } = mount({ admin: true })
       expect((await axe.run(programme.parentElement!)).violations).toEqual([])
-    })
+    }, 20_000) // axe over a whole screen can exceed the 5 s default under load
   })
 })

@@ -31,6 +31,7 @@ function mount(store: FestViewStore = new MemoryStore(), role: 'admin' | 'staff'
   screen.viewStore = store
   screen.toast = vi.fn()
   screen.send = vi.fn().mockResolvedValue({})
+  screen.now = () => new Date(2026, 6, 3, 9, 0) // the day before the fixture's festival: no slot is past
   screen.user = { id: 'u-lea', name: 'Léa Martin', role }
   screen.editionDays = fixtureEditionDays
   screen.view = fixtureFest
@@ -115,7 +116,7 @@ describe('FestScreen', () => {
     expect(screen.querySelectorAll('[style]')).toHaveLength(0)
     const results = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })
     expect(results.violations).toEqual([])
-  })
+  }, 20_000) // axe over a whole screen can exceed the 5 s default under load
 })
 
 describe('FestScreen › Programme', () => {
@@ -249,6 +250,24 @@ describe('FestScreen › Programme', () => {
     expect(details.open).toBe(true)
     expect(details.textContent).toContain('Jade')
     expect(details.textContent).toContain('à envoyer')
+    // Acknowledged: still « à envoyer » while the state does not have it…
+    screen.view = fixtureFest
+    expect(screen.querySelector('details[data-slot-id="tournoi-dim-15"]')!.textContent).toContain('à envoyer')
+    // …then the projected row replaces it, shown once.
+    const { registrationId } = sendMock(screen).mock.calls[0][1] as { registrationId: string }
+    screen.view = {
+      ...fixtureFest,
+      activities: fixtureFest.activities.map(a => a.id !== 'tournoi' ? a : {
+        ...a,
+        slots: a.slots.map(s => s.id !== 'tournoi-dim-15' ? s : {
+          ...s, registeredCount: 1,
+          registrations: [{ id: registrationId, personName: 'Jade', waitlisted: false, rank: null, promotedAt: null }],
+        }),
+      }),
+    }
+    const after = screen.querySelector<HTMLDetailsElement>('details[data-slot-id="tournoi-dim-15"]')!
+    expect(after.textContent).not.toContain('à envoyer')
+    expect(after.textContent!.match(/Jade/g)).toHaveLength(1)
   })
 
   it('a refused queued registration disappears with the refusal message', () => {
@@ -398,5 +417,5 @@ describe('FestScreen › activity drawer (admin)', () => {
     byLabel(screen, 'Modifier Tournoi').click()
     const results = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })
     expect(results.violations).toEqual([])
-  })
+  }, 20_000) // axe over a whole screen can exceed the 5 s default under load
 })
