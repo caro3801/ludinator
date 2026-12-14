@@ -255,7 +255,7 @@ Déplacement sans changement de comportement, pour que Fest réutilise sans impo
 **Interfaces:**
 - Admin : bouton « Nouvelle activité » en tête du Programme, « Modifier » par activité (`aria-label` « Modifier Tournoi »), qui ouvrent un `ds-drawer` (titre « Nouvelle activité » / nom de l'activité), même mécanique que `PostDrawer` (enregistrement à la sortie du champ, erreur sous le champ, adoption de l'id après `CreateActivity`, « Cette activité n'existe plus. » si elle disparaît, retour du focus à l'ouverture).
 - Champs : « Nom », « Lieu » ; créneaux : liste « samedi · 15:00–17:00 · max 20 », « Modifier », « Supprimer » ; « Ajouter un créneau » ; formulaire : « Jour » (liste des jours du festival), « Début », « Fin », « Maximum (facultatif) », « Minimum (facultatif) » ; validation locale : heures, fin après début, entiers ≥ 1, minimum ≤ maximum (« Le minimum doit être inférieur ou égal au maximum. »).
-- Modifier un créneau qui a des inscrit·es : avertissement `ds-notice--warning` « 3 personnes inscrites ne seront pas prévenues. » au-dessus de « Enregistrer ».
+- Modifier un créneau qui a des inscrit·es : avertissement `ds-notice--warning` « 3 inscrit·es, 2 en attente ne seront pas prévenu·es. » au-dessus de « Enregistrer » (liste d'attente comptée à part, omise si vide ; décision du 2026-12-14).
 - Sans jours du festival : notice « Indique d'abord les jours du festival. » + lien « Configurer l'édition » vers `/admin.html#edition`, pas d'ajout de créneau.
 - Suppression d'un créneau ou d'une activité : différée (`PendingDeletions`, Task 1) ; toast « Créneau supprimé · 3 inscriptions » / « Activité supprimée · 5 inscriptions » (sans inscription : « Créneau supprimé » / « Activité supprimée ») avec « Annuler » ; `pagehide` envoie ce qui attend.
 

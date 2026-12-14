@@ -43,18 +43,24 @@ const blur = (el: HTMLElement) => el.dispatchEvent(new Event('blur'))
 const errorOf = (drawer: ParentNode, label: string) =>
   input(drawer, label).closest('.ds-field')!.querySelector('.ds-field__error')!.textContent
 
-/** The fixture with three people registered on « Tournoi dimanche » (tournoi-dim-15, no max). */
-function withThreeRegistered(): FestView {
+/** The fixture with people on « Tournoi dimanche » (tournoi-dim-15, no max): `registered`, then `waitlisted`. */
+function withRegistered(registered: number, waitlisted = 0): FestView {
+  const people = [
+    ...Array.from({ length: registered }, (_, i) => ({ id: 'abcdefghij'[i], personName: null, waitlisted: false, rank: null, promotedAt: null })),
+    ...Array.from({ length: waitlisted }, (_, i) => ({ id: `w${i}`, personName: null, waitlisted: true, rank: i + 1, promotedAt: null })),
+  ]
   return {
     ...fixtureFest,
     activities: fixtureFest.activities.map(a => a.id !== 'tournoi' ? a : {
       ...a,
-      slots: a.slots.map(s => s.id !== 'tournoi-dim-15' ? s : {
-        ...s, registeredCount: 3,
-        registrations: ['a', 'b', 'c'].map(id => ({ id, personName: null, waitlisted: false, rank: null, promotedAt: null })),
-      }),
+      slots: a.slots.map(s => s.id !== 'tournoi-dim-15' ? s : { ...s, registeredCount: registered, registrations: people }),
     }),
   }
+}
+
+/** The fixture with three people registered on « Tournoi dimanche ». */
+function withThreeRegistered(): FestView {
+  return withRegistered(3)
 }
 
 afterEach(() => document.body.replaceChildren())
@@ -225,7 +231,19 @@ describe('ActivityDrawer', () => {
       const edit = [...drawer.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Modifier le créneau dimanche 15:00–17:00')!
       edit.click()
       const warning = drawer.querySelector('.ds-notice--warning')!
-      expect(warning.textContent).toContain('3 personnes inscrites ne seront pas prévenues.')
+      expect(warning.textContent).toContain('3 inscrit·es ne seront pas prévenu·es.')
+    })
+
+    it.each([
+      [1, 0, '1 inscrit·e ne sera pas prévenu·e.'],
+      [3, 2, '3 inscrit·es, 2 en attente ne seront pas prévenu·es.'],
+      [1, 1, '1 inscrit·e, 1 en attente ne seront pas prévenu·es.'],
+      [0, 1, '1 en attente ne sera pas prévenu·e.'],
+    ])('counts %i registered and %i waitlisted apart in the warning', (registered, waitlisted, text) => {
+      const { drawer } = mount('tournoi', withRegistered(registered, waitlisted))
+      const edit = [...drawer.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Modifier le créneau dimanche 15:00–17:00')!
+      edit.click()
+      expect(drawer.querySelector('.ds-notice--warning')!.textContent).toBe(text)
     })
 
     it('has no warning when adding a slot or editing an empty one', () => {
@@ -261,7 +279,7 @@ describe('ActivityDrawer', () => {
         }),
       }
       expect(input(drawer, 'Début')).toBe(start)
-      expect(drawer.querySelector('.ds-notice--warning')!.textContent).toContain('3 personnes inscrites ne seront pas prévenues.')
+      expect(drawer.querySelector('.ds-notice--warning')!.textContent).toContain('3 inscrit·es ne seront pas prévenu·es.')
     })
 
     it('a slot deletion asks with the registrations of the latest view', () => {
