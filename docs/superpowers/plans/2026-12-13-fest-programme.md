@@ -33,7 +33,7 @@
 ## Review Focus
 
 1. **Deux téléphones hors ligne inscrivent chacun quelqu'un sur la dernière place.** Au retour du réseau, la seconde inscription arrivée est en attente (rang 1) ; l'écran qui la croyait inscrite affiche le toast « Léa est en liste d'attente (1re) pour Tournoi 15:00 ». Tests : Task 4 (domaine), Task 9 (toast).
-2. **Une commande de la file hors ligne est rejouée deux fois** (même id). Le second envoi est refusé, aucune inscription en double, **aucun nom orphelin** dans `person_names`. Tests : Task 2 (transaction), Task 4 (handler).
+2. **Une commande de la file hors ligne est rejouée deux fois** (même id). Le second envoi est refusé, aucune inscription en double, **aucun nom orphelin** dans `person_names`. Tests : Task 2 (transaction), Task 4 (handler). *Remplacé par la décision du 2026-12-14 : le second envoi reçoit un succès idempotent (`{ id, ok: true, duplicate: true }`) sans réexécuter le handler ; toujours aucune inscription en double ni nom orphelin.*
 3. **Désinscription puis « Annuler » alors qu'une personne est montée entre-temps.** La personne réinscrite passe en attente en dernière position ; la personne montée reste inscrite. Tests : Task 4, Task 9.
 4. **Crew est réinitialisé (jours vidés) alors que des créneaux Fest existent.** Les créneaux restent visibles, groupés sous leur nom de jour sans date ; en créer un nouveau est refusé (« Indique d'abord les jours du festival. ») ; retirer un jour qui porte des créneaux Fest est refusé. Tests : Task 3, Task 7.
 5. **Réinitialisation d'un module puis rechargement.** Les événements d'avant la réinitialisation restent dans la base mais n'apparaissent plus dans l'état ; pour Fest, les noms sont effacés. Tests : Task 2.
@@ -126,7 +126,7 @@ Déplacement sans changement de comportement, pour que Fest réutilise sans impo
   - sans max → toujours inscrite ;
   - « Annuler » (= nouvelle `RegisterToActivity` avec un nouvel id) après une montée → la personne revient en attente, dernière ;
   - aucun événement stocké ne contient la chaîne « Léa » (requête SQL `payload LIKE '%Léa%'` → 0 ligne) ; l'état projeté montre `personName: 'Léa'` ;
-  - même commande rejouée (même id) → refus, une seule inscription, `person_names` ne contient qu'un nom ;
+  - même commande rejouée (même id) → succès idempotent (`duplicate: true`, décision du 2026-12-14), une seule inscription, `person_names` ne contient qu'un nom ;
   - payload sans `registrationId` → `bad-request` ;
   - ancien journal avec `personName` dans l'instantané → l'inscription se rejoue avec `personName: null` ;
   - intégration WebSocket : deux clients, inscription sur la dernière place puis une seconde → la seconde est `waitlisted`, `rank: 1`.

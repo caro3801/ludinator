@@ -94,6 +94,11 @@ export class EventStore {
     })()
   }
 
+  /** Whether an event with this id is already stored (in any module). */
+  has(id: EventId): boolean {
+    return this.#db.query(`SELECT 1 FROM events WHERE id = ?`).get(id) !== null
+  }
+
   /**
    * Current participant names, by registration id
    */

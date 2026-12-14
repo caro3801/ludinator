@@ -142,6 +142,15 @@ describe('EventStore - person names registry', () => {
     expect(store.personNames().get('r-1')).toBe('Léa')
   })
 
+  it('has tells whether an event id is stored, in any module', () => {
+    expect(store.has('e1')).toBe(false)
+    store.append(event('e1'))
+    store.append({ ...event('e2'), module: 'admin' })
+    expect(store.has('e1')).toBe(true)
+    expect(store.has('e2')).toBe(true)
+    expect(store.has('e3')).toBe(false)
+  })
+
   it('deleteNames removes the names', () => {
     store.append(event('e1'), { setNames: [{ registrationId: 'r-1', name: 'Léa' }, { registrationId: 'r-2', name: 'Tom' }] })
     store.append(event('e2'), { deleteNames: ['r-1'] })

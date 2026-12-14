@@ -206,6 +206,24 @@ describe('ConnectionGateway', () => {
     expect(anonymous.sent).toEqual([])
   })
 
+  it('a command replayed on a new connection after a lost ack is an idempotent success: no new event, no broadcast', async () => {
+    const admin = await connect('admin-token')
+    const { activityId, slotId } = await createActivityWithSlot(admin)
+    const register = cmd('r1', 'fest', 'RegisterToActivity', { activityId, slotId, registrationId: 'reg-1', personName: 'Alice' })
+    const lost = await connect('staff-token')
+    await gateway.message(lost, register)
+    gateway.close(lost)
+    admin.sent.length = 0
+    const before = eventCount()
+
+    const staff = await connect('staff-token')
+    await gateway.message(staff, register)
+
+    expect(staff.sent).toEqual([{ id: 'r1', ok: true, duplicate: true }])
+    expect(admin.sent).toEqual([])
+    expect(eventCount()).toBe(before)
+  })
+
   it('a malformed staff payload answers bad-request: no event, no broadcast', async () => {
     const admin = await connect('admin-token')
     const { activityId, slotId } = await createActivityWithSlot(admin)
