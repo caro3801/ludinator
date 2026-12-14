@@ -1,5 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { EventStore } from './EventStore'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 
 describe('EventStore', () => {
   let store: EventStore
@@ -34,6 +37,33 @@ describe('EventStore', () => {
     const festEvents = await store.replayModule('fest')
     expect(festEvents).toHaveLength(1)
     expect(festEvents[0].module).toBe('fest')
+  })
+})
+
+describe('EventStore - order and erasure', () => {
+  it('replays in append order, even when the clock stepped back between two events', () => {
+    const store = new EventStore(':memory:')
+    store.append({ id: '1', module: 'fest', type: 'RegistrationAdded', aggregateId: 'a1', payload: {}, occurredAt: '2024-01-01T10:00:05.000Z' })
+    store.append({ id: '2', module: 'fest', type: 'RegistrationCancelled', aggregateId: 'a1', payload: {}, occurredAt: '2024-01-01T10:00:02.000Z' })
+    expect(store.replayModuleSinceLastReset('fest').map(e => e.id)).toEqual(['1', '2'])
+    expect(store.replayModule('fest').map(e => e.id)).toEqual(['1', '2'])
+  })
+
+  it('overwrites erased names on disk (secure_delete)', () => {
+    const path = join(tmpdir(), `ludinator-erase-${crypto.randomUUID()}.db`)
+    try {
+      const store = new EventStore(path)
+      const name = 'Zéphyrine-Introuvable'
+      store.append({ id: '1', module: 'fest', type: 'Probe', aggregateId: null, payload: {}, occurredAt: '2024-01-01T10:00:00.000Z' },
+        { setNames: [{ registrationId: 'r1', name }] })
+      store.append({ id: '2', module: 'fest', type: 'PersonNamesErased', aggregateId: null, payload: {}, occurredAt: '2024-01-01T10:00:01.000Z' },
+        { eraseNames: true })
+
+      const bytes = [path, `${path}-wal`, `${path}-journal`].filter(existsSync).map(p => readFileSync(p).toString('utf8')).join('')
+      expect(bytes.includes(name)).toBe(false)
+    } finally {
+      for (const p of [path, `${path}-wal`, `${path}-shm`, `${path}-journal`]) rmSync(p, { force: true })
+    }
   })
 })
 

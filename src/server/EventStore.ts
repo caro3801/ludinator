@@ -47,6 +47,8 @@ export class EventStore {
 
   constructor(path: string = 'ludinator.db') {
     this.#db = new Database(path)
+    // Erased names are overwritten on disk, not only unlinked (the registry is meant to be erasable).
+    this.#db.run('PRAGMA secure_delete = ON')
     this.#db.run(`
       CREATE TABLE IF NOT EXISTS events (
         id TEXT PRIMARY KEY,
@@ -111,18 +113,18 @@ export class EventStore {
   }
 
   /**
-   * Every stored event of a module, reset or not (the raw journal)
+   * Every stored event of a module, reset or not (the raw journal), in append order
    */
   replayModule(module: string): ReplayedEvent[] {
     const rows: StoredEventRow[] = this.#db
-      .query(`SELECT id, module, type, aggregate_id, payload, occurred_at FROM events WHERE module = ? ORDER BY occurred_at ASC, rowid ASC`)
+      .query(`SELECT id, module, type, aggregate_id, payload, occurred_at FROM events WHERE module = ? ORDER BY rowid ASC`)
       .all(module) as StoredEventRow[]
     return rows.map((row) => ({ ...row, payload: JSON.parse(row.payload) }))
   }
 
   /**
-   * The events of a module appended after its last reset, by occurredAt then insertion order.
-   * "After" is insertion order (rowid), so an event sharing the reset's timestamp is not lost.
+   * The events of a module appended after its last reset, in append order (rowid): snapshot events must
+   * replay in the order they were computed, whatever the server clock did. "After" is append order too.
    */
   replayModuleSinceLastReset(module: string): ReplayedEvent[] {
     const lastReset = this.#db
@@ -130,7 +132,7 @@ export class EventStore {
       .get(module) as { reset_rowid: number | null }
 
     const rows: StoredEventRow[] = this.#db
-      .query(`SELECT id, module, type, aggregate_id, payload, occurred_at FROM events WHERE module = ? AND rowid > ? ORDER BY occurred_at ASC, rowid ASC`)
+      .query(`SELECT id, module, type, aggregate_id, payload, occurred_at FROM events WHERE module = ? AND rowid > ? ORDER BY rowid ASC`)
       .all(module, lastReset.reset_rowid ?? 0) as StoredEventRow[]
 
     return rows.map((row) => ({ ...row, payload: JSON.parse(row.payload) }))
