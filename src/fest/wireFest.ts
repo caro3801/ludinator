@@ -32,7 +32,10 @@ export function wireFest(screen: FestScreen, app: { user: FestScreenUser; ws: Fe
     if ((e as CustomEvent<{ section: string }>).detail.section === 'attendance') refreshEntries(latestEntryLog)
   })
 
-  const readQueue = () => { screen.queue = ws.pendingCommands() }
+  const readQueue = () => {
+    screen.online = ws.connected
+    screen.queue = ws.pendingCommands()
+  }
   readQueue()
   ws.onConnectionChange(readQueue)
   ws.onCommandRejected(rejection => {

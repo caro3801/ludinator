@@ -108,6 +108,14 @@ describe('wireFest', () => {
     expect(pendingText(screen)).toContain('à envoyer')
   })
 
+  it('tells the screen whether the connection is up, on every connection change', () => {
+    const { screen, ws } = mount()
+    expect(screen.online).toBe(true)
+    ws.connected = false
+    ws.connectionHandlers.forEach(h => h({ connected: false, queueLength: 0 }))
+    expect(screen.online).toBe(false)
+  })
+
   it('toasts once a queued registration accepted on the waitlist', () => {
     const { screen, ws } = mount()
     ws.emit('fest', slotState())

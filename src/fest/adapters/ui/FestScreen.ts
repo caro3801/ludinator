@@ -54,6 +54,8 @@ export class FestScreen extends HTMLElement {
   private filters: ProgrammeFilters = { days: new Set(), search: '' }
   private readonly filtersBar = el('programme-filters-bar') as ProgrammeFiltersBar
   private readonly programme = el('fest-programme') as ProgrammeView
+  /** Announces the number of slots found by a search (WCAG 4.1.3). */
+  private readonly searchStatus = el('p', 'ds-visually-hidden')
   private store: FestViewStore | null = null
   private section: FestSection | null = null
   private segmentedControl?: HTMLElement
@@ -74,6 +76,8 @@ export class FestScreen extends HTMLElement {
   send: (action: string, payload: unknown) => Promise<unknown> = () => Promise.reject(new Error('not connected'))
   /** Injectable for tests; defaults to the shell's toaster. */
   toast: (options: ToastOptions) => void = shellToast
+  /** Whether the connection is up: a name taken offline is announced « à envoyer ». */
+  online = true
   /** Injectable for tests: past slots are those ended before now. */
   now: () => Date = () => new Date()
 
@@ -89,7 +93,8 @@ export class FestScreen extends HTMLElement {
       correct: (slot, registrationId, personName) => this.correct(slot, registrationId, personName),
     }
     this.programme.addEventListener('open-activity', e => this.openActivity((e as CustomEvent<{ activityId: string | null }>).detail.activityId))
-    this.programmePane.append(this.filtersBar, this.programme)
+    this.searchStatus.setAttribute('role', 'status')
+    this.programmePane.append(this.filtersBar, this.searchStatus, this.programme)
   }
 
   /** Injectable for tests; defaults to the device's localStorage. */
@@ -160,12 +165,24 @@ export class FestScreen extends HTMLElement {
     // The chips list every day of the programme, whatever the filters.
     const days = programmeView(view, this.days, { days: new Set(), search: '' }, now).map(g => g.day)
     this.filtersBar.setState({ days, filters: this.filters })
-    this.programme.setState({ view, editionDays: this.days, filters: this.filters, pending: this.pending.rows(), now, admin: this.isAdmin })
+    const pending = this.pending.rows()
+    this.programme.setState({ view, editionDays: this.days, filters: this.filters, pending, now, admin: this.isAdmin })
+    this.announceSearch(view, now, pending)
     // Only the drawer shown in the ds-drawer: a closed one must not rename it.
     if (this.activityDrawer?.isConnected) {
       this.activityDrawer.editionDays = this.days
       this.activityDrawer.view = view
     }
+  }
+
+  /** « 2 créneaux », or the empty result; nothing without a search. Changed only when the text does. */
+  private announceSearch(view: FestView, now: Date, pending: readonly PendingRegistration[]): void {
+    let text = ''
+    if (this.filters.search.trim() !== '') {
+      const found = programmeView(view, this.days, this.filters, now, pending).reduce((n, g) => n + g.slots.length, 0)
+      text = found === 0 ? 'Aucun créneau ne correspond à ta recherche.' : `${found} ${found < 2 ? 'créneau' : 'créneaux'}`
+    }
+    if (this.searchStatus.textContent !== text) this.searchStatus.textContent = text
   }
 
   private ensureDrawer(): DsDrawer {
@@ -218,7 +235,7 @@ export class FestScreen extends HTMLElement {
     if (message !== null) this.toast({ message })
   }
 
-  private register(slot: SlotRef, personName: string): void {
+  private register(slot: SlotRef, personName: string): string {
     const registration: PendingRegistration = { ...slot, registrationId: generateId(), personName }
     this.pending.track(registration)
     // A refusal is told once, by `registrationRefused` (the connection reports every refused queued command).
@@ -227,6 +244,7 @@ export class FestScreen extends HTMLElement {
       () => { this.pending.rejected(registration.registrationId); this.update() },
     )
     this.update()
+    return this.online ? `${personName} ajouté·e` : `${personName} à envoyer`
   }
 
   private cancel(slot: SlotRef, registrationId: string): void {

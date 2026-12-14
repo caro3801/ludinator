@@ -20,6 +20,19 @@ const submit = () => button('Valider').click()
 afterEach(() => document.body.replaceChildren())
 
 describe('nameForm', () => {
+  it('announces what onSubmit returns in a polite status region kept across names', () => {
+    const { form } = mount({ onSubmit: (name: string) => `${name} ajouté·e` })
+    const status = form.root.querySelector('[role="status"]')!
+    expect(status.textContent).toBe('')
+    type(form.input, 'Léa')
+    submit()
+    expect(status.textContent).toBe('Léa ajouté·e')
+    type(form.input, 'Noé')
+    submit()
+    expect(form.root.querySelector('[role="status"]')).toBe(status)
+    expect(status.textContent).toBe('Noé ajouté·e')
+  })
+
   it('has a « Nom » field, « Valider » and « Fermer »', () => {
     const { form } = mount()
     expect(form.root.querySelector('label')!.textContent).toBe('Nom')

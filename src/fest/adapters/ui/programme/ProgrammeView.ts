@@ -14,7 +14,8 @@ export interface SlotRef {
 
 /** What the programme asks its owner to do (the owner sends the commands and says what happened). */
 export interface ProgrammeActions {
-  register(slot: SlotRef, personName: string): void
+  /** Returns what to announce once the name is taken (« Léa ajouté·e »), if anything. */
+  register(slot: SlotRef, personName: string): string | void
   cancel(slot: SlotRef, registrationId: string): void
   correct(slot: SlotRef, registrationId: string, personName: string): void
 }
@@ -236,7 +237,7 @@ export class ProgrammeView extends HTMLElement {
       duplicateOf: name => this.homonym(slot.slotId, name),
       onSubmit: name => {
         this.openSlots.add(slot.slotId) // the person shows up in the list right under the field
-        this.actions.register(slot, name)
+        return this.actions.register(slot, name)
       },
       onClose: () => this.closeEditing(`register:${slot.slotId}`),
     })

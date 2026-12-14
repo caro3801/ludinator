@@ -140,6 +140,37 @@ describe('FestScreen › Programme', () => {
     expect(document.activeElement).toBe(input)
   })
 
+  it('announces the name taken: « ajouté·e » online, « à envoyer » offline', () => {
+    const screen = mount()
+    byLabel(screen, 'Inscrire sur Tournoi samedi 15:00–17:00').click()
+    const input = screen.querySelector<HTMLInputElement>('fest-programme form input')!
+    const status = screen.querySelector('fest-programme form [role="status"]')!
+    input.value = 'Jade'
+    byText(screen, 'Valider')!.click()
+    expect(status.textContent).toBe('Jade ajouté·e')
+    screen.online = false
+    input.value = 'Lou'
+    byText(screen, 'Valider')!.click()
+    expect(screen.querySelector('fest-programme form [role="status"]')!.textContent).toBe('Lou à envoyer')
+  })
+
+  it('announces the search result in a status region', () => {
+    const screen = mount()
+    const status = screen.programmePane.querySelector('[role="status"]')!
+    expect(status.textContent).toBe('')
+    const input = screen.querySelector<HTMLInputElement>('programme-filters-bar input')!
+    input.value = 'tournoi'
+    input.dispatchEvent(new Event('input'))
+    expect(status.textContent).toBe('2 créneaux')
+    input.value = 'ines'
+    input.dispatchEvent(new Event('input'))
+    expect(status.textContent).toBe('1 créneau')
+    input.value = 'zzz'
+    input.dispatchEvent(new Event('input'))
+    expect(status.textContent).toBe('Aucun créneau ne correspond à ta recherche.')
+    expect(screen.programmePane.querySelector('[role="status"]')).toBe(status)
+  })
+
   it('a homonym waits for « Inscrire quand même »', () => {
     const screen = mount()
     byLabel(screen, 'Inscrire sur Tournoi samedi 15:00–17:00').click()

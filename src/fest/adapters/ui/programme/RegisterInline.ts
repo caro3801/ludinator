@@ -9,7 +9,8 @@ export interface NameFormOptions {
   keepOpen: boolean
   /** The name already on the slot that matches `name` (homonym), or null: asks before sending. */
   duplicateOf?: (name: string) => string | null
-  onSubmit(name: string): void
+  /** Returns what to announce politely (e.g. « Léa ajouté·e »), if anything. */
+  onSubmit(name: string): string | void
   onClose(): void
 }
 
@@ -36,13 +37,17 @@ export function nameForm(options: NameFormOptions): NameForm {
   const close = el('button', 'ds-button ds-button--ghost', options.closeLabel)
   close.type = 'button'
   close.addEventListener('click', () => options.onClose())
-  const root = el('form', undefined, name.root, confirmSlot, el('div', 'ds-list__actions', submit, close))
+  // Kept across names: a status region must exist before its text changes to be announced (WCAG 4.1.3).
+  const status = el('p', 'ds-visually-hidden')
+  status.setAttribute('role', 'status')
+  const root = el('form', undefined, name.root, confirmSlot, el('div', 'ds-list__actions', submit, close), status)
   root.noValidate = true
 
   const focus = () => input.focus()
   const send = (value: string) => {
     confirmSlot.replaceChildren()
-    options.onSubmit(value)
+    const said = options.onSubmit(value)
+    if (typeof said === 'string') status.textContent = said
     if (!options.keepOpen) return
     input.value = ''
     focus()
