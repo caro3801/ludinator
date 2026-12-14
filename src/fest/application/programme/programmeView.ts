@@ -6,6 +6,11 @@ export interface ProgrammeFilters { days: ReadonlySet<string>; search: string }
 
 export interface PersonRow { registrationId: string; name: string; state: string }
 
+/** A registration of this device not in the projected state yet (« à envoyer »). */
+export interface PendingName { registrationId: string; slotId: string; personName: string }
+
+export interface PendingRow { registrationId: string; name: string }
+
 export interface ProgrammeSlot {
   slotId: string
   activityId: string
@@ -18,6 +23,8 @@ export interface ProgrammeSlot {
   past: boolean
   warning: string | null
   people: PersonRow[]
+  /** The names not sent yet on this slot (those matching the search, when there is one). */
+  pending: PendingRow[]
 }
 
 export interface DayGroup { day: string; date: string | null; label: string; slots: ProgrammeSlot[] }
@@ -55,7 +62,7 @@ function endOf(date: string | null, endTime: string): Date | null {
   return new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]), Number(time[1]), Number(time[2]))
 }
 
-function toProgrammeSlot(activity: ActivityView, slot: SlotView, date: string | null, people: RegistrationView[], now: Date): ProgrammeSlot {
+function toProgrammeSlot(activity: ActivityView, slot: SlotView, date: string | null, people: RegistrationView[], pending: PendingName[], now: Date): ProgrammeSlot {
   const end = endOf(date, slot.endTime)
   return {
     slotId: slot.id,
@@ -69,30 +76,36 @@ function toProgrammeSlot(activity: ActivityView, slot: SlotView, date: string | 
     past: end !== null && end.getTime() <= now.getTime(),
     warning: slot.min !== null && slot.registeredCount < slot.min ? `il manque ${slot.min - slot.registeredCount}` : null,
     people: people.map(r => ({ registrationId: r.id, name: r.personName ?? ERASED_NAME, state: personState(r) })),
+    pending: pending.map(p => ({ registrationId: p.registrationId, name: p.personName })),
   }
 }
 
-/** The programme grouped by festival day, slots by start time, filtered by day and search. */
-export function programmeView(view: FestView, editionDays: readonly string[], filters: ProgrammeFilters, now: Date): DayGroup[] {
+/**
+ * The programme grouped by festival day, slots by start time, filtered by day and search. The search
+ * matches an activity name, a projected person or a name not sent yet (`pending`).
+ */
+export function programmeView(view: FestView, editionDays: readonly string[], filters: ProgrammeFilters, now: Date,
+  pending: readonly PendingName[] = []): DayGroup[] {
   const slotDays = view.activities.flatMap(a => a.slots.map(s => s.day))
   const known = festivalDays(editionDays, slotDays)
   const extra = [...new Set(slotDays)].filter(d => !known.some(k => k.name === d)).map(name => ({ name, date: null }))
   const days = [...known, ...extra]
   const query = normalizeName(filters.search)
+  const matches = (name: string): boolean => normalizeName(name).includes(query)
 
   const groups: DayGroup[] = []
   for (const { name, date } of days) {
     if (filters.days.size > 0 && !filters.days.has(name)) continue
     const slots: { slot: ProgrammeSlot }[] = []
     for (const activity of view.activities) {
-      const activityMatches = query === '' || normalizeName(activity.name).includes(query)
+      const activityMatches = query === '' || matches(activity.name)
       for (const slot of activity.slots) {
         if (slot.day !== name) continue
-        const people = activityMatches
-          ? slot.registrations
-          : slot.registrations.filter(r => r.personName !== null && normalizeName(r.personName).includes(query))
-        if (!activityMatches && people.length === 0) continue
-        slots.push({ slot: toProgrammeSlot(activity, slot, date ?? dateOfDay(days, name), people, now) })
+        const onSlot = pending.filter(p => p.slotId === slot.id)
+        const people = activityMatches ? slot.registrations : slot.registrations.filter(r => r.personName !== null && matches(r.personName))
+        const waiting = activityMatches ? onSlot : onSlot.filter(p => matches(p.personName))
+        if (!activityMatches && people.length === 0 && waiting.length === 0) continue
+        slots.push({ slot: toProgrammeSlot(activity, slot, date ?? dateOfDay(days, name), people, waiting, now) })
       }
     }
     if (slots.length === 0 && query !== '') continue

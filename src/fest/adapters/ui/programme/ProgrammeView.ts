@@ -87,9 +87,9 @@ export class ProgrammeView extends HTMLElement {
 
   private render(): void {
     if (!this.isConnected || !this.state) return
-    const { view, editionDays, filters, now } = this.state
+    const { view, editionDays, filters, now, pending } = this.state
     this.slotsById = new Map(view.activities.flatMap(a => a.slots.map(s => [s.id, s] as const)))
-    const groups = programmeView(view, editionDays, filters, now)
+    const groups = programmeView(view, editionDays, filters, now, pending)
     this.dropStaleEditing()
 
     const active = document.activeElement
@@ -172,15 +172,8 @@ export class ProgrammeView extends HTMLElement {
     return items
   }
 
-  private pendingOn(slot: ProgrammeSlot): PendingRegistration[] {
-    const query = normalizeName(this.state!.filters.search)
-    const activityMatches = query === '' || normalizeName(slot.activityName).includes(query)
-    return this.state!.pending.filter(p => p.slotId === slot.slotId
-      && (activityMatches || normalizeName(p.personName).includes(query)))
-  }
-
   private people(ref: SlotRef, slot: ProgrammeSlot): HTMLElement | null {
-    const pending = this.pendingOn(slot)
+    const pending = slot.pending
     if (slot.people.length === 0 && pending.length === 0) return null
     const raw = this.slotsById.get(slot.slotId)
     const registered = raw?.registeredCount ?? 0
@@ -195,7 +188,7 @@ export class ProgrammeView extends HTMLElement {
     const rows = [
       ...slot.people.map(person => this.personItem(ref, person)),
       ...pending.map(p => el('li', undefined,
-        el('div', 'ds-list__item', el('span', 'ds-list__title', p.personName), el('span', 'ds-list__meta', 'à envoyer')))),
+        el('div', 'ds-list__item', el('span', 'ds-list__title', p.name), el('span', 'ds-list__meta', 'à envoyer')))),
     ]
     const details = el('details', 'ds-disclosure', summary, el('ul', 'ds-list', ...rows))
     details.dataset.slotId = slot.slotId

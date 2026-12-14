@@ -159,6 +159,16 @@ describe('ProgrammeView', () => {
     expect(details.querySelectorAll('button')).toHaveLength(0)
   })
 
+  it('a search for a name not sent yet shows its slot with the « à envoyer » row', () => {
+    const { programme } = mount({
+      filters: { days: new Set(), search: 'jade' },
+      pending: [{ registrationId: 'p1', activityId: 'tournoi', slotId: 'tournoi-dim-15', personName: 'Jade' }],
+    })
+    expect(programme.textContent).not.toContain('Aucun créneau ne correspond')
+    const details = programme.querySelector<HTMLDetailsElement>('details[data-slot-id="tournoi-dim-15"]')!
+    expect(personRows(details)).toEqual([['Jade', 'à envoyer']])
+  })
+
   it('counts a pending name as a homonym', () => {
     const { programme, actions } = mount({ pending: [{ registrationId: 'p1', activityId: 'tournoi', slotId: 'tournoi-sam-15', personName: 'Jade' }] })
     const input = openRegister(programme)

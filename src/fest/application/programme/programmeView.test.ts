@@ -67,6 +67,24 @@ describe('programmeView', () => {
     expect(groups[0].slots[0].people).toHaveLength(4)
   })
 
+  it('a search matching only a name not sent yet keeps that slot, with that row only', () => {
+    const pending = [
+      { registrationId: 'p1', slotId: 'tournoi-dim-15', personName: 'Noé' },
+      { registrationId: 'p2', slotId: 'tournoi-dim-15', personName: 'Jade' },
+    ]
+    const groups = programmeView(fixtureFest, fixtureEditionDays, { days: new Set(['dimanche']), search: 'noe' }, before, pending)
+    expect(groups.flatMap(g => g.slots.map(s => s.slotId))).toEqual(['tournoi-dim-15'])
+    expect(groups[0].slots[0].people).toEqual([])
+    expect(groups[0].slots[0].pending).toEqual([{ registrationId: 'p1', name: 'Noé' }])
+  })
+
+  it('lists every name not sent yet on a slot when there is no search', () => {
+    const pending = [{ registrationId: 'p1', slotId: 'tournoi-dim-15', personName: 'Jade' }]
+    const groups = programmeView(fixtureFest, fixtureEditionDays, none, before, pending)
+    expect(slotOf(groups, 'tournoi-dim-15').pending).toEqual([{ registrationId: 'p1', name: 'Jade' }])
+    expect(slotOf(groups, 'quiz-dim-14').pending).toEqual([])
+  })
+
   it('filters by day', () => {
     const groups = programmeView(fixtureFest, fixtureEditionDays, { days: new Set(['dimanche']), search: '' }, before)
     expect(groups.map(g => g.day)).toEqual(['dimanche'])
