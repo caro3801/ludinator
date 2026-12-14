@@ -201,6 +201,17 @@ describe('ProgrammeView', () => {
     expect(peopleOf(programme, 'tournoi-sam-15').open).toBe(true)
   })
 
+  it('a disclosure opened then closed before the next state stays closed', () => {
+    const { programme } = mount()
+    const details = peopleOf(programme, 'tournoi-sam-15')
+    details.open = true
+    details.dispatchEvent(new Event('toggle'))
+    details.open = false
+    details.dispatchEvent(new Event('toggle'))
+    programme.setState(state())
+    expect(peopleOf(programme, 'tournoi-sam-15').open).toBe(false)
+  })
+
   it('says when there is nothing to show', () => {
     const { programme } = mount({ view: { activities: [], entryLog: null } })
     expect(programme.textContent).toContain("Aucune activité pour l'instant.")

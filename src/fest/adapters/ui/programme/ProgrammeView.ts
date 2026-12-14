@@ -195,8 +195,11 @@ export class ProgrammeView extends HTMLElement {
     details.dataset.slotId = slot.slotId
     const open = this.state!.filters.search.trim() !== '' || this.openSlots.has(slot.slotId)
     details.open = open
+    // Compared with the last known state, not the rendered one: only a change the person makes is recorded.
+    let last = open
     details.addEventListener('toggle', () => {
-      if (details.open === open) return
+      if (details.open === last) return
+      last = details.open
       if (details.open) this.openSlots.add(slot.slotId)
       else this.openSlots.delete(slot.slotId)
     })
