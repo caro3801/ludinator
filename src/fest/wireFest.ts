@@ -24,7 +24,7 @@ export function wireFest(screen: FestScreen, app: { user: FestScreenUser; ws: Fe
   const chart = document.createElement('fest-attendance-chart')
   screen.entriesPane.replaceChildren(counter)
   screen.attendancePane.replaceChildren(chart)
-  const refreshEntries = wireLegacyEntries({ counter: counter as never, chart: chart as never, ws })
+  const refreshEntries = wireLegacyEntries({ counter: counter as never, chart: chart as never, ws, toast: o => screen.toast(o) })
 
   let latestEntryLog: unknown = null
   // Chart.js measures its canvas: drawn again once its pane is visible.

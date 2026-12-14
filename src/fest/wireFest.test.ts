@@ -108,6 +108,12 @@ describe('wireFest', () => {
     expect(pendingText(screen)).toContain('à envoyer')
   })
 
+  it('legacy counter errors go through screen.toast', () => {
+    const { screen } = mount()
+    screen.entriesPane.firstElementChild!.dispatchEvent(new CustomEvent('fest-error', { detail: { message: 'Oups' } }))
+    expect(screen.toast).toHaveBeenCalledWith({ message: 'Oups' })
+  })
+
   it('tells the screen whether the connection is up, on every connection change', () => {
     const { screen, ws } = mount()
     expect(screen.online).toBe(true)
