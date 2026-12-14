@@ -39,7 +39,8 @@ function deletionMessage(base: string, count: number): string {
 /**
  * Edits one activity (or creates it, `activityId` null): name and location (each saved on leaving the
  * field), slots with their limits (add, edit in place, delete), deletion of the activity. Deletions are
- * handed to `deletions` (deferred, with « Annuler »). Re-renders keep the open slot form and the focus.
+ * handed to `deletions` (deferred, with « Annuler »). The open slot form is one node per editing: a
+ * broadcast that leaves the slot list unchanged does not touch it, and a list rebuild re-inserts the same node.
  */
 export class ActivityDrawer extends HTMLElement {
   send: (action: string, payload: unknown) => Promise<unknown> = () => Promise.reject(new Error('not connected'))
@@ -55,6 +56,10 @@ export class ActivityDrawer extends HTMLElement {
   private draft: ActivitySlotDraft = { ...EMPTY_DRAFT }
   private slotErrors: ActivitySlotErrors = {}
   private openForm: ActivitySlotForm | null = null
+  /** What `openForm` edits (`new` or the slot id): the same node is kept while it does not change. */
+  private openFormKey: string | null = null
+  /** What the slot list last showed: a broadcast that changes none of it leaves the list (and the open form) alone. */
+  private slotsSignature = ''
   private lastDay = ''
   /** Slot ids in the order last rendered, to find a neighbour when a row disappears. */
   private renderedSlots: string[] = []
@@ -116,6 +121,7 @@ export class ActivityDrawer extends HTMLElement {
 
     this.slotsHeading = el('h3', undefined, 'Créneaux')
     this.slotsEl = el('div')
+    this.slotsSignature = ''
     this.noDays = this.daysNotice()
     this.addButton = el('button', 'ds-button ds-button--secondary', 'Ajouter un créneau')
     this.addButton.type = 'button'
@@ -219,6 +225,7 @@ export class ActivityDrawer extends HTMLElement {
     const slot = editing.kind === 'slot' ? this.activity?.slots.find(s => s.id === editing.slotId) : undefined
     this.editing = editing
     this.slotErrors = {}
+    this.openForm = null
     this.draft = slot
       ? { day: slot.day, startTime: slot.startTime, endTime: slot.endTime, max: slot.max === null ? '' : String(slot.max), min: slot.min === null ? '' : String(slot.min) }
       : { ...EMPTY_DRAFT, day: this.lastDay }
@@ -229,6 +236,7 @@ export class ActivityDrawer extends HTMLElement {
   private stopEditing(focusKey: string): void {
     this.editing = null
     this.slotErrors = {}
+    this.openForm = null
     this.renderSlots(focusKey)
   }
 
@@ -275,16 +283,23 @@ export class ActivityDrawer extends HTMLElement {
     const slots = activity?.slots ?? []
     if (this.editing?.kind === 'slot' && !slots.some(s => s.id === (this.editing as { slotId: string }).slotId)) this.editing = null
     if (this.noFestivalDays) this.editing = null
-    const rows = slots.map(slot => this.slotRow(slot))
-    const form = this.editing?.kind === 'new' ? el('li', undefined, this.form('Ajouter')) : null
-    this.slotsEl.replaceChildren(el('ul', 'ds-list', ...(rows.length || form
-      ? [...rows, ...(form ? [form] : [])]
-      : [el('li', undefined, el('div', 'ds-list__item', 'Aucun créneau'))])))
     const exists = activity !== null
     this.slotsHeading.hidden = !exists
     this.slotsEl.hidden = !exists
     this.noDays.hidden = !exists || !this.noFestivalDays
     this.addButton.hidden = !exists || this.editing?.kind === 'new' || this.noFestivalDays
+    const signature = JSON.stringify([activity?.id ?? null, slots.map(s => [s.id, slotLabel(s)]), this.editingKey,
+      this.noFestivalDays, this.festivalDays.map(d => d.name)])
+    if (focusKey === undefined && signature === this.slotsSignature && (this.editing === null || this.openForm !== null)) {
+      this.openForm?.setWarning(this.slotWarning())
+      return
+    }
+    this.slotsSignature = signature
+    const rows = slots.map(slot => this.slotRow(slot))
+    const form = this.editing?.kind === 'new' ? el('li', undefined, this.form('Ajouter')) : null
+    this.slotsEl.replaceChildren(el('ul', 'ds-list', ...(rows.length || form
+      ? [...rows, ...(form ? [form] : [])]
+      : [el('li', undefined, el('div', 'ds-list__item', 'Aucun créneau'))])))
     const before = this.renderedSlots
     this.renderedSlots = slots.map(s => s.id)
     if (keep) {
@@ -305,22 +320,38 @@ export class ActivityDrawer extends HTMLElement {
     return next !== null ? this.byKey(`slot-edit:${next}`) : this.addButton
   }
 
-  private form(submitLabel: 'Ajouter' | 'Enregistrer'): HTMLElement {
+  private get editingKey(): string | null {
+    const editing = this.editing
+    return editing === null ? null : editing.kind === 'new' ? 'new' : editing.slotId
+  }
+
+  /** People on the edited slot, who will not be told of the change. */
+  private slotWarning(): string | undefined {
     const editing = this.editing
     const slot = editing?.kind === 'slot' ? this.activity?.slots.find(s => s.id === editing.slotId) : undefined
     const people = slot?.registrations.length ?? 0
+    return people === 0 ? undefined
+      : people === 1 ? '1 personne inscrite ne sera pas prévenue.'
+      : `${people} personnes inscrites ne seront pas prévenues.`
+  }
+
+  /** The open form, built once per editing (typing, focus and an open picker survive broadcasts). */
+  private form(submitLabel: 'Ajouter' | 'Enregistrer'): HTMLElement {
+    if (this.openForm && this.openFormKey === this.editingKey) {
+      this.openForm.setWarning(this.slotWarning())
+      return this.openForm.root
+    }
     const form = activitySlotForm({
       days: this.festivalDays,
       draft: this.draft,
       errors: this.slotErrors,
       submitLabel,
-      warning: people === 0 ? undefined
-        : people === 1 ? '1 personne inscrite ne sera pas prévenue.'
-        : `${people} personnes inscrites ne seront pas prévenues.`,
+      warning: this.slotWarning(),
       onSubmit: () => void this.submitSlot(),
       onCancel: () => this.stopEditing(this.editing?.kind === 'slot' ? `slot-edit:${this.editing.slotId}` : 'slot-add'),
     })
     this.openForm = form
+    this.openFormKey = this.editingKey
     return form.root
   }
 
@@ -338,9 +369,13 @@ export class ActivityDrawer extends HTMLElement {
     del.type = 'button'
     del.dataset.key = `slot-del:${slot.id}`
     del.setAttribute('aria-label', `Supprimer le créneau ${name}`)
-    del.addEventListener('click', () => this.deletions?.request(
-      { kind: 'slot', activityId: slot.activityId, id: slot.id, registrationIds: registrationIds([slot]) },
-      deletionMessage('Créneau supprimé', slot.registrations.length)))
+    del.addEventListener('click', () => {
+      // The row may outlive broadcasts (unchanged list): the registrations are those of the latest view.
+      const current = this.activity?.slots.find(s => s.id === slot.id) ?? slot
+      const ids = registrationIds([current])
+      this.deletions?.request({ kind: 'slot', activityId: current.activityId, id: current.id, registrationIds: ids },
+        deletionMessage('Créneau supprimé', ids.length))
+    })
     return el('li', undefined, el('div', 'ds-list__item', el('span', 'ds-list__title', slotLabel(slot))), ...(this.noFestivalDays ? [] : [edit]), del)
   }
 

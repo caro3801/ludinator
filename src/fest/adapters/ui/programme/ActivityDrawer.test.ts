@@ -81,6 +81,8 @@ describe('ActivityDrawer', () => {
     drawer.view = { ...view, activities: [{ id: 'new-1', name: 'Tournoi', location: null, slots: [] }] }
     expect(drawer.activityId).toBe('new-1')
     expect(headings.at(-1)).toBe('Tournoi')
+    expect(button(drawer, 'Ajouter un créneau').hidden).toBe(false)
+    expect(drawer.textContent).toContain('Aucun créneau')
     type(input(drawer, 'Lieu'), 'Scène')
     blur(input(drawer, 'Lieu'))
     expect(send).toHaveBeenLastCalledWith('UpdateActivityLocation', { activityId: 'new-1', location: 'Scène' })
@@ -212,6 +214,44 @@ describe('ActivityDrawer', () => {
       const { drawer } = mount('crepes')
       button(drawer, 'Ajouter un créneau').click()
       expect(drawer.querySelector('.ds-notice--warning')).toBeNull()
+    })
+
+    it('keeps the open slot form (same nodes, focus) across a broadcast', () => {
+      const { drawer } = mount('tournoi')
+      const edit = [...drawer.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Modifier le créneau samedi 15:00–17:00')!
+      edit.click()
+      const start = input(drawer, 'Début')
+      const day = input(drawer, 'Jour')
+      start.focus()
+      drawer.view = withThreeRegistered() // someone registers on another slot
+      expect(input(drawer, 'Début')).toBe(start)
+      expect(input(drawer, 'Jour')).toBe(day)
+      expect(document.activeElement).toBe(start)
+    })
+
+    it('keeps the open slot form when another slot is added, and updates its warning in place', () => {
+      const { drawer } = mount('tournoi')
+      const edit = [...drawer.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Modifier le créneau dimanche 15:00–17:00')!
+      edit.click()
+      const start = input(drawer, 'Début')
+      expect(drawer.querySelector('.ds-notice--warning')).toBeNull()
+      const three = withThreeRegistered()
+      drawer.view = {
+        ...three,
+        activities: three.activities.map(a => a.id !== 'tournoi' ? a : {
+          ...a, slots: [...a.slots, { ...a.slots[0], id: 'tournoi-dim-18', startTime: '18:00', endTime: '19:00', registrations: [], registeredCount: 0 }],
+        }),
+      }
+      expect(input(drawer, 'Début')).toBe(start)
+      expect(drawer.querySelector('.ds-notice--warning')!.textContent).toContain('3 personnes inscrites ne seront pas prévenues.')
+    })
+
+    it('a slot deletion asks with the registrations of the latest view', () => {
+      const { drawer, deletions } = mount('tournoi')
+      button(drawer, 'Ajouter un créneau').click()
+      drawer.view = withThreeRegistered()
+      ;[...drawer.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Supprimer le créneau dimanche 15:00–17:00')!.click()
+      expect(deletions.request).toHaveBeenCalledWith({ kind: 'slot', activityId: 'tournoi', id: 'tournoi-dim-15', registrationIds: ['a', 'b', 'c'] }, 'Créneau supprimé · 3 inscriptions')
     })
 
     it('puts a « max below registered count » refusal under Maximum', async () => {

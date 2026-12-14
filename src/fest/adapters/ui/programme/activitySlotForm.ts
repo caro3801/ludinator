@@ -62,6 +62,8 @@ export interface ActivitySlotForm {
   setErrors(errors: ActivitySlotErrors): void
   /** Focuses the first field at fault (Jour when none). */
   focusError(): void
+  /** Changes the warning above the buttons in place (none when undefined). */
+  setWarning(warning: string | undefined): void
 }
 
 /** A select of the festival days; a day that is no longer one selects nothing. */
@@ -123,12 +125,18 @@ export function activitySlotForm({ days, draft, errors, submitLabel, warning, on
   const cancel = el('button', 'ds-button ds-button--ghost', 'Annuler')
   cancel.type = 'button'
   cancel.addEventListener('click', onCancel)
-  const notice = warning
-    ? [el('section', 'ds-notice ds-notice--warning', el('p', 'ds-notice__body', warning))]
-    : []
+  const notice = el('div')
+  let shownWarning: string | undefined
+  const setWarning = (next: string | undefined) => {
+    if (next === shownWarning) return
+    shownWarning = next
+    notice.replaceChildren(...(next ? [el('section', 'ds-notice ds-notice--warning', el('p', 'ds-notice__body', next))] : []))
+  }
+  setWarning(warning)
   return {
-    root: el('div', undefined, ...order.map(k => fields[k].root), ...notice, el('div', undefined, submit, cancel)),
+    root: el('div', undefined, ...order.map(k => fields[k].root), notice, el('div', undefined, submit, cancel)),
     setErrors: next => { current = next; setErrors(next) },
     focusError: () => fields[order.find(key => current[key]) ?? 'day'].control.focus(),
+    setWarning,
   }
 }
