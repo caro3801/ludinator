@@ -213,7 +213,7 @@ describe('ProgrammeView', () => {
   })
 
   it('says when there is nothing to show', () => {
-    const { programme } = mount({ view: { activities: [], entryLog: null } })
+    const { programme } = mount({ view: { activities: [], entries: [] } })
     expect(programme.textContent).toContain("Aucune activité pour l'instant.")
     programme.setState(state({ filters: { days: new Set(), search: 'zzz' } }))
     expect(programme.textContent).toContain('Aucun créneau ne correspond à ta recherche.')

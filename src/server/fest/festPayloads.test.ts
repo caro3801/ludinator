@@ -3,7 +3,6 @@ import { validateFestPayload, MAX_PERSON_NAME_LENGTH } from './festPayloads'
 import { BadRequestError } from '../BadRequestError'
 
 const REG = { activityId: 'a', slotId: 's', registrationId: 'r', personName: 'Alice' }
-const COUNTS = { subCounterId: 'sc', adults: 2, children: 0, families: 1 }
 
 function rejects(action: string, payload: unknown): void {
   expect(() => validateFestPayload(action, payload)).toThrow(BadRequestError)
@@ -14,9 +13,6 @@ describe('validateFestPayload (actions staff can run)', () => {
     expect(() => validateFestPayload('RegisterToActivity', REG)).not.toThrow()
     expect(() => validateFestPayload('UpdateRegistration', { ...REG, registrationId: 'r' })).not.toThrow()
     expect(() => validateFestPayload('CancelRegistration', { activityId: 'a', slotId: 's', registrationId: 'r' })).not.toThrow()
-    expect(() => validateFestPayload('RecordSubCounterEntries', COUNTS)).not.toThrow()
-    expect(() => validateFestPayload('UpdateSubCounterBatch', { ...COUNTS, batchId: 'b' })).not.toThrow()
-    expect(() => validateFestPayload('DeleteSubCounterBatch', { subCounterId: 'sc', batchId: 'b' })).not.toThrow()
     expect(() => validateFestPayload('RegisterToActivity', { ...REG, personName: 'x'.repeat(MAX_PERSON_NAME_LENGTH) })).not.toThrow()
   })
 
@@ -54,18 +50,6 @@ describe('validateFestPayload (actions staff can run)', () => {
     rejects('RegisterToActivity', { ...REG, slotId: null })
     rejects('CancelRegistration', { activityId: 'a', slotId: 's', registrationId: {} })
     rejects('UpdateRegistration', { ...REG, registrationId: undefined })
-    rejects('RecordSubCounterEntries', { ...COUNTS, subCounterId: 3 })
-    rejects('UpdateSubCounterBatch', { ...COUNTS, batchId: [] })
-    rejects('DeleteSubCounterBatch', { subCounterId: 'sc', batchId: 7 })
-  })
-
-  it('counts must be finite non-negative integers', () => {
-    for (const bad of [-1, 1.5, Number.NaN, Infinity, '2', null, undefined, '<img src=x onerror=alert(1)>']) {
-      for (const field of ['adults', 'children', 'families']) {
-        rejects('RecordSubCounterEntries', { ...COUNTS, [field]: bad })
-        rejects('UpdateSubCounterBatch', { ...COUNTS, batchId: 'b', [field]: bad })
-      }
-    }
   })
 
   describe('entry counter', () => {
@@ -87,7 +71,7 @@ describe('validateFestPayload (actions staff can run)', () => {
     })
 
     it('counts and click time are integers >= 0', () => {
-      for (const bad of [-1, 1.5, Number.NaN, Infinity, '2', null, undefined]) {
+      for (const bad of [-1, 1.5, Number.NaN, Infinity, '2', null, undefined, '<img src=x onerror=alert(1)>']) {
         for (const field of ['adults', 'children', 'recordedAt']) rejects('RecordEntry', { ...ENTRY, [field]: bad })
         for (const field of ['adults', 'children']) rejects('CorrectEntry', { entryId: 'e-1', adults: 1, children: 0, [field]: bad })
       }

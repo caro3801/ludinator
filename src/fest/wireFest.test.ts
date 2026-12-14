@@ -3,8 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import './adapters/ui/FestScreen'
 import type { FestScreen } from './adapters/ui/FestScreen'
 import { wireFest, type FestWs } from './wireFest'
-import { EntryLog } from './domain/model/EntryLog'
-import { CURRENT_EDITION } from '../shared/edition'
 
 vi.mock('chart.js/auto', () => ({ default: class { destroy = vi.fn(); update = vi.fn(); data = { labels: [], datasets: [{ data: [] }, { data: [] }] } } }))
 
@@ -31,10 +29,12 @@ function mount(ws = new FakeWs()) {
   return { screen, ws }
 }
 
-const festState = (entryLog: unknown = null) => ({
+const festState = (entries: unknown[] = []) => ({
   activities: [{ id: 'a1', name: 'Tournoi', location: null, slots: [] }],
-  entryLog,
+  entries,
 })
+const ENTRY = { id: 'e-1', adults: 2, children: 1, recordedAt: 1_000 }
+const BATCHES = { allBatches: [{ timestamp: 1_000, adults: 2, children: 1 }] }
 
 afterEach(() => document.body.replaceChildren())
 
@@ -55,28 +55,27 @@ describe('wireFest', () => {
     expect(ws.send).toHaveBeenCalledWith('fest', 'CreateActivity', { name: 'x' })
   })
 
-  it('mounts the legacy counter and chart in their panes and refreshes them from the state', () => {
-    const { screen, ws } = mount()
-    const log = EntryLog.create(CURRENT_EDITION.id)
-    log.addSubCounter('Samedi')
-    ws.emit('fest', festState(log.toJSON()))
-    expect(screen.entriesPane.querySelector('fest-entry-counter')!.textContent).toContain('Samedi')
-    expect(screen.attendancePane.querySelector('fest-attendance-chart')).not.toBeNull()
-  })
-
-  it('refreshes the chart with the latest entry log when switching to « Fréquentation »', () => {
+  it('leaves « Entrées » empty and feeds the legacy chart with the projected entries', () => {
     const { screen, ws } = mount()
     const chart = screen.attendancePane.querySelector('fest-attendance-chart') as HTMLElement & { refresh: (l: unknown) => void }
     const spy = vi.spyOn(chart, 'refresh')
-    const log = EntryLog.create(CURRENT_EDITION.id)
-    log.addSubCounter('Samedi')
-    ws.emit('fest', festState(log.toJSON()))
+    ws.emit('fest', festState([ENTRY]))
+    expect(screen.entriesPane.childElementCount).toBe(0)
+    expect(screen.querySelector('fest-entry-counter')).toBeNull()
+    expect(spy).toHaveBeenLastCalledWith(BATCHES)
+  })
+
+  it('refreshes the chart with the latest entries when switching to « Fréquentation »', () => {
+    const { screen, ws } = mount()
+    const chart = screen.attendancePane.querySelector('fest-attendance-chart') as HTMLElement & { refresh: (l: unknown) => void }
+    const spy = vi.spyOn(chart, 'refresh')
+    ws.emit('fest', festState([ENTRY]))
     spy.mockClear()
     screen.dispatchEvent(new CustomEvent('section-change', { detail: { section: 'programme' } }))
     expect(spy).not.toHaveBeenCalled()
     screen.dispatchEvent(new CustomEvent('section-change', { detail: { section: 'attendance' } }))
     expect(spy).toHaveBeenCalledTimes(1)
-    expect(spy.mock.calls[0][0]).toBeInstanceOf(EntryLog)
+    expect(spy).toHaveBeenCalledWith(BATCHES)
   })
 
   const register = (registrationId: string, personName: string) => ({
@@ -87,7 +86,7 @@ describe('wireFest', () => {
     activities: [{ id: 'a1', name: 'Tournoi', location: null, slots: [
       { id: 's1', day: 'samedi', startTime: '15:00', endTime: '17:00', max: 1, registrations },
     ] }],
-    entryLog: null,
+    entries: [],
   })
   const pendingText = (screen: FestScreen) => screen.querySelector('details[data-slot-id="s1"]')?.textContent ?? ''
 
@@ -106,12 +105,6 @@ describe('wireFest', () => {
     ws.pendingCommands.mockReturnValue([register('r1', 'Jade')])
     ws.connectionHandlers.forEach(h => h({ connected: false, queueLength: 1 }))
     expect(pendingText(screen)).toContain('à envoyer')
-  })
-
-  it('legacy counter errors go through screen.toast', () => {
-    const { screen } = mount()
-    screen.entriesPane.firstElementChild!.dispatchEvent(new CustomEvent('fest-error', { detail: { message: 'Oups' } }))
-    expect(screen.toast).toHaveBeenCalledWith({ message: 'Oups' })
   })
 
   it('tells the screen whether the connection is up, on every connection change', () => {

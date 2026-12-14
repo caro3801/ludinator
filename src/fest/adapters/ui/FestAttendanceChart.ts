@@ -5,7 +5,6 @@ interface EntryBatch {
   timestamp: number
   adults: number
   children: number
-  families: number
 }
 
 interface LogLike {

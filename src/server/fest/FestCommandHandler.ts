@@ -9,24 +9,16 @@ import { AddSlotToActivity } from '../../fest/application/usecases/AddSlotToActi
 import { RegisterToActivity } from '../../fest/application/usecases/RegisterToActivity'
 import { CancelRegistration } from '../../fest/application/usecases/CancelRegistration'
 import { UpdateRegistration } from '../../fest/application/usecases/UpdateRegistration'
-import { AddSubCounter } from '../../fest/application/usecases/AddSubCounter'
-import { RemoveSubCounter } from '../../fest/application/usecases/RemoveSubCounter'
-import { RecordSubCounterEntries } from '../../fest/application/usecases/RecordSubCounterEntries'
-import { UpdateSubCounterBatch } from '../../fest/application/usecases/UpdateSubCounterBatch'
-import { DeleteSubCounterBatch } from '../../fest/application/usecases/DeleteSubCounterBatch'
 import { RecordEntry } from '../../fest/application/usecases/RecordEntry'
 import { CorrectEntry } from '../../fest/application/usecases/CorrectEntry'
 import { DeleteEntry } from '../../fest/application/usecases/DeleteEntry'
 import type { Entry } from '../../fest/domain/model/Entry'
 import { FestProjection } from './FestProjection'
 import { validateFestPayload } from './festPayloads'
-import { CURRENT_EDITION } from '../../shared/edition'
-import { ActivityId, FestSlotId, EntryId, RegistrationId, EditionId } from '../../shared/types'
+import { ActivityId, FestSlotId, EntryId, RegistrationId } from '../../shared/types'
 import type { Actor } from '../auth/domain/Actor'
 import type { EventEffects } from '../EventStore'
 import { ValidationError } from '../../fest/domain/errors/ValidationError'
-
-const EDITION_ID: EditionId = CURRENT_EDITION.id
 
 interface TimeWindow {
   day: string
@@ -54,29 +46,8 @@ interface Registration {
   id: RegistrationId
 }
 
-interface Batch {
-  id: string
-  adults: number
-  children: number
-  families: number
-  timestamp: number
-}
-
-interface SubCounter {
-  id: string
-  label: string
-  batches: Batch[]
-}
-
-interface EntryLog {
-  id: EntryId
-  editionId: string
-  subCounters: SubCounter[]
-}
-
 interface FestState {
   activities: Activity[]
-  entryLog: EntryLog | null
   entries: Entry[]
 }
 
@@ -107,11 +78,6 @@ type AddSlotToActivityPayload = { activityId: ActivityId; day: string; startTime
 type RegisterToActivityPayload = { activityId: ActivityId; slotId: FestSlotId; registrationId: RegistrationId; personName: string }
 type CancelRegistrationPayload = { activityId: ActivityId; slotId: FestSlotId; registrationId: RegistrationId }
 type UpdateRegistrationPayload = { activityId: ActivityId; slotId: FestSlotId; registrationId: RegistrationId; personName: string }
-type AddSubCounterPayload = { label: string }
-type RemoveSubCounterPayload = { subCounterId: string }
-type RecordSubCounterEntriesPayload = { subCounterId: string; adults: number; children: number; families: number }
-type UpdateSubCounterBatchPayload = { subCounterId: string; batchId: string; adults: number; children: number; families: number }
-type DeleteSubCounterBatchPayload = { subCounterId: string; batchId: string }
 type RecordEntryPayload = { entryId: EntryId; adults: number; children: number; recordedAt: number }
 type CorrectEntryPayload = { entryId: EntryId; adults: number; children: number }
 type DeleteEntryPayload = { entryId: EntryId }
@@ -132,11 +98,6 @@ export const FEST_ACTIONS = [
   'RegisterToActivity',
   'CancelRegistration',
   'UpdateRegistration',
-  'AddSubCounter',
-  'RemoveSubCounter',
-  'RecordSubCounterEntries',
-  'UpdateSubCounterBatch',
-  'DeleteSubCounterBatch',
   'RecordEntry',
   'CorrectEntry',
   'DeleteEntry',
@@ -243,32 +204,6 @@ export class FestCommandHandler {
         if (!activity) throw new Error(`Activity not found: ${p.activityId}`)
         const event = new UpdateRegistration().execute({ activity, slotId: p.slotId, registrationId: p.registrationId, personName: p.personName })
         return { ...event, effects: { setNames: [{ registrationId: p.registrationId, name: p.personName.trim() }] } }
-      }
-
-      case 'AddSubCounter':
-        return new AddSubCounter().execute({ entryLog: state.entryLog, label: (payload as AddSubCounterPayload).label, editionId: EDITION_ID })
-
-      case 'RemoveSubCounter': {
-        if (!state.entryLog) throw new Error('No entry log found')
-        return new RemoveSubCounter().execute({ entryLog: state.entryLog, subCounterId: (payload as RemoveSubCounterPayload).subCounterId })
-      }
-
-      case 'RecordSubCounterEntries': {
-        if (!state.entryLog) throw new Error('No entry log found')
-        const p = payload as RecordSubCounterEntriesPayload
-        return new RecordSubCounterEntries().execute({ entryLog: state.entryLog, subCounterId: p.subCounterId, adults: p.adults, children: p.children, families: p.families })
-      }
-
-      case 'UpdateSubCounterBatch': {
-        if (!state.entryLog) throw new Error('No entry log found')
-        const p = payload as UpdateSubCounterBatchPayload
-        return new UpdateSubCounterBatch().execute({ entryLog: state.entryLog, subCounterId: p.subCounterId, batchId: p.batchId, adults: p.adults, children: p.children, families: p.families })
-      }
-
-      case 'DeleteSubCounterBatch': {
-        if (!state.entryLog) throw new Error('No entry log found')
-        const p = payload as DeleteSubCounterBatchPayload
-        return new DeleteSubCounterBatch().execute({ entryLog: state.entryLog, subCounterId: p.subCounterId, batchId: p.batchId })
       }
 
       case 'RecordEntry': {

@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { FestCommandHandler } from './FestCommandHandler'
 import { FestProjection } from './FestProjection'
 import { EventStore } from '../EventStore'
-import { CURRENT_EDITION } from '../../shared/edition'
 import { BadRequestError } from '../BadRequestError'
 import type { Actor } from '../auth/domain/Actor'
 import { CommandDispatcher } from '../CommandDispatcher'
@@ -94,23 +93,6 @@ describe('FestCommandHandler', () => {
     })
   })
 
-  it('AddSubCounter on an empty state creates the entry log for the current edition', () => {
-    expect(projection.rebuild().entryLog).toBeNull()
-    const event = handler.execute('AddSubCounter', { label: 'Samedi' }, ADMIN)
-    expect((event.payload as { editionId: string }).editionId).toBe(CURRENT_EDITION.id)
-  })
-
-  it('AddSubCounter creates a new log when none exists', () => {
-    const event = handler.execute('AddSubCounter', { label: 'Samedi' }, ADMIN)
-    expect(event.type).toBe('SubCounterAdded')
-    expect((event.payload as { subCounters: { label: string }[] }).subCounters[0].label).toBe('Samedi')
-  })
-
-  it('RecordSubCounterEntries throws when no entry log', () => {
-    expect(() => handler.execute('RecordSubCounterEntries', { subCounterId: 'x', adults: 1, children: 0, families: 0 }, ADMIN))
-      .toThrow('No entry log found')
-  })
-
   it('full activity flow: create, add slot, register', () => {
     const actEvent = handler.execute('CreateActivity', { name: 'Quiz' }, ADMIN)
     store.append({ ...actEvent, id: '1', occurredAt: new Date().toISOString() })
@@ -132,17 +114,6 @@ describe('FestCommandHandler', () => {
     expect(regEvent.effects).toEqual({ setNames: [{ registrationId: 'r-1', name: 'Alice' }] })
   })
 
-  it('full entry log flow: add sub-counter, record entries', () => {
-    const addEvent = handler.execute('AddSubCounter', { label: 'Samedi' }, ADMIN)
-    store.append({ ...addEvent, id: '1', occurredAt: new Date().toISOString() })
-
-    const state1 = projection.rebuild()
-    const subCounterId = state1.entryLog!.subCounters[0].id
-    const recordEvent = handler.execute('RecordSubCounterEntries', { subCounterId, adults: 5, children: 2, families: 0 }, ADMIN)
-    expect(recordEvent.type).toBe('EntriesRecorded')
-    expect((recordEvent.payload as { subCounters: { batches: { adults: number }[] }[] }).subCounters[0].batches[0].adults).toBe(5)
-  })
-
   it('throws on unknown action', () => {
     expect(() => handler.execute('UnknownAction', {}, ADMIN)).toThrow('Unknown action')
   })
@@ -150,7 +121,7 @@ describe('FestCommandHandler', () => {
   it('a malformed staff payload throws BadRequestError before reaching the domain', () => {
     expect(() => handler.execute('RegisterToActivity', { activityId: 'a', slotId: 's', registrationId: 'r', personName: 'x'.repeat(101) }, ADMIN))
       .toThrow(BadRequestError)
-    expect(() => handler.execute('RecordSubCounterEntries', { subCounterId: 'sc', adults: -1, children: 0, families: 0 }, ADMIN))
+    expect(() => handler.execute('RecordEntry', { entryId: 'e-1', adults: -1, children: 0, recordedAt: 0 }, ADMIN))
       .toThrow(BadRequestError)
   })
 

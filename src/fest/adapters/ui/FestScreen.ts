@@ -27,7 +27,7 @@ export interface FestScreenUser {
 }
 
 const SECTION_LABELS: Record<FestSection, string> = { programme: 'Programme', entries: 'Entrées', attendance: 'Fréquentation' }
-const EMPTY_VIEW: FestView = { activities: [], entryLog: null }
+const EMPTY_VIEW: FestView = { activities: [], entries: [] }
 
 /** A refused command as the connection reports it (only the payload and the error are read). */
 export interface FestRejection {
@@ -38,8 +38,8 @@ export interface FestRejection {
 /**
  * Fest screen: the « Fest » sections (Programme / Entrées / Fréquentation), the last one chosen being
  * remembered per device. The Programme pane holds the day chips, the search and the programme (register,
- * cancel, correct, « à envoyer » rows of the offline queue, waitlist toasts); the legacy counter and chart
- * are mounted by the page wiring in `entriesPane` and `attendancePane`.
+ * cancel, correct, « à envoyer » rows of the offline queue, waitlist toasts); the page wiring mounts the
+ * legacy chart in `attendancePane` (`entriesPane` stays empty until the entry counter).
  * Emits `section-change` ({ section }).
  */
 export class FestScreen extends HTMLElement {

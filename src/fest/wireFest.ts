@@ -1,35 +1,33 @@
 import type { WsClient } from '../client/WsClient'
 import { readEditionDays } from '../shared/edition/readEditionDays'
-import { toFestView } from './application/programme/FestView'
+import { toFestView, type EntryView } from './application/programme/FestView'
 import type { FestScreen, FestScreenUser } from './adapters/ui/FestScreen'
-import './adapters/ui/FestEntryCounter'
 import './adapters/ui/FestAttendanceChart'
-import { wireLegacyEntries } from './wireLegacyEntries'
+import type { FestAttendanceChart } from './adapters/ui/FestAttendanceChart'
+import { wireLegacyAttendance } from './wireLegacyAttendance'
 
 /** The part of the page's connection the Fest screen uses. */
 export type FestWs = Pick<WsClient, 'send' | 'sendNow' | 'onState' | 'onConnectionChange' | 'onCommandRejected' | 'pendingCommands' | 'connected'>
 
 /**
- * Wires the Fest screen to the page's connection: the projected `fest` state (programme and entry log),
+ * Wires the Fest screen to the page's connection: the projected `fest` state (programme and entries),
  * the festival days of the `crew` state (either may arrive first), the offline queue (« à envoyer »
  * registrations, read again on every connection change and every state), the refused queued
- * registrations and the legacy counter and chart.
+ * registrations and the legacy attendance chart. The « Entrées » pane stays empty until the new counter.
  */
 export function wireFest(screen: FestScreen, app: { user: FestScreenUser; ws: FestWs }): void {
   const { ws, user } = app
   screen.user = user
   screen.send = (action, payload) => ws.send('fest', action, payload)
 
-  const counter = document.createElement('fest-entry-counter')
-  const chart = document.createElement('fest-attendance-chart')
-  screen.entriesPane.replaceChildren(counter)
+  const chart = document.createElement('fest-attendance-chart') as FestAttendanceChart
   screen.attendancePane.replaceChildren(chart)
-  const refreshEntries = wireLegacyEntries({ counter: counter as never, chart: chart as never, ws, toast: o => screen.toast(o) })
+  const refreshAttendance = wireLegacyAttendance({ chart })
 
-  let latestEntryLog: unknown = null
+  let latestEntries: readonly EntryView[] = []
   // Chart.js measures its canvas: drawn again once its pane is visible.
   screen.addEventListener('section-change', e => {
-    if ((e as CustomEvent<{ section: string }>).detail.section === 'attendance') refreshEntries(latestEntryLog)
+    if ((e as CustomEvent<{ section: string }>).detail.section === 'attendance') refreshAttendance(latestEntries)
   })
 
   const readQueue = () => {
@@ -49,9 +47,9 @@ export function wireFest(screen: FestScreen, app: { user: FestScreenUser; ws: Fe
   })
   ws.onState('fest', data => {
     const view = toFestView(data)
-    latestEntryLog = view.entryLog
+    latestEntries = view.entries
     readQueue()
     screen.view = view
-    refreshEntries(latestEntryLog)
+    refreshAttendance(latestEntries)
   })
 }

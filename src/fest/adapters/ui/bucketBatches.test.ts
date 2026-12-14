@@ -9,7 +9,7 @@ describe('bucketBatches', () => {
   })
 
   it('puts a single batch into one bucket', () => {
-    const batches = [{ timestamp: makeAt(10, 15), adults: 3, children: 2, families: 1 }]
+    const batches = [{ timestamp: makeAt(10, 15), adults: 3, children: 2 }]
     const result = bucketBatches(batches, 30)
     expect(result).toHaveLength(1)
     expect(result[0].adults).toBe(3)
@@ -17,15 +17,15 @@ describe('bucketBatches', () => {
   })
 
   it('uses the bucket start time as label (HH:MM)', () => {
-    const batches = [{ timestamp: makeAt(10, 15), adults: 2, children: 1, families: 0 }]
+    const batches = [{ timestamp: makeAt(10, 15), adults: 2, children: 1 }]
     const result = bucketBatches(batches, 30)
     expect(result[0].label).toBe('10:00')
   })
 
   it('sums adults and children separately within the same bucket', () => {
     const batches = [
-      { timestamp: makeAt(10, 5), adults: 2, children: 1, families: 0 },
-      { timestamp: makeAt(10, 20), adults: 1, children: 2, families: 0 },
+      { timestamp: makeAt(10, 5), adults: 2, children: 1 },
+      { timestamp: makeAt(10, 20), adults: 1, children: 2 },
     ]
     const result = bucketBatches(batches, 30)
     expect(result).toHaveLength(1)
@@ -35,8 +35,8 @@ describe('bucketBatches', () => {
 
   it('separates batches into different buckets', () => {
     const batches = [
-      { timestamp: makeAt(10, 5), adults: 2, children: 1, families: 0 },
-      { timestamp: makeAt(10, 40), adults: 3, children: 0, families: 0 },
+      { timestamp: makeAt(10, 5), adults: 2, children: 1 },
+      { timestamp: makeAt(10, 40), adults: 3, children: 0 },
     ]
     const result = bucketBatches(batches, 30)
     expect(result).toHaveLength(2)
@@ -46,8 +46,8 @@ describe('bucketBatches', () => {
 
   it('sorts buckets chronologically', () => {
     const batches = [
-      { timestamp: makeAt(10, 45), adults: 1, children: 0, families: 0 },
-      { timestamp: makeAt(10, 5), adults: 2, children: 0, families: 0 },
+      { timestamp: makeAt(10, 45), adults: 1, children: 0 },
+      { timestamp: makeAt(10, 5), adults: 2, children: 0 },
     ]
     const result = bucketBatches(batches, 30)
     expect(result[0].label).toBe('10:00')
@@ -56,8 +56,8 @@ describe('bucketBatches', () => {
 
   it('respects a custom interval (15 min)', () => {
     const batches = [
-      { timestamp: makeAt(10, 5), adults: 1, children: 0, families: 0 },
-      { timestamp: makeAt(10, 20), adults: 1, children: 0, families: 0 },
+      { timestamp: makeAt(10, 5), adults: 1, children: 0 },
+      { timestamp: makeAt(10, 20), adults: 1, children: 0 },
     ]
     const result = bucketBatches(batches, 15)
     expect(result).toHaveLength(2)
@@ -65,17 +65,10 @@ describe('bucketBatches', () => {
     expect(result[1].label).toBe('10:15')
   })
 
-  it('does not count families', () => {
-    const batches = [{ timestamp: makeAt(10, 0), adults: 2, children: 3, families: 5 }]
-    const b = bucketBatches(batches, 30)[0]
-    expect(b.adults).toBe(2)
-    expect(b.children).toBe(3)
-  })
-
   it('fills in empty buckets between first and last batch with zeros', () => {
     const batches = [
-      { timestamp: makeAt(10, 0), adults: 2, children: 0, families: 0 },
-      { timestamp: makeAt(11, 0), adults: 3, children: 0, families: 0 },
+      { timestamp: makeAt(10, 0), adults: 2, children: 0 },
+      { timestamp: makeAt(11, 0), adults: 3, children: 0 },
     ]
     const result = bucketBatches(batches, 30)
     expect(result).toHaveLength(3)

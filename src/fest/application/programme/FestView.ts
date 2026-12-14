@@ -26,16 +26,25 @@ export interface ActivityView {
   slots: SlotView[]
 }
 
+/** One group let in at the entrance; `recordedAt` is the click time (ms since the epoch). */
+export interface EntryView {
+  id: string
+  adults: number
+  children: number
+  recordedAt: number
+}
+
 /** Typed projected `fest` state (mirrors the server projection without importing it). */
 export interface FestView {
   activities: ActivityView[]
-  entryLog: unknown
+  entries: EntryView[]
 }
 
 type Raw = Record<string, unknown>
 
 const asNumberOrNull = (value: unknown): number | null => (typeof value === 'number' ? value : null)
 const asString = (value: unknown, fallback = ''): string => (typeof value === 'string' ? value : fallback)
+const asNumber = (value: unknown): number => (typeof value === 'number' ? value : 0)
 
 function toRegistration(raw: Raw): RegistrationView {
   return {
@@ -66,6 +75,10 @@ function toSlot(raw: Raw, activityId: string): SlotView {
   }
 }
 
+function toEntry(raw: Raw): EntryView {
+  return { id: asString(raw.id), adults: asNumber(raw.adults), children: asNumber(raw.children), recordedAt: asNumber(raw.recordedAt) }
+}
+
 /** Completes the fields missing from states projected from old logs. */
 export function toFestView(data: unknown): FestView {
   const raw = (data ?? {}) as Raw
@@ -78,5 +91,8 @@ export function toFestView(data: unknown): FestView {
       slots: (Array.isArray(a.slots) ? a.slots as Raw[] : []).map(s => toSlot(s, id)),
     }
   })
-  return { activities, entryLog: raw.entryLog }
+  const entries = (Array.isArray(raw.entries) ? raw.entries as unknown[] : [])
+    .filter((e): e is Raw => typeof e === 'object' && e !== null)
+    .map(toEntry)
+  return { activities, entries }
 }

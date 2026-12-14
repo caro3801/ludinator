@@ -7,12 +7,6 @@ interface ActivityPayload {
   slots: unknown[]
 }
 
-interface EntryLogPayload {
-  id: EntryId
-  editionId: string
-  subCounters: unknown[]
-}
-
 export class ActivityCreated {
   readonly type = 'ActivityCreated'
   readonly module = 'fest'
@@ -107,76 +101,6 @@ export class RegistrationCancelled {
   constructor({ activity, occurredAt = new Date().toISOString() }: { activity: ActivityPayload; occurredAt?: string }) {
     this.aggregateId = activity.id
     this.payload = activity
-    this.occurredAt = occurredAt
-  }
-}
-
-export class SubCounterAdded {
-  readonly type = 'SubCounterAdded'
-  readonly module = 'fest'
-  readonly aggregateId: EntryId
-  readonly payload: EntryLogPayload
-  readonly occurredAt: string
-
-  constructor({ entryLog, occurredAt = new Date().toISOString() }: { entryLog: EntryLogPayload; occurredAt?: string }) {
-    this.aggregateId = entryLog.id
-    this.payload = entryLog
-    this.occurredAt = occurredAt
-  }
-}
-
-export class SubCounterRemoved {
-  readonly type = 'SubCounterRemoved'
-  readonly module = 'fest'
-  readonly aggregateId: EntryId
-  readonly payload: EntryLogPayload
-  readonly occurredAt: string
-
-  constructor({ entryLog, occurredAt = new Date().toISOString() }: { entryLog: EntryLogPayload; occurredAt?: string }) {
-    this.aggregateId = entryLog.id
-    this.payload = entryLog
-    this.occurredAt = occurredAt
-  }
-}
-
-export class EntriesRecorded {
-  readonly type = 'EntriesRecorded'
-  readonly module = 'fest'
-  readonly aggregateId: EntryId
-  readonly payload: EntryLogPayload
-  readonly occurredAt: string
-
-  constructor({ entryLog, occurredAt = new Date().toISOString() }: { entryLog: EntryLogPayload; occurredAt?: string }) {
-    this.aggregateId = entryLog.id
-    this.payload = entryLog
-    this.occurredAt = occurredAt
-  }
-}
-
-export class SubCounterBatchUpdated {
-  readonly type = 'SubCounterBatchUpdated'
-  readonly module = 'fest'
-  readonly aggregateId: EntryId
-  readonly payload: EntryLogPayload
-  readonly occurredAt: string
-
-  constructor({ entryLog, occurredAt = new Date().toISOString() }: { entryLog: EntryLogPayload; occurredAt?: string }) {
-    this.aggregateId = entryLog.id
-    this.payload = entryLog
-    this.occurredAt = occurredAt
-  }
-}
-
-export class SubCounterBatchDeleted {
-  readonly type = 'SubCounterBatchDeleted'
-  readonly module = 'fest'
-  readonly aggregateId: EntryId
-  readonly payload: EntryLogPayload
-  readonly occurredAt: string
-
-  constructor({ entryLog, occurredAt = new Date().toISOString() }: { entryLog: EntryLogPayload; occurredAt?: string }) {
-    this.aggregateId = entryLog.id
-    this.payload = entryLog
     this.occurredAt = occurredAt
   }
 }

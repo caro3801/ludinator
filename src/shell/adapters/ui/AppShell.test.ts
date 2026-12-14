@@ -288,7 +288,7 @@ describe('app-shell', () => {
 
     it('keeps the region empty the whole time for an online send followed by its ack', async () => {
       const { shell, ws, client, changes } = connectedShell()
-      void client.send('fest', 'AddSubCounter', { label: 'Samedi' })
+      void client.send('fest', 'RecordEntry', { entryId: 'e-1', adults: 1, children: 0, recordedAt: 0 })
       expect(ws.sent).toHaveLength(1)
       expect(region(shell).childNodes).toHaveLength(0)
       vi.advanceTimersByTime(SYNC_BADGE_DELAY_MS / 4)
@@ -300,7 +300,7 @@ describe('app-shell', () => {
 
     it('shows the syncing badge when the ack is late', () => {
       const { shell, ws, client } = connectedShell()
-      void client.send('fest', 'AddSubCounter', { label: 'Samedi' })
+      void client.send('fest', 'RecordEntry', { entryId: 'e-1', adults: 1, children: 0, recordedAt: 0 })
       vi.advanceTimersByTime(SYNC_BADGE_DELAY_MS)
       expect(badge(shell)!.textContent).toBe('Synchronisation — 1 action')
       ws.ack(JSON.parse(ws.sent[0]).id)

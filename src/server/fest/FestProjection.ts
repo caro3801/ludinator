@@ -50,26 +50,6 @@ interface Activity extends Omit<StoredActivity, 'slots'> {
   slots: Slot[]
 }
 
-interface Batch {
-  id: string
-  adults: number
-  children: number
-  families: number
-  recordedAt: number
-}
-
-interface SubCounter {
-  id: string
-  label: string
-  batches: Batch[]
-}
-
-interface EntryLog {
-  id: EntryId
-  editionId: string
-  subCounters: SubCounter[]
-}
-
 /** One group let in at the entrance; `recordedAt` is the click time (ms since the epoch). */
 interface Entry {
   id: EntryId
@@ -80,7 +60,6 @@ interface Entry {
 
 interface FestState {
   activities: Activity[]
-  entryLog: EntryLog | null
   /** By click time; the same time keeps the arrival order. */
   entries: Entry[]
 }
@@ -88,11 +67,10 @@ interface FestState {
 /** The replayed journal, before the names registry is joined. */
 interface StoredState {
   activities: StoredActivity[]
-  entryLog: EntryLog | null
   entries: Entry[]
 }
 
-const INITIAL_STATE: StoredState = { activities: [], entryLog: null, entries: [] }
+const INITIAL_STATE: StoredState = { activities: [], entries: [] }
 
 // Event payload types for type-safe event handling
 type ActivityCreatedEvent = { type: 'ActivityCreated'; payload: StoredActivity }
@@ -105,11 +83,6 @@ type RegistrationAddedEvent = { type: 'RegistrationAdded'; payload: StoredActivi
 type RegistrationUpdatedEvent = { type: 'RegistrationUpdated'; payload: StoredActivity }
 type RegistrationCancelledEvent = { type: 'RegistrationCancelled'; payload: StoredActivity }
 type ActivityDeletedEvent = { type: 'ActivityDeleted'; payload: { activityId: ActivityId } }
-type SubCounterAddedEvent = { type: 'SubCounterAdded'; payload: EntryLog }
-type SubCounterRemovedEvent = { type: 'SubCounterRemoved'; payload: EntryLog }
-type EntriesRecordedEvent = { type: 'EntriesRecorded'; payload: EntryLog }
-type SubCounterBatchUpdatedEvent = { type: 'SubCounterBatchUpdated'; payload: EntryLog }
-type SubCounterBatchDeletedEvent = { type: 'SubCounterBatchDeleted'; payload: EntryLog }
 type EntryRecordedEvent = { type: 'EntryRecorded'; payload: { entryId: EntryId; adults: number; children: number; recordedAt: number } }
 type EntryCorrectedEvent = { type: 'EntryCorrected'; payload: { entryId: EntryId; adults: number; children: number } }
 type EntryDeletedEvent = { type: 'EntryDeleted'; payload: { entryId: EntryId } }
@@ -125,11 +98,6 @@ type FestEvent =
   | RegistrationUpdatedEvent
   | RegistrationCancelledEvent
   | ActivityDeletedEvent
-  | SubCounterAddedEvent
-  | SubCounterRemovedEvent
-  | EntriesRecordedEvent
-  | SubCounterBatchUpdatedEvent
-  | SubCounterBatchDeletedEvent
   | EntryRecordedEvent
   | EntryCorrectedEvent
   | EntryDeletedEvent
@@ -168,13 +136,6 @@ function applyEvent(state: StoredState, event: FestEvent): StoredState {
         ),
       }
 
-    case 'SubCounterAdded':
-    case 'SubCounterRemoved':
-    case 'EntriesRecorded':
-    case 'SubCounterBatchUpdated':
-    case 'SubCounterBatchDeleted':
-      return { ...state, entryLog: event.payload }
-
     case 'EntryRecorded': {
       const { entryId, adults, children, recordedAt } = event.payload
       return { ...state, entries: insertByClickTime(state.entries, { id: entryId, adults, children, recordedAt }) }
@@ -188,6 +149,7 @@ function applyEvent(state: StoredState, event: FestEvent): StoredState {
     case 'EntryDeleted':
       return { ...state, entries: state.entries.filter((e) => e.id !== event.payload.entryId) }
 
+    // Unknown or retired events (the old sub-counter ones among them) are skipped on replay.
     default:
       return state
   }

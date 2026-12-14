@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest'
 import { FestProjection } from './FestProjection'
 import { EventStore } from '../EventStore'
 import { Activity } from '../../fest/domain/model/Activity'
-import { EntryLog } from '../../fest/domain/model/EntryLog'
 import { TimeWindow } from '../../fest/domain/model/TimeWindow'
 
 describe('FestProjection', () => {
@@ -10,7 +9,8 @@ describe('FestProjection', () => {
     const store = new EventStore(':memory:')
     const state = new FestProjection(store).rebuild()
     expect(state.activities).toEqual([])
-    expect(state.entryLog).toBeNull()
+    expect(state.entries).toEqual([])
+    expect(state).not.toHaveProperty('entryLog')
   })
 
   it('adds activity from ActivityCreated', () => {
@@ -41,14 +41,20 @@ describe('FestProjection', () => {
     expect(state.activities[0].name).toBe('Super Escape')
   })
 
-  it('tracks entryLog from SubCounterAdded', () => {
+  it('replays a journal holding old sub-counter events: they are ignored, only the new entry shows', () => {
     const store = new EventStore(':memory:')
-    const log = EntryLog.create('edition-2024')
-    log.addSubCounter('Samedi')
-    store.append({ id: '1', module: 'fest', type: 'SubCounterAdded', aggregateId: log.id, payload: log.toJSON(), occurredAt: new Date().toISOString() })
+    const log = { id: 'log-1', editionId: 'edition-2024', subCounters: [{ id: 'sc-1', label: 'Samedi', batches: [] as unknown[] }] }
+    const withBatch = { ...log, subCounters: [{ ...log.subCounters[0], batches: [{ id: 'b-1', adults: 5, children: 2, families: 1, timestamp: 1 }] }] }
+    const at = '2026-07-04T14:00:00.000Z'
+    store.append({ id: '1', module: 'fest', type: 'SubCounterAdded', aggregateId: 'log-1', payload: log, occurredAt: at })
+    store.append({ id: '2', module: 'fest', type: 'EntriesRecorded', aggregateId: 'log-1', payload: withBatch, occurredAt: at })
+    store.append({ id: '3', module: 'fest', type: 'SubCounterBatchUpdated', aggregateId: 'log-1', payload: withBatch, occurredAt: at })
+    store.append({ id: '4', module: 'fest', type: 'SubCounterBatchDeleted', aggregateId: 'log-1', payload: log, occurredAt: at })
+    store.append({ id: '5', module: 'fest', type: 'SubCounterRemoved', aggregateId: 'log-1', payload: { ...log, subCounters: [] }, occurredAt: at })
+    store.append({ id: '6', module: 'fest', type: 'EntryRecorded', aggregateId: 'entries', payload: { entryId: 'e-1', adults: 2, children: 1, recordedAt: 42 }, occurredAt: at })
     const state = new FestProjection(store).rebuild()
-    expect(state.entryLog).not.toBeNull()
-    expect(state.entryLog!.subCounters).toHaveLength(1)
+    expect(state.entries).toEqual([{ id: 'e-1', adults: 2, children: 1, recordedAt: 42 }])
+    expect(state).not.toHaveProperty('entryLog')
   })
 
   describe('entries', () => {

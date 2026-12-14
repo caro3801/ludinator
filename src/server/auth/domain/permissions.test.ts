@@ -45,6 +45,12 @@ describe('canExecute', () => {
       expect(canExecute('admin', 'fest', action)).toBe(true)
     }
   })
+  it('the old sub-counter actions are gone: denied by default', () => {
+    for (const action of ['AddSubCounter', 'RemoveSubCounter', 'RecordSubCounterEntries', 'UpdateSubCounterBatch', 'DeleteSubCounterBatch']) {
+      expect(canExecute('admin', 'fest', action)).toBe(false)
+      expect(canExecute('staff', 'fest', action)).toBe(false)
+    }
+  })
   it('denies unknown actions and prototype keys', () => {
     expect(canExecute('admin', 'crew', 'Inconnue')).toBe(false)
     expect(canExecute('admin', 'constructor', 'toString')).toBe(false)
