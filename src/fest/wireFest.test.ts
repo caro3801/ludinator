@@ -148,7 +148,7 @@ describe('wireFest', () => {
     ws.rejectionHandlers.forEach(h => h({ module: 'fest', action: 'CancelRegistration', error: 'boom', payload: refused.payload }))
     expect(screen.toast).not.toHaveBeenCalled()
     ws.rejectionHandlers.forEach(h => h({ module: 'fest', action: 'RegisterToActivity', error: 'Slot not found: s1', id: refused.id, payload: refused.payload }))
-    expect(screen.toast).toHaveBeenCalledWith({ message: "Cet élément n'existe plus." })
+    expect(screen.toast).toHaveBeenCalledWith({ message: "Jade non inscrit·e : cet élément n'existe plus." })
     expect(pendingText(screen)).not.toContain('à envoyer')
   })
 })

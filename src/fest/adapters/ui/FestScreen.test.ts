@@ -277,9 +277,15 @@ describe('FestScreen › Programme', () => {
     screen.queue = []
     screen.registrationRefused({ error: 'Slot not found: tournoi-dim-15', payload })
     expect(screen.querySelector('details[data-slot-id="tournoi-dim-15"]')).toBeNull()
-    expect(screen.toast).toHaveBeenCalledWith({ message: "Cet élément n'existe plus." })
+    expect(screen.toast).toHaveBeenCalledWith({ message: "Jade non inscrit·e : cet élément n'existe plus." })
     screen.registrationRefused({ error: 'forbidden', payload })
     expect(screen.toast).toHaveBeenCalledTimes(1)
+  })
+
+  it('a refused registration without a name in its payload keeps the plain refusal message', () => {
+    const screen = mount()
+    screen.registrationRefused({ error: 'Slot not found: tournoi-dim-15', payload: { registrationId: 'r-q' } })
+    expect(screen.toast).toHaveBeenCalledWith({ message: "Cet élément n'existe plus." })
   })
 
   it('searching « ines » keeps only Tournoi samedi, open on Inès', () => {

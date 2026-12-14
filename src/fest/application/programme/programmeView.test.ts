@@ -3,7 +3,7 @@ import { fixtureEditionDays, fixtureFest } from './fixtureFest'
 import { programmeView } from './programmeView'
 import { toFestView } from './FestView'
 import { withoutPendingFest } from './withoutPending'
-import { festRefusalMessage } from './festRefusals'
+import { festRefusalMessage, registrationRefusalMessage } from './festRefusals'
 
 const none = { days: new Set<string>(), search: '' }
 const before = new Date(2026, 6, 4, 8, 0)
@@ -154,5 +154,22 @@ describe('festRefusalMessage', () => {
     expect(msg('Registrations changed since the deletion was decided')).toBe("Les inscriptions ont changé entre-temps : rien n'a été supprimé.")
     expect(msg('boom')).toBe('Action impossible.')
     expect(festRefusalMessage('forbidden')).toBeNull()
+  })
+})
+
+describe('registrationRefusalMessage', () => {
+  it('names the person, then the reason as one sentence', () => {
+    expect(registrationRefusalMessage('Léa', new Error('Slot not found: s-1'))).toBe("Léa non inscrit·e : cet élément n'existe plus.")
+    expect(registrationRefusalMessage('Léa', new Error('boom'))).toBe('Léa non inscrit·e : action impossible.')
+  })
+
+  it('keeps a refusal that needs no message silent', () => {
+    expect(registrationRefusalMessage('Léa', new Error('forbidden'))).toBeNull()
+    expect(registrationRefusalMessage('Léa', new Error('Registration already exists'))).toBeNull()
+  })
+
+  it('without a name, falls back to the plain refusal message', () => {
+    expect(registrationRefusalMessage(null, new Error('Slot not found: s-1'))).toBe("Cet élément n'existe plus.")
+    expect(registrationRefusalMessage('  ', new Error('Slot not found: s-1'))).toBe("Cet élément n'existe plus.")
   })
 })

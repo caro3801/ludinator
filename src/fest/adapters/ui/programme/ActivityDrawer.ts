@@ -338,10 +338,15 @@ export class ActivityDrawer extends HTMLElement {
   private slotWarning(): string | undefined {
     const editing = this.editing
     const slot = editing?.kind === 'slot' ? this.activity?.slots.find(s => s.id === editing.slotId) : undefined
-    const people = slot?.registrations.length ?? 0
-    return people === 0 ? undefined
-      : people === 1 ? '1 personne inscrite ne sera pas prévenue.'
-      : `${people} personnes inscrites ne seront pas prévenues.`
+    const registrations = slot?.registrations ?? []
+    const waitlisted = registrations.filter(r => r.waitlisted).length
+    const registered = registrations.length - waitlisted
+    if (registrations.length === 0) return undefined
+    const who = [
+      registered === 0 ? null : registered === 1 ? '1 inscrit·e' : `${registered} inscrit·es`,
+      waitlisted === 0 ? null : `${waitlisted} en attente`,
+    ].filter(part => part !== null).join(', ')
+    return registrations.length === 1 ? `${who} ne sera pas prévenu·e.` : `${who} ne seront pas prévenu·es.`
   }
 
   /** The open form, built once per editing (typing, focus and an open picker survive broadcasts). */

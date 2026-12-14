@@ -614,6 +614,20 @@ describe('WsClient identified connection', () => {
     }
   })
 
+  it('a replayed command the server had already applied (duplicate ack) is a success: dequeued, never reported as refused', async () => {
+    queueCommand('q1', 'CreatePost')
+    const { client, ws } = await connected()
+    const rejected = vi.fn()
+    client.onCommandRejected(rejected)
+    receive(ws, { type: 'auth', ok: true, user })
+    await flush()
+
+    receive(ws, { id: 'q1', ok: true, duplicate: true })
+    await flush()
+    expect(rejected).not.toHaveBeenCalled()
+    expect(readQueue()).toEqual([])
+  })
+
   it('replays a command that was in flight when the socket closed, and settles its caller', async () => {
     vi.useFakeTimers()
     try {

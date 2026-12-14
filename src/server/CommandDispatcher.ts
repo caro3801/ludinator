@@ -81,9 +81,12 @@ export class CommandDispatcher {
       ws.send(JSON.stringify({ id: command.id, ok: false, error: `Unknown module: ${module}` }))
       return
     }
+    // The command id is the event id: a command already stored (replayed after a lost ack) is a success.
+    if (this.#acknowledgeDuplicate(ws, command.id)) return
     try {
       const { effects, ...domainEvent } = await handler.execute(command.action, command.payload, actor)
-      // Use command.id as event id for idempotency - same command won't create duplicate events
+      // The same id may have been stored while the handler ran; checked and appended with no await between.
+      if (this.#acknowledgeDuplicate(ws, command.id)) return
       this.#store.append({ ...domainEvent, id: command.id }, effects)
       ws.send(JSON.stringify({ id: command.id, ok: true }))
       const state = this.#projections[module].rebuild()
@@ -95,6 +98,13 @@ export class CommandDispatcher {
       const error = err as Error
       ws.send(JSON.stringify({ id: command.id, ok: false, error: error.message }))
     }
+  }
+
+  /** Answers an idempotent success, without running anything, when the command was already applied. */
+  #acknowledgeDuplicate(ws: MessageSink, id: EventId): boolean {
+    if (!this.#store.has(id)) return false
+    ws.send(JSON.stringify({ id, ok: true, duplicate: true }))
+    return true
   }
 
   /**

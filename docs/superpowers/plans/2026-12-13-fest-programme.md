@@ -33,7 +33,7 @@
 ## Review Focus
 
 1. **Deux téléphones hors ligne inscrivent chacun quelqu'un sur la dernière place.** Au retour du réseau, la seconde inscription arrivée est en attente (rang 1) ; l'écran qui la croyait inscrite affiche le toast « Léa est en liste d'attente (1re) pour Tournoi 15:00 ». Tests : Task 4 (domaine), Task 9 (toast).
-2. **Une commande de la file hors ligne est rejouée deux fois** (même id). Le second envoi est refusé, aucune inscription en double, **aucun nom orphelin** dans `person_names`. Tests : Task 2 (transaction), Task 4 (handler).
+2. **Une commande de la file hors ligne est rejouée deux fois** (même id). Le second envoi est refusé, aucune inscription en double, **aucun nom orphelin** dans `person_names`. Tests : Task 2 (transaction), Task 4 (handler). *Remplacé par la décision du 2026-12-14 : le second envoi reçoit un succès idempotent (`{ id, ok: true, duplicate: true }`) sans réexécuter le handler ; toujours aucune inscription en double ni nom orphelin.*
 3. **Désinscription puis « Annuler » alors qu'une personne est montée entre-temps.** La personne réinscrite passe en attente en dernière position ; la personne montée reste inscrite. Tests : Task 4, Task 9.
 4. **Crew est réinitialisé (jours vidés) alors que des créneaux Fest existent.** Les créneaux restent visibles, groupés sous leur nom de jour sans date ; en créer un nouveau est refusé (« Indique d'abord les jours du festival. ») ; retirer un jour qui porte des créneaux Fest est refusé. Tests : Task 3, Task 7.
 5. **Réinitialisation d'un module puis rechargement.** Les événements d'avant la réinitialisation restent dans la base mais n'apparaissent plus dans l'état ; pour Fest, les noms sont effacés. Tests : Task 2.
@@ -126,7 +126,7 @@ Déplacement sans changement de comportement, pour que Fest réutilise sans impo
   - sans max → toujours inscrite ;
   - « Annuler » (= nouvelle `RegisterToActivity` avec un nouvel id) après une montée → la personne revient en attente, dernière ;
   - aucun événement stocké ne contient la chaîne « Léa » (requête SQL `payload LIKE '%Léa%'` → 0 ligne) ; l'état projeté montre `personName: 'Léa'` ;
-  - même commande rejouée (même id) → refus, une seule inscription, `person_names` ne contient qu'un nom ;
+  - même commande rejouée (même id) → succès idempotent (`duplicate: true`, décision du 2026-12-14), une seule inscription, `person_names` ne contient qu'un nom ;
   - payload sans `registrationId` → `bad-request` ;
   - ancien journal avec `personName` dans l'instantané → l'inscription se rejoue avec `personName: null` ;
   - intégration WebSocket : deux clients, inscription sur la dernière place puis une seconde → la seconde est `waitlisted`, `rank: 1`.
@@ -228,16 +228,16 @@ Déplacement sans changement de comportement, pour que Fest réutilise sans impo
 **Interfaces:**
 - `ProgrammeFiltersBar` : puces de jours (comme le Planning Crew, sans « À compléter ») et champ de recherche « Rechercher une personne ou une activité ».
 - Ligne de créneau : « 15:00–17:00 · Tournoi », lieu en meta, `ds-status` avec `fill` (`tone="warning"` quand complet), `warning` s'il existe, classe de ligne passée + « Terminé » si `past` (toujours actionnable) ; bouton « Inscrire » (`aria-label` « Inscrire sur Tournoi samedi 15:00–17:00 ») qui ouvre **sous le créneau** un champ « Nom » + « Valider » + « Fermer » ; liste des personnes dans un `ds-disclosure` « 2 inscrit·es · 2 en attente » avec, par personne, son état, « Corriger » et « Désinscrire ».
-- Inscription : `registrationId = generateId()`, `send('RegisterToActivity', { activityId, slotId, registrationId, personName })` ; si le même nom (sans accents ni casse) est déjà sur le créneau, l'envoi attend une confirmation inline « Léa est déjà inscrite sur ce créneau, l'inscrire quand même ? » (« Inscrire quand même » / « Annuler »). Après envoi, le champ se vide et garde le focus (enchaîner les noms d'une famille).
-- Désinscription : envoi immédiat de `CancelRegistration`, toast « Léa désinscrite » avec « Annuler » → `RegisterToActivity` avec le même nom et un **nouvel** `registrationId`.
+- Inscription : `registrationId = generateId()`, `send('RegisterToActivity', { activityId, slotId, registrationId, personName })` ; si le même nom (sans accents ni casse) est déjà sur le créneau, l'envoi attend une confirmation inline « Léa est déjà inscrit·e sur ce créneau, l'inscrire quand même ? » (« Inscrire quand même » / « Annuler »). Après envoi, le champ se vide et garde le focus (enchaîner les noms d'une famille).
+- Désinscription : envoi immédiat de `CancelRegistration`, toast « Léa désinscrit·e » avec « Annuler » → `RegisterToActivity` avec le même nom et un **nouvel** `registrationId`.
 - Correction : champ inline prérempli → `UpdateRegistration`.
-- `PendingRegistrations` (module pur + petit état) : lignes « à envoyer » = `ws.pendingCommands()` filtrées sur `fest/RegisterToActivity` dont le `registrationId` n'est pas encore dans l'état (relu à chaque `onConnectionChange` et à chaque état ; garde les ids accusés jusqu'à ce que l'état les contienne, pour éviter le clignotement) ; chaque ligne « à envoyer » montre le nom tapé et l'état « à envoyer ». Quand un `registrationId` suivi localement apparaît `waitlisted` dans l'état, toast **une fois** « Léa est en liste d'attente (1re) pour Tournoi 15:00 », puis l'id est oublié. Refus d'une inscription en file → la ligne disparaît et toast `festRefusalMessage` (sauf `null`).
+- `PendingRegistrations` (module pur + petit état) : lignes « à envoyer » = `ws.pendingCommands()` filtrées sur `fest/RegisterToActivity` dont le `registrationId` n'est pas encore dans l'état (relu à chaque `onConnectionChange` et à chaque état ; garde les ids accusés jusqu'à ce que l'état les contienne, pour éviter le clignotement) ; chaque ligne « à envoyer » montre le nom tapé et l'état « à envoyer ». Quand un `registrationId` suivi localement apparaît `waitlisted` dans l'état, toast **une fois** « Léa est en liste d'attente (1re) pour Tournoi 15:00 », puis l'id est oublié. Refus d'une inscription en file → la ligne disparaît et toast `registrationRefusalMessage` (sauf `null`) : « Léa non inscrit·e : cet élément n'existe plus. », ou le seul `festRefusalMessage` sans nom (décision du 2026-12-14).
 
 - [ ] **Step 1: Tests**
   - « Inscrire » ouvre le champ sous le bon créneau ; « Valider » envoie `RegisterToActivity` avec les 4 champs et un `registrationId` non vide ; le champ se vide et garde le focus ;
   - nom vide → erreur « Indique un nom. » sous le champ, rien envoyé ;
   - doublon « lea » sur un créneau où « Léa » est inscrite → confirmation affichée, rien envoyé ; « Inscrire quand même » envoie ;
-  - « Désinscrire » envoie `CancelRegistration` puis toast « Léa désinscrite » ; « Annuler » envoie `RegisterToActivity` avec « Léa » et un id différent ;
+  - « Désinscrire » envoie `CancelRegistration` puis toast « Léa désinscrit·e » ; « Annuler » envoie `RegisterToActivity` avec « Léa » et un id différent ;
   - hors ligne : une inscription en file apparaît « à envoyer » ; à l'arrivée d'un état où elle est `waitlisted` rang 1 → toast exact « Léa est en liste d'attente (1re) pour Tournoi 15:00 », une seule fois ;
   - recherche « ines » → seul le créneau Tournoi samedi, disclosure ouvert sur Inès « en attente (1re) » ;
   - créneau passé : « Terminé » visible et « Inscrire » toujours actif ;
@@ -255,7 +255,7 @@ Déplacement sans changement de comportement, pour que Fest réutilise sans impo
 **Interfaces:**
 - Admin : bouton « Nouvelle activité » en tête du Programme, « Modifier » par activité (`aria-label` « Modifier Tournoi »), qui ouvrent un `ds-drawer` (titre « Nouvelle activité » / nom de l'activité), même mécanique que `PostDrawer` (enregistrement à la sortie du champ, erreur sous le champ, adoption de l'id après `CreateActivity`, « Cette activité n'existe plus. » si elle disparaît, retour du focus à l'ouverture).
 - Champs : « Nom », « Lieu » ; créneaux : liste « samedi · 15:00–17:00 · max 20 », « Modifier », « Supprimer » ; « Ajouter un créneau » ; formulaire : « Jour » (liste des jours du festival), « Début », « Fin », « Maximum (facultatif) », « Minimum (facultatif) » ; validation locale : heures, fin après début, entiers ≥ 1, minimum ≤ maximum (« Le minimum doit être inférieur ou égal au maximum. »).
-- Modifier un créneau qui a des inscrit·es : avertissement `ds-notice--warning` « 3 personnes inscrites ne seront pas prévenues. » au-dessus de « Enregistrer ».
+- Modifier un créneau qui a des inscrit·es : avertissement `ds-notice--warning` « 3 inscrit·es, 2 en attente ne seront pas prévenu·es. » au-dessus de « Enregistrer » (liste d'attente comptée à part, omise si vide ; décision du 2026-12-14).
 - Sans jours du festival : notice « Indique d'abord les jours du festival. » + lien « Configurer l'édition » vers `/admin.html#edition`, pas d'ajout de créneau.
 - Suppression d'un créneau ou d'une activité : différée (`PendingDeletions`, Task 1) ; toast « Créneau supprimé · 3 inscriptions » / « Activité supprimée · 5 inscriptions » (sans inscription : « Créneau supprimé » / « Activité supprimée ») avec « Annuler » ; `pagehide` envoie ce qui attend.
 

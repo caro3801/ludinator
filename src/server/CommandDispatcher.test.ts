@@ -112,7 +112,7 @@ describe('CommandDispatcher', () => {
       expect(JSON.stringify(stored)).not.toContain('Léa')
     })
 
-    it('a replayed command id is refused and leaves no orphan name', async () => {
+    it('a replayed command id is acknowledged as a success without running the handler again', async () => {
       const spy = vi.spyOn(FestCommandHandler.prototype, 'execute')
         .mockImplementationOnce(() => withEffects('Léa', 'r-1') as unknown as ReturnType<FestCommandHandler['execute']>)
         .mockImplementationOnce(() => withEffects('Tom', 'r-2') as unknown as ReturnType<FestCommandHandler['execute']>)
@@ -121,11 +121,46 @@ describe('CommandDispatcher', () => {
       await dispatcher.handle(fakeWs, { id: 'cmd-d', module: 'fest', action: 'Probe', payload: {} }, new Set([fakeWs]), ADMIN)
       send.mockClear()
       await dispatcher.handle(fakeWs, { id: 'cmd-d', module: 'fest', action: 'Probe', payload: {} }, new Set([fakeWs]), ADMIN)
+      const calls = spy.mock.calls.length
       spy.mockRestore()
 
-      expect(JSON.parse(send.mock.calls[0][0] as string)).toMatchObject({ id: 'cmd-d', ok: false })
+      expect(calls).toBe(1)
+      expect(send.mock.calls.map(([m]) => JSON.parse(m as string))).toEqual([{ id: 'cmd-d', ok: true, duplicate: true }])
       expect(store.personNames().has('r-2')).toBe(false)
       expect(store.replayModule('fest')).toHaveLength(1)
+    })
+
+    it('a command whose id was stored while its handler ran is acknowledged as a duplicate, not appended twice', async () => {
+      let release: () => void = () => {}
+      const gate = new Promise<void>((resolve) => { release = resolve })
+      const spy = vi.spyOn(FestCommandHandler.prototype, 'execute')
+        // The dispatcher awaits the handler: an async one lets another command run meanwhile.
+        .mockImplementationOnce((async () => { await gate; return withEffects('Tom', 'r-2') }) as never)
+        .mockImplementationOnce(() => withEffects('Léa', 'r-1') as never)
+      const slow = vi.fn()
+      const fast = vi.fn()
+      const first = dispatcher.handle({ send: slow }, { id: 'cmd-r', module: 'fest', action: 'Probe', payload: {} }, [], ADMIN)
+      await dispatcher.handle({ send: fast }, { id: 'cmd-r', module: 'fest', action: 'Probe', payload: {} }, [], ADMIN)
+      release()
+      await first
+      spy.mockRestore()
+
+      expect(JSON.parse(fast.mock.calls[0][0] as string)).toEqual({ id: 'cmd-r', ok: true })
+      expect(slow.mock.calls.map(([m]) => JSON.parse(m as string))).toEqual([{ id: 'cmd-r', ok: true, duplicate: true }])
+      expect(store.personNames().has('r-2')).toBe(false)
+      expect(store.replayModule('fest')).toHaveLength(1)
+    })
+
+    it('a store failure other than a duplicate id is still refused', async () => {
+      const spy = vi.spyOn(FestCommandHandler.prototype, 'execute')
+        .mockImplementation(() => withEffects('Léa', 'r-1') as never)
+      const append = vi.spyOn(store, 'append').mockImplementation(() => { throw new Error('disk I/O error') })
+      const send = vi.fn()
+      await dispatcher.handle({ send }, { id: 'cmd-f', module: 'fest', action: 'Probe', payload: {} }, [], ADMIN)
+      spy.mockRestore()
+      append.mockRestore()
+
+      expect(JSON.parse(send.mock.calls[0][0] as string)).toEqual({ id: 'cmd-f', ok: false, error: 'disk I/O error' })
     })
   })
 })

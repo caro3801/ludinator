@@ -77,7 +77,7 @@ Après le festival, la **Fréquentation par heure** sert à anticiper les besoin
 - Créneaux **passés** estompés (classe du design system ajoutée au plan 3 Crew), mais **toujours ouverts** : les activités se décalent dans la réalité, on peut inscrire, désinscrire et la liste d'attente monte même après l'heure de fin (décision de l'utilisatrice).
 - **Un nom = une place** : pour une famille de 3 enfants, on tape 3 noms (décision de l'utilisatrice).
 - **Rang d'attente = ordre d'arrivée au serveur** : une inscription faite hors ligne et synchronisée plus tard passe derrière celles arrivées entre-temps ; personne d'affiché·e « inscrit·e » n'est jamais rétrogradé·e.
-- **Homonymes acceptés** (deux Léa différentes existent), mais l'écran prévient avant d'envoyer : « Léa est déjà inscrite sur ce créneau, l'inscrire quand même ? ».
+- **Homonymes acceptés** (deux Léa différentes existent), mais l'écran prévient avant d'envoyer : « Léa est déjà inscrit·e sur ce créneau, l'inscrire quand même ? ».
 - **« Annuler » après une désinscription** réinscrit la personne avec les mêmes contrôles (même règle que « Mes créneaux ») : si quelqu'un est monté entre-temps, elle passe en attente.
 
 ### 5.3 Configuration des activités (admin)
@@ -85,7 +85,7 @@ Après le festival, la **Fréquentation par heure** sert à anticiper les besoin
 - Panneau activité : nom, lieu (modifiable), liste de ses créneaux ; ajouter, modifier, supprimer un créneau ; supprimer l'activité.
 - Créneau : **jour** (liste des jours du festival uniquement), début, fin, **max** (facultatif), **min** (facultatif, conservé : « il manque N » en avertissement).
 - **Invariant jours du festival** (même règle que Crew §5.4) : un créneau Fest ne peut être que sur un jour du festival ; sans jour configuré, création refusée avec « Indique d'abord les jours du festival. ». Les jours du festival restent ceux d'Admin › Édition (mêmes jours pour Crew et Fest).
-- Modifier le jour ou les heures d'un créneau qui a des inscrit·es est permis, avec l'avertissement « N personnes ne seront pas prévenues ». Retirer le max fait monter toute la liste d'attente en une fois.
+- Modifier le jour ou les heures d'un créneau qui a des inscrit·es est permis, avec l'avertissement « N inscrit·es, M en attente ne seront pas prévenu·es » (la partie « en attente » omise s'il n'y en a pas). Retirer le max fait monter toute la liste d'attente en une fois.
 - **Jours partagés avec Crew** : Fest stocke le jour comme Crew (nom du jour, « samedi ») et la date vient des jours du festival. Retirer un jour du festival qui porte encore des créneaux Fest est refusé, comme pour Crew (« Ce jour a encore N créneaux… ») : le serveur donne à chaque gestionnaire de commandes un accès en lecture aux jours du festival et aux créneaux de l'autre module. Après une réinitialisation de Crew (jours vidés), les créneaux Fest existants s'affichent sous leur nom de jour, sans date (rejeu tolérant, comme Crew).
 - Supprimer un créneau ou une activité qui a des inscriptions : suppression différée avec toast « Annuler » (même règle que les suppressions du Planning Crew), le toast dit combien d'inscriptions disparaissent.
 

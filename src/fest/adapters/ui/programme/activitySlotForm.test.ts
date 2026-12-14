@@ -47,9 +47,9 @@ describe('activitySlotForm', () => {
   })
 
   it('shows the warning above the save button', () => {
-    const form = activitySlotForm({ days, draft: draft(), errors: {}, submitLabel: 'Enregistrer', warning: '3 personnes inscrites ne seront pas prévenues.', onSubmit: vi.fn(), onCancel: vi.fn() })
+    const form = activitySlotForm({ days, draft: draft(), errors: {}, submitLabel: 'Enregistrer', warning: '3 inscrit·es ne seront pas prévenu·es.', onSubmit: vi.fn(), onCancel: vi.fn() })
     const notice = form.root.querySelector('.ds-notice--warning')!
-    expect(notice.textContent).toContain('3 personnes inscrites ne seront pas prévenues.')
+    expect(notice.textContent).toContain('3 inscrit·es ne seront pas prévenu·es.')
     const save = form.root.querySelector('[data-key="slot-save"]')!
     expect(notice.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })

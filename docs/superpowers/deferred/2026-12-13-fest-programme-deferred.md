@@ -10,13 +10,14 @@ Plan : `docs/superpowers/plans/2026-12-13-fest-programme.md` (branche `fest-prog
 - SQLite `secure_delete` est activé : un nom effacé ne reste pas lisible dans le fichier.
 - Les événements sont rejoués dans l'ordre d'ajout, plus dans l'ordre de l'horloge du serveur.
 
-## À trancher par l'utilisatrice
-- Une commande déjà appliquée puis rejouée (accusé de réception perdu) est affichée comme refusée, sauf l'inscription. Le plan dit qu'un id rejoué est refusé ; un accusé « déjà fait » silencieux serait plus juste pour l'écran.
-- Les textes « {nom} est déjà inscrit·e sur ce créneau, l'inscrire quand même ? » et « {nom} désinscrit·e » diffèrent légèrement des textes exacts de la spec.
-- Le toast d'une inscription refusée ne dit pas qui ni sur quel créneau.
-- L'avertissement de modification d'un créneau compte les personnes en liste d'attente comme « personnes inscrites ».
-- Le sélecteur de section de Fest sort de l'écran quand le Programme est long.
-- AGENTS.md dit encore que tout l'état vient des événements ; le registre `person_names` et `EventEffects` n'y sont pas documentés.
+## Tranché le 2026-12-14
+- **Commande rejouée déjà appliquée** (accusé perdu) : le serveur répond un succès idempotent `{ id, ok: true, duplicate: true }` sans réexécuter la commande ni diffuser ; l'écran la traite comme acceptée (b1423a6).
+- **Avertissement de modification d'un créneau** : la liste d'attente est comptée à part, « 3 inscrit·es, 2 en attente ne seront pas prévenu·es. » (singulier « 1 inscrit·e ne sera pas prévenu·e. », partie « en attente » omise si vide) (443dcb5).
+- **Toast d'une inscription en file refusée** : il nomme la personne, brièvement, « Léa non inscrit·e : cet élément n'existe plus. » ; sans nom, le message de refus seul (d35fe05).
+- **Textes inclusifs** gardés : « Léa est déjà inscrit·e sur ce créneau, l'inscrire quand même ? » et « Léa désinscrit·e » ; spec et plan mis à jour (bc053f8).
+- **AGENTS.md** documente l'exception du registre `person_names` et `EventEffects` (bc053f8).
+- **Sélecteur de section de Fest** : il défile avec le Programme et sort de l'écran quand celui-ci est long. Gardé ainsi pour l'instant (comme Crew ; chaque appareil reste sur sa dernière vue). À revoir si ça gêne au festival : le rendre collant sous la barre du haut, d'abord dans le design system, puis pour Fest et Crew.
+- **Messages pour lecteur d'écran** validés tels quels : « Léa ajouté·e », « Léa à envoyer », « N créneaux », « Aucun créneau ne correspond à ta recherche. ».
 
 ## Comportement et accessibilité
 - « Désinscrire » ou « Corriger » hors ligne n'affiche pas d'état « à envoyer » ; un second appui plus tard donne « Cet élément n'existe plus. »

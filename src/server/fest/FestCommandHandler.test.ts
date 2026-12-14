@@ -302,7 +302,7 @@ describe('FestCommandHandler', () => {
       expect(store.personNames().get('lea')).toBe('Léa')
     })
 
-    it('the same command replayed (same id) is refused: one registration, one name', async () => {
+    it('the same command replayed (same id) is an idempotent success: one registration, one name', async () => {
       const ids = tournoi(null)
       const dispatcher = new CommandDispatcher(store)
       const sent: string[] = []
@@ -310,8 +310,7 @@ describe('FestCommandHandler', () => {
       const command = { id: 'queued-1', module: 'fest', action: 'RegisterToActivity', payload: { ...ids, registrationId: 'lea', personName: 'Léa' } }
       await dispatcher.handle(ws, command, [], ADMIN)
       await dispatcher.handle(ws, command, [], ADMIN)
-      const acks = sent.map(m => JSON.parse(m) as { ok: boolean })
-      expect(acks.map(a => a.ok)).toEqual([true, false])
+      expect(sent.map(m => JSON.parse(m))).toEqual([{ id: 'queued-1', ok: true }, { id: 'queued-1', ok: true, duplicate: true }])
       expect(projection.rebuild().activities[0].slots[0].registrations).toHaveLength(1)
       expect([...store.personNames().entries()]).toEqual([['lea', 'Léa']])
     })
