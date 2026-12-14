@@ -88,9 +88,9 @@ type FestDomainEvent = {
 type CreateActivityPayload = { name: string; location?: string | null }
 type UpdateActivityLocationPayload = { activityId: ActivityId; location: string | null }
 type UpdateSlotInActivityPayload = { activityId: ActivityId; slotId: FestSlotId; day: string; startTime: string; endTime: string; min: number | null; max: number | null }
-type RemoveSlotFromActivityPayload = { activityId: ActivityId; slotId: FestSlotId }
+type RemoveSlotFromActivityPayload = { activityId: ActivityId; slotId: FestSlotId; registrationIds: RegistrationId[] }
 type UpdateActivityNamePayload = { activityId: ActivityId; name: string }
-type DeleteActivityPayload = { activityId: ActivityId }
+type DeleteActivityPayload = { activityId: ActivityId; registrationIds: RegistrationId[] }
 type AddSlotToActivityPayload = { activityId: ActivityId; day: string; startTime: string; endTime: string; min?: number | null; max?: number | null }
 type RegisterToActivityPayload = { activityId: ActivityId; slotId: FestSlotId; registrationId: RegistrationId; personName: string }
 type CancelRegistrationPayload = { activityId: ActivityId; slotId: FestSlotId; registrationId: RegistrationId }
@@ -170,7 +170,7 @@ export class FestCommandHandler {
         const p = payload as RemoveSlotFromActivityPayload
         const activity = state.activities.find((a) => a.id === p.activityId)
         if (!activity) throw new Error(`Activity not found: ${p.activityId}`)
-        const { event, registrationIds } = new RemoveSlotFromActivity().execute({ activity, slotId: p.slotId })
+        const { event, registrationIds } = new RemoveSlotFromActivity().execute({ activity, slotId: p.slotId, expectedRegistrationIds: p.registrationIds })
         return { ...event, effects: { deleteNames: registrationIds } }
       }
 
@@ -186,9 +186,9 @@ export class FestCommandHandler {
 
       case 'DeleteActivity': {
         const p = payload as DeleteActivityPayload
-        const event = new DeleteActivity().execute(p)
-        const registrationIds = state.activities.find((a) => a.id === p.activityId)
-          ?.slots.flatMap((slot) => slot.registrations.map((r) => r.id)) ?? []
+        const activity = state.activities.find((a) => a.id === p.activityId)
+        if (!activity) throw new Error(`Activity not found: ${p.activityId}`)
+        const { event, registrationIds } = new DeleteActivity().execute({ activity, expectedRegistrationIds: p.registrationIds })
         return { ...event, effects: { deleteNames: registrationIds } }
       }
 

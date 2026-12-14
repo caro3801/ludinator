@@ -7,6 +7,7 @@ const FRENCH: readonly RegExp[] = [
 ]
 
 const MESSAGES: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^Registrations changed/i, "Les inscriptions ont changé entre-temps : rien n'a été supprimé."],
   [/max below registered count/i, 'Le maximum ne peut pas être inférieur au nombre d\'inscrit·es.'],
   [/ not found(: |$)|^not found/i, 'Cet élément n\'existe plus.'],
   [/^offline$/, 'Hors ligne : réessaie une fois reconnecté·e.'],

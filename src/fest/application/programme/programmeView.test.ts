@@ -133,6 +133,7 @@ describe('festRefusalMessage', () => {
     expect(msg('not found')).toBe("Cet élément n'existe plus.")
     expect(msg('offline')).toBe('Hors ligne : réessaie une fois reconnecté·e.')
     expect(msg('connection-lost')).toBe('Connexion perdue, réessaie.')
+    expect(msg('Registrations changed since the deletion was decided')).toBe("Les inscriptions ont changé entre-temps : rien n'a été supprimé.")
     expect(msg('boom')).toBe('Action impossible.')
     expect(festRefusalMessage('forbidden')).toBeNull()
   })

@@ -66,8 +66,8 @@ export class FestScreen extends HTMLElement {
     toast: o => this.toast(o),
     changed: () => this.update(),
     command: item => item.kind === 'activity'
-      ? { action: 'DeleteActivity', payload: { activityId: item.id } }
-      : { action: 'RemoveSlotFromActivity', payload: { activityId: item.activityId, slotId: item.id } },
+      ? { action: 'DeleteActivity', payload: { activityId: item.id, registrationIds: item.registrationIds } }
+      : { action: 'RemoveSlotFromActivity', payload: { activityId: item.activityId, slotId: item.id, registrationIds: item.registrationIds } },
     refusal: festRefusalMessage,
   })
 

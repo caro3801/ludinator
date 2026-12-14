@@ -228,20 +228,20 @@ describe('ActivityDrawer', () => {
     it('asks for a deferred deletion of a slot, with the registrations it loses', () => {
       const { drawer, deletions } = mount('tournoi')
       ;[...drawer.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Supprimer le créneau samedi 15:00–17:00')!.click()
-      expect(deletions.request).toHaveBeenCalledWith({ kind: 'slot', activityId: 'tournoi', id: 'tournoi-sam-15' }, 'Créneau supprimé · 4 inscriptions')
+      expect(deletions.request).toHaveBeenCalledWith({ kind: 'slot', activityId: 'tournoi', id: 'tournoi-sam-15', registrationIds: ['r-lea', 'r-tom', 'r-ines', 'r-noe'] }, 'Créneau supprimé · 4 inscriptions')
     })
 
     it('says only « Créneau supprimé » for a slot without registration', () => {
       const { drawer, deletions } = mount('tournoi')
       ;[...drawer.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Supprimer le créneau dimanche 15:00–17:00')!.click()
-      expect(deletions.request).toHaveBeenCalledWith({ kind: 'slot', activityId: 'tournoi', id: 'tournoi-dim-15' }, 'Créneau supprimé')
+      expect(deletions.request).toHaveBeenCalledWith({ kind: 'slot', activityId: 'tournoi', id: 'tournoi-dim-15', registrationIds: [] }, 'Créneau supprimé')
     })
   })
 
   it('asks for a deferred deletion of the activity, with its registrations', () => {
     const { drawer, deletions } = mount('tournoi')
     button(drawer, "Supprimer l'activité").click()
-    expect(deletions.request).toHaveBeenCalledWith({ kind: 'activity', id: 'tournoi' }, 'Activité supprimée · 4 inscriptions')
+    expect(deletions.request).toHaveBeenCalledWith({ kind: 'activity', id: 'tournoi', registrationIds: ['r-lea', 'r-tom', 'r-ines', 'r-noe'] }, 'Activité supprimée · 4 inscriptions')
   })
 
   it('says « Cette activité n\'existe plus. » when it disappears', () => {

@@ -79,7 +79,8 @@ describe('validateFestPayload (admin slot and location edits)', () => {
   it('accepts well-formed payloads', () => {
     expect(() => validateFestPayload('UpdateSlotInActivity', SLOT)).not.toThrow()
     expect(() => validateFestPayload('UpdateActivityLocation', { activityId: 'a', location: null })).not.toThrow()
-    expect(() => validateFestPayload('RemoveSlotFromActivity', { activityId: 'a', slotId: 's' })).not.toThrow()
+    expect(() => validateFestPayload('RemoveSlotFromActivity', { activityId: 'a', slotId: 's', registrationIds: ['r'] })).not.toThrow()
+    expect(() => validateFestPayload('DeleteActivity', { activityId: 'a', registrationIds: [] })).not.toThrow()
   })
 
   it('rejects wrong types', () => {
@@ -88,5 +89,9 @@ describe('validateFestPayload (admin slot and location edits)', () => {
     rejects('UpdateSlotInActivity', { ...SLOT, day: 4 })
     rejects('UpdateActivityLocation', { activityId: 'a', location: 4 })
     rejects('RemoveSlotFromActivity', { activityId: 'a' })
+    rejects('RemoveSlotFromActivity', { activityId: 'a', slotId: 's' })
+    rejects('RemoveSlotFromActivity', { activityId: 'a', slotId: 's', registrationIds: [4] })
+    rejects('DeleteActivity', { activityId: 'a' })
+    rejects('DeleteActivity', { activityId: 'a', registrationIds: 'r' })
   })
 })

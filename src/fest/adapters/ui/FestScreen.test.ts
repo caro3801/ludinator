@@ -330,7 +330,7 @@ describe('FestScreen › activity drawer (admin)', () => {
     slotButton(screen, 'Supprimer le créneau dimanche 15:00–17:00').click()
     expect(lastToast(screen).message).toBe('Créneau supprimé')
     lastToast(screen).onClose!('dismiss')
-    expect(sendMock(screen)).toHaveBeenCalledWith('RemoveSlotFromActivity', { activityId: 'tournoi', slotId: 'tournoi-dim-15' })
+    expect(sendMock(screen)).toHaveBeenCalledWith('RemoveSlotFromActivity', { activityId: 'tournoi', slotId: 'tournoi-dim-15', registrationIds: [] })
   })
 
   it('an activity deletion closes the drawer and sends DeleteActivity once the toast closes', () => {
@@ -340,7 +340,7 @@ describe('FestScreen › activity drawer (admin)', () => {
     expect(lastToast(screen).message).toBe('Activité supprimée · 1 inscription')
     expect(byLabel(screen, 'Modifier Quiz')).toBeUndefined()
     lastToast(screen).onClose!('dismiss')
-    expect(sendMock(screen)).toHaveBeenCalledWith('DeleteActivity', { activityId: 'quiz' })
+    expect(sendMock(screen)).toHaveBeenCalledWith('DeleteActivity', { activityId: 'quiz', registrationIds: ['r-zoe'] })
   })
 
   it('pagehide sends what is waiting, once', () => {

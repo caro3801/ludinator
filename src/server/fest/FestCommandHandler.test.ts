@@ -38,8 +38,15 @@ describe('FestCommandHandler', () => {
   })
 
   it('DeleteActivity returns ActivityDeleted', () => {
-    const event = handler.execute('DeleteActivity', { activityId: 'a-1' }, ADMIN)
+    const created = handler.execute('CreateActivity', { name: 'Quiz' }, ADMIN)
+    store.append({ ...created, id: 'c1', occurredAt: new Date().toISOString() })
+    const activityId = projection.rebuild().activities[0].id
+    const event = handler.execute('DeleteActivity', { activityId, registrationIds: [] }, ADMIN)
     expect(event.type).toBe('ActivityDeleted')
+  })
+
+  it('DeleteActivity throws when activity not found', () => {
+    expect(() => handler.execute('DeleteActivity', { activityId: 'x', registrationIds: [] }, ADMIN)).toThrow('Activity not found')
   })
 
   it('AddSlotToActivity throws when activity not found', () => {
@@ -415,15 +422,34 @@ describe('FestCommandHandler', () => {
       run('AddSlotToActivity', { activityId: ids.activityId, day: 'samedi', startTime: '18:00', endTime: '19:00' })
       const other = projection.rebuild().activities[0].slots[1].id
       reg({ activityId: ids.activityId, slotId: other }, 'z', 'Zoé')
-      run('RemoveSlotFromActivity', ids)
+      run('RemoveSlotFromActivity', { ...ids, registrationIds: ['a', 'b'] })
       expect(projection.rebuild().activities[0].slots).toHaveLength(1)
       expect([...store.personNames().entries()]).toEqual([['z', 'Zoé']])
+    })
+
+    it('a slot deletion decided before later registrations (replayed late) is refused and erases no name', () => {
+      const ids = tournoi(null)
+      const decided = { ...ids, registrationIds: [] } // the slot was empty when the admin deleted it
+      reg(ids, 'a', 'Ana'); reg(ids, 'b', 'Bob')
+      expect(() => run('RemoveSlotFromActivity', decided)).toThrow('Registrations changed')
+      expect(slot().registrations.map(r => r.personName)).toEqual(['Ana', 'Bob'])
+      expect(store.personNames().size).toBe(2)
+    })
+
+    it('an activity deletion decided before later registrations (replayed late) is refused and erases no name', () => {
+      const ids = tournoi(null)
+      reg(ids, 'a', 'Ana')
+      const decided = { activityId: ids.activityId, registrationIds: ['a'] }
+      reg(ids, 'b', 'Bob')
+      expect(() => run('DeleteActivity', decided)).toThrow('Registrations changed')
+      expect(projection.rebuild().activities).toHaveLength(1)
+      expect(store.personNames().size).toBe(2)
     })
 
     it('deleting an activity deletes the names of all its registrations', () => {
       const ids = tournoi(null)
       reg(ids, 'a', 'Ana'); reg(ids, 'b', 'Bob')
-      run('DeleteActivity', { activityId: ids.activityId })
+      run('DeleteActivity', { activityId: ids.activityId, registrationIds: ['a', 'b'] })
       expect(store.personNames().size).toBe(0)
     })
 

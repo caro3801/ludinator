@@ -13,9 +13,10 @@ export const HEADING_CHANGE = 'heading-change'
 /** Same bound as the Crew posts' locations. */
 const MAX_LOCATION = 120
 
+/** `registrationIds`: those shown when the deletion was decided; the server refuses it if they changed since. */
 export type ActivityDeletion =
-  | { kind: 'activity'; id: string }
-  | { kind: 'slot'; id: string; activityId: string }
+  | { kind: 'activity'; id: string; registrationIds: string[] }
+  | { kind: 'slot'; id: string; activityId: string; registrationIds: string[] }
 
 export interface ActivityDeletionRequester {
   request(item: ActivityDeletion, message: string): void
@@ -27,7 +28,7 @@ const EMPTY_DRAFT: ActivitySlotDraft = { day: '', startTime: '', endTime: '', ma
 
 const slotLabel = (slot: SlotView): string => `${slot.day} · ${slot.startTime}–${slot.endTime}${slot.max !== null ? ` · max ${slot.max}` : ''}`
 const slotName = (slot: SlotView): string => `${slot.day} ${slot.startTime}–${slot.endTime}`
-const registrations = (slots: readonly SlotView[]): number => slots.reduce((n, s) => n + s.registrations.length, 0)
+const registrationIds = (slots: readonly SlotView[]): string[] => slots.flatMap(s => s.registrations.map(r => r.id))
 const plural = (n: number, one: string, many: string): string => `${n} ${n < 2 ? one : many}`
 
 /** « Créneau supprimé · 3 inscriptions », or the bare message when nobody is registered. */
@@ -125,7 +126,9 @@ export class ActivityDrawer extends HTMLElement {
     this.deleteButton.type = 'button'
     this.deleteButton.addEventListener('click', () => {
       const activity = this.activity
-      if (activity) this.deletions?.request({ kind: 'activity', id: activity.id }, deletionMessage('Activité supprimée', registrations(activity.slots)))
+      if (!activity) return
+      const ids = registrationIds(activity.slots)
+      this.deletions?.request({ kind: 'activity', id: activity.id, registrationIds: ids }, deletionMessage('Activité supprimée', ids.length))
     })
 
     this.missing = el('p', undefined, "Cette activité n'existe plus.")
@@ -336,7 +339,7 @@ export class ActivityDrawer extends HTMLElement {
     del.dataset.key = `slot-del:${slot.id}`
     del.setAttribute('aria-label', `Supprimer le créneau ${name}`)
     del.addEventListener('click', () => this.deletions?.request(
-      { kind: 'slot', activityId: slot.activityId, id: slot.id },
+      { kind: 'slot', activityId: slot.activityId, id: slot.id, registrationIds: registrationIds([slot]) },
       deletionMessage('Créneau supprimé', slot.registrations.length)))
     return el('li', undefined, el('div', 'ds-list__item', el('span', 'ds-list__title', slotLabel(slot))), ...(this.noFestivalDays ? [] : [edit]), del)
   }
