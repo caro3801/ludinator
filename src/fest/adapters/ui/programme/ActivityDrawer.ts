@@ -61,6 +61,7 @@ export class ActivityDrawer extends HTMLElement {
   /** What the slot list last showed: a broadcast that changes none of it leaves the list (and the open form) alone. */
   private slotsSignature = ''
   private lastDay = ''
+  private lastName = ''
   /** Slot ids in the order last rendered, to find a neighbour when a row disappears. */
   private renderedSlots: string[] = []
 
@@ -78,6 +79,7 @@ export class ActivityDrawer extends HTMLElement {
 
   set activityId(id: string | null) {
     this.currentId = id
+    this.lastName = ''
     this.adopting = null
     this.pendingLocation = null
     this.editing = null
@@ -404,7 +406,9 @@ export class ActivityDrawer extends HTMLElement {
     }
     this.deleteButton.hidden = activity === null
     this.renderSlots()
-    const heading = activity?.name ?? (this.currentId === null ? 'Nouvelle activité' : '')
+    // A vanished activity keeps its last known name: the dialog never loses its accessible name.
+    if (activity) this.lastName = activity.name
+    const heading = activity?.name ?? (this.currentId === null ? 'Nouvelle activité' : this.lastName)
     if (this.isConnected) this.dispatchEvent(new CustomEvent(HEADING_CHANGE, { detail: { heading }, bubbles: true }))
   }
 }

@@ -302,9 +302,12 @@ describe('ActivityDrawer', () => {
     expect(deletions.request).toHaveBeenCalledWith({ kind: 'activity', id: 'tournoi', registrationIds: ['r-lea', 'r-tom', 'r-ines', 'r-noe'] }, 'Activité supprimée · 4 inscriptions')
   })
 
-  it('says « Cette activité n\'existe plus. » when it disappears', () => {
+  it('says « Cette activité n\'existe plus. » when it disappears, keeping its name as the heading', () => {
     const { drawer } = mount('tournoi')
+    const headings: string[] = []
+    drawer.addEventListener('heading-change', e => headings.push((e as CustomEvent<{ heading: string }>).detail.heading))
     drawer.view = { ...fixtureFest, activities: [] }
+    expect(headings.at(-1)).toBe('Tournoi')
     const missing = [...drawer.querySelectorAll('p')].find(p => p.textContent === "Cette activité n'existe plus.")!
     expect(missing.hidden).toBe(false)
   })
