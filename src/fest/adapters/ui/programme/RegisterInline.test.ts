@@ -20,6 +20,11 @@ const submit = () => button('Valider').click()
 afterEach(() => document.body.replaceChildren())
 
 describe('nameForm', () => {
+  it('limits the name to the length the server accepts', () => {
+    const { form } = mount()
+    expect(form.input.maxLength).toBe(100)
+  })
+
   it('announces what onSubmit returns in a polite status region kept across names', () => {
     const { form } = mount({ onSubmit: (name: string) => `${name} ajouté·e` })
     const status = form.root.querySelector('[role="status"]')!

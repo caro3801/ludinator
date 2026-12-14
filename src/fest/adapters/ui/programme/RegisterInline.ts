@@ -1,4 +1,5 @@
 import { el, field, icon } from '../../../../shared/ui/dom'
+import { MAX_REGISTRATION_NAME_LENGTH } from '../../../domain/model/Registration'
 
 export interface NameFormOptions {
   submitLabel: 'Valider' | 'Enregistrer'
@@ -29,6 +30,7 @@ export function nameForm(options: NameFormOptions): NameForm {
   const input = el('input')
   input.type = 'text'
   input.autocomplete = 'off'
+  input.maxLength = MAX_REGISTRATION_NAME_LENGTH
   input.value = options.initial ?? ''
   const name = field('Nom', input)
   const confirmSlot = el('div')

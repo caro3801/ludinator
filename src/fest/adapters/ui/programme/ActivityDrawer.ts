@@ -2,6 +2,7 @@ import { festivalDays } from '../../../../shared/edition/editionDays'
 import { el, field, neighbourRow, type Field } from '../../../../shared/ui/dom'
 import type { ActivityView, FestView, SlotView } from '../../../application/programme/FestView'
 import { festRefusalMessage } from '../../../application/programme/festRefusals'
+import { MAX_LOCATION_LENGTH } from '../../../domain/model/Activity'
 import {
   activitySlotForm, parseLimit, validateActivitySlotDraft,
   type ActivitySlotDraft, type ActivitySlotErrors, type ActivitySlotForm,
@@ -10,8 +11,7 @@ import {
 /** Fired when the drawer heading changes: detail { heading }. */
 export const HEADING_CHANGE = 'heading-change'
 
-/** Same bound as the Crew posts' locations. */
-const MAX_LOCATION = 120
+const TOO_LONG_LOCATION = `Le lieu ne doit pas dépasser ${MAX_LOCATION_LENGTH} caractères.`
 
 /** `registrationIds`: those shown when the deletion was decided; the server refuses it if they changed since. */
 export type ActivityDeletion =
@@ -172,7 +172,7 @@ export class ActivityDrawer extends HTMLElement {
 
   private create(name: string): void {
     const location = this.location.control.value.trim()
-    if (location.length > MAX_LOCATION) return this.location.setError('Le lieu ne doit pas dépasser 120 caractères.')
+    if (location.length > MAX_LOCATION_LENGTH) return this.location.setError(TOO_LONG_LOCATION)
     this.adopting = { name, known: new Set((this.currentView?.activities ?? []).map(a => a.id)) }
     void this.run(this.name, this.send('CreateActivity', location ? { name, location } : { name }))
       .then(ok => { if (!ok) this.adopting = null; else this.checkAdoption(); this.refresh() })
@@ -194,7 +194,7 @@ export class ActivityDrawer extends HTMLElement {
     const activity = this.activity
     const location = this.location.control.value.trim()
     if (!activity || location === (activity.location ?? '')) return
-    if (location.length > MAX_LOCATION) return this.location.setError('Le lieu ne doit pas dépasser 120 caractères.')
+    if (location.length > MAX_LOCATION_LENGTH) return this.location.setError(TOO_LONG_LOCATION)
     if (keepShown) this.pendingLocation = location
     void this.run(this.location, this.send('UpdateActivityLocation', { activityId: activity.id, location: location || null }))
       .then(ok => { if (!ok && this.pendingLocation === location) { this.pendingLocation = null; this.refresh() } })

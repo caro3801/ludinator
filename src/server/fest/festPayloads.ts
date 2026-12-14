@@ -1,6 +1,8 @@
 import { BadRequestError } from '../BadRequestError'
+import { MAX_REGISTRATION_NAME_LENGTH } from '../../fest/domain/model/Registration'
 
-export const MAX_PERSON_NAME_LENGTH = 100
+/** The domain's bound, checked here before the payload reaches it. */
+export const MAX_PERSON_NAME_LENGTH = MAX_REGISTRATION_NAME_LENGTH
 
 type Rule = (value: unknown) => boolean
 
