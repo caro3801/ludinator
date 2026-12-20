@@ -4,6 +4,7 @@ import { EntryRecorded } from '../../domain/events'
 
 const NOW = Date.UTC(2026, 6, 4, 14, 32)
 const MINUTE = 60_000
+const HOUR = 60 * MINUTE
 const base = { entries: [], entryId: 'e-1', adults: 2, children: 1, recordedAt: NOW - MINUTE, now: NOW, lastResetAt: null }
 
 describe('RecordEntry', () => {
@@ -23,6 +24,26 @@ describe('RecordEntry', () => {
   it('a click time up to 5 minutes ahead is kept', () => {
     expect(new RecordEntry().execute({ ...base, recordedAt: NOW + 4 * MINUTE }).payload.recordedAt).toBe(NOW + 4 * MINUTE)
     expect(new RecordEntry().execute({ ...base, recordedAt: NOW + 5 * MINUTE }).payload.recordedAt).toBe(NOW + 5 * MINUTE)
+  })
+
+  it('a click time up to 12 hours behind the server is kept', () => {
+    expect(new RecordEntry().execute({ ...base, recordedAt: NOW - 12 * HOUR }).payload.recordedAt).toBe(NOW - 12 * HOUR)
+  })
+
+  it('a click time more than 12 hours behind the server becomes the server time', () => {
+    expect(new RecordEntry().execute({ ...base, recordedAt: NOW - 12 * HOUR - 1 }).payload.recordedAt).toBe(NOW)
+    expect(new RecordEntry().execute({ ...base, recordedAt: 0 }).payload.recordedAt).toBe(NOW)
+  })
+
+  it('a click clamped to the server time after a reset is accepted', () => {
+    const R = NOW - 60 * MINUTE
+    expect(new RecordEntry().execute({ ...base, recordedAt: 0, lastResetAt: R }).payload.recordedAt).toBe(NOW)
+  })
+
+  it('still refuses a click between now - 12 hours and the last reset', () => {
+    const R = NOW - 2 * HOUR
+    expect(() => new RecordEntry().execute({ ...base, recordedAt: NOW - 3 * HOUR, lastResetAt: R }))
+      .toThrow('Entry recorded before the last reset')
   })
 
   it('refuses a click before the last reset; one at the reset itself is kept', () => {
