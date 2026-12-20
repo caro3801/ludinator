@@ -8,10 +8,10 @@ Plan : `docs/superpowers/plans/2026-12-11-app-shell-navigation.md` (branche `ux-
 
 ## Accessibilité
 
-- L'onglet Crew porte `aria-current="page"` sur `/update.html` alors qu'il mène à `/`. À revoir avec les rôles (l'édition devient un mode de la page Crew).
-- Pas de `<main>` ni de lien d'évitement sur les pages existantes (WCAG 2.4.1) : à ajouter lors de la migration des écrans Crew/Fest.
+- **résolu** (c102361 : `/update.html` n'existe plus, redirigé vers `/`). L'onglet Crew porte `aria-current="page"` sur `/update.html` alors qu'il mène à `/`. À revoir avec les rôles (l'édition devient un mode de la page Crew).
+- **en partie résolu** (`<main class="ds-page">` partout, 70b300f ; reste le lien d'évitement). Pas de `<main>` ni de lien d'évitement sur les pages existantes (WCAG 2.4.1) : à ajouter lors de la migration des écrans Crew/Fest.
 - Le retour à la normale de la connexion n'est pas annoncé ; les changements pendant que le panneau « Moi » est ouvert non plus.
-- Page Admin : pas de repère « vous êtes ici » dans la navigation, pas d'indicateur hors ligne (AdminPanel garde sa propre connexion jusqu'au plan Keycloak).
+- **en partie résolu** (Admin passe par `startApp` et le badge du shell, c102361 ; reste le repère « vous êtes ici »). Page Admin : pas de repère « vous êtes ici » dans la navigation, pas d'indicateur hors ligne (AdminPanel garde sa propre connexion jusqu'au plan Keycloak).
 - Marges de défilement fixes (64 px haut et bas) : si la barre du haut passe sur deux lignes ou si le texte est agrandi, un élément focalisé peut être partiellement masqué (il faudrait un ResizeObserver).
 - Anneau de focus des éléments de la barre du bas en partie hors écran (bords) : `outline-offset` négatif.
 - Survol « collant » sur écran tactile : envelopper les `:hover` de la navigation dans `@media (hover: hover)`.
@@ -23,8 +23,8 @@ Plan : `docs/superpowers/plans/2026-12-11-app-shell-navigation.md` (branche `ux-
 - Si `<app-shell>` est déplacé dans le DOM pendant un délai en cours, le badge reste vide jusqu'au prochain événement (aucune page ne le fait).
 - Le port `ConnectionStatusSource` n'a pas de désabonnement (la source remplacée est ignorée, mais sa fermeture reste en mémoire).
 - Thème appliqué par un module différé : bref flash du thème par défaut possible au chargement.
-- Espacement sous la barre sur Crew et Fest (l'ancienne marge `mb-4` de la navbar a disparu) : sera repris avec les écrans.
-- La carte flottante Fest relevée au-dessus de la barre du bas peut recouvrir du contenu ; elle sera refaite dans le plan Fest.
+- **résolu** (écrans refaits dans `.ds-page` : Crew 70b300f, Fest 618adf5). Espacement sous la barre sur Crew et Fest (l'ancienne marge `mb-4` de la navbar a disparu) : sera repris avec les écrans.
+- **résolu** (0326ff7 : `FestEntryCounter` supprimé). La carte flottante Fest relevée au-dessus de la barre du bas peut recouvrir du contenu ; elle sera refaite dans le plan Fest.
 
 ## Rigueur du design system
 

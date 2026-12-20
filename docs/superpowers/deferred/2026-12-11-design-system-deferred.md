@@ -8,7 +8,7 @@ Points relevés par les relectures (par tâche et relecture finale multi-angles)
 
 - **`ds-drawer` : remplacer le contenu de l'hôte (`innerHTML` / `replaceChildren`) pendant que le panneau est ouvert lui fait perdre son caractère modal** (le `<dialog>` sort de la top layer : plus de fond, plus d'Échap, plus de piège à focus). En attendant : toujours passer par `drawer.body` quand le panneau est ouvert. Correctif suggéré : après ré-insertion, `dialog.close()` puis `showModal()` si le panneau était ouvert (+ test en navigateur réel).
 - **Accent du thème fort contraste éclairci** de `#2a1fc9` à `#4a40e0` pour que le focus noir atteigne 3:1 sur l'accent (texte blanc sur accent : 9,82 → 6,77). Alternative : revenir à `#2a1fc9` et utiliser un focus jaune en fort contraste.
-- **L'entrée `index.ts` n'expose pas encore l'API de bascule de thème** dont le shell aura besoin (aujourd'hui seulement dans le catalogue).
+- **résolu** (994a33d : `initTheme`, `getThemePreference`, `THEME_LABELS`). **L'entrée `index.ts` n'expose pas encore l'API de bascule de thème** dont le shell aura besoin (aujourd'hui seulement dans le catalogue).
 
 ## Accessibilité
 
