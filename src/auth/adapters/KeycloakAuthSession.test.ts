@@ -73,6 +73,7 @@ describe('startKeycloakSession', () => {
     expect(r.kind).toBe('no-role')
     if (r.kind !== 'no-role') return
     expect(r.name).toBe('Visiteur')
+    expect(r.id).toBe('u3') // its offline queue key, checked at sign-out
     await r.logout()
     expect(kc.logoutCalls).toEqual([{ redirectUri: 'http://app.test/' }])
   })

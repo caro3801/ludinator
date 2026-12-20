@@ -591,6 +591,37 @@ describe('app-shell', () => {
         expect(meBody(shell).querySelector('ds-segmented')).not.toBeNull()
       })
 
+      it('closing « Moi » gives « Se déconnecter » back: the next opening recomputes the count', () => {
+        const queue = new FakeQueue([{}, {}])
+        const { shell, heard } = signedIn(queue)
+        const drawer = shell.querySelector('ds-drawer')!
+        shell.querySelector<HTMLButtonElement>('.ds-app-bar__actions button')!.click()
+        button(meBody(shell), 'Se déconnecter').click()
+        expect(confirmation(shell)).not.toBeNull()
+        drawer.close()
+        expect(confirmation(shell)).toBeNull()
+        expect(meBody(shell).querySelector('ds-segmented')).not.toBeNull()
+
+        queue.pending = [{}]
+        shell.querySelector<HTMLButtonElement>('.ds-app-bar__actions button')!.click()
+        button(meBody(shell), 'Se déconnecter').click()
+        expect(confirmation(shell)!.querySelector('.ds-notice__title')!.textContent).toBe('1 action pas encore envoyée sera perdue.')
+        expect(heard).not.toHaveBeenCalled()
+      })
+
+      it('the queue emptied while « Moi » was closed: the next « Se déconnecter » signs out at once', () => {
+        const queue = new FakeQueue([{}])
+        const { shell, heard } = signedIn(queue)
+        shell.querySelector<HTMLButtonElement>('.ds-app-bar__actions button')!.click()
+        button(meBody(shell), 'Se déconnecter').click()
+        shell.querySelector('ds-drawer')!.close()
+        queue.pending = []
+        shell.querySelector<HTMLButtonElement>('.ds-app-bar__actions button')!.click()
+        button(meBody(shell), 'Se déconnecter').click()
+        expect(heard).toHaveBeenCalledTimes(1)
+        expect(queue.discardQueue).toHaveBeenCalledTimes(1)
+      })
+
       it('the confirmation has no axe violation', async () => {
         const { shell } = signedIn(new FakeQueue([{}, {}]))
         button(meBody(shell), 'Se déconnecter').click()

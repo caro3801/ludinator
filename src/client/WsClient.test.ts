@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { WsClient } from './WsClient'
+import { WsClient, StoredQueue, userQueueKey } from './WsClient'
 
 // Mock minimal WebSocket to avoid actual connections
 let lastWebSocketInstance: MockWebSocket | null = null
@@ -401,8 +401,9 @@ describe('WsClient identified connection', () => {
   it('re-authenticates only once when several unauthenticated acks arrive', async () => {
     const { client, ws, getToken } = await connected()
     receive(ws, { type: 'auth', ok: true, user })
+    // A queued command and a sendNow one are on the wire together (queued commands go out one at a time).
     client.send('crew', 'A', {}).catch(() => {})
-    client.send('crew', 'B', {}).catch(() => {})
+    client.sendNow('crew', 'B', {}).catch(() => {})
     await flush()
     const [a, b] = commandsSent(ws)
 
@@ -775,9 +776,9 @@ describe('WsClient identified connection', () => {
       return { client, ws, getToken, infos }
     }
 
-    it('sends a fresh token on the same socket 30 s before expiry, never before', async () => {
+    it('sends a fresh token on the same socket 35 s before expiry, never before', async () => {
       const { ws } = await identified()
-      await vi.advanceTimersByTimeAsync(FIVE_MINUTES - 30_000 - 1)
+      await vi.advanceTimersByTimeAsync(FIVE_MINUTES - 35_000 - 1)
       expect(authsSent(ws).map(a => a.token)).toEqual(['token-1'])
       await vi.advanceTimersByTimeAsync(1)
       expect(authsSent(ws).map(a => a.token)).toEqual(['token-1', 'token-2'])
@@ -787,7 +788,7 @@ describe('WsClient identified connection', () => {
 
     it('stays connected throughout: no connection change, commands still go out at once, nothing replayed twice', async () => {
       const { client, ws, infos } = await identified()
-      await vi.advanceTimersByTimeAsync(FIVE_MINUTES - 30_000)
+      await vi.advanceTimersByTimeAsync(FIVE_MINUTES - 35_000)
       expect(client.connected).toBe(true)
       client.send('crew', 'CreatePost', {}).catch(() => {})
       expect(commandsSent(ws)).toHaveLength(1)
@@ -800,9 +801,9 @@ describe('WsClient identified connection', () => {
 
     it('renews again from each reply', async () => {
       const { ws } = await identified()
-      await vi.advanceTimersByTimeAsync(FIVE_MINUTES - 30_000)
+      await vi.advanceTimersByTimeAsync(FIVE_MINUTES - 35_000)
       receive(ws, { type: 'auth', ok: true, user, expiresIn: FIVE_MINUTES })
-      await vi.advanceTimersByTimeAsync(FIVE_MINUTES - 30_000)
+      await vi.advanceTimersByTimeAsync(FIVE_MINUTES - 35_000)
       expect(authsSent(ws).map(a => a.token)).toEqual(['token-1', 'token-2', 'token-3'])
     })
 
@@ -826,7 +827,7 @@ describe('WsClient identified connection', () => {
       open(ws)
       await vi.advanceTimersByTimeAsync(0)
       receive(ws, { type: 'auth', ok: true, user, expiresIn: FIVE_MINUTES })
-      await vi.advanceTimersByTimeAsync(FIVE_MINUTES - 30_000)
+      await vi.advanceTimersByTimeAsync(FIVE_MINUTES - 35_000)
       expect(ws.close).not.toHaveBeenCalled()
       expect(client.connected).toBe(true)
       await vi.advanceTimersByTimeAsync(5_000)
@@ -846,7 +847,7 @@ describe('WsClient identified connection', () => {
       open(ws)
       await vi.advanceTimersByTimeAsync(0)
       receive(ws, { type: 'auth', ok: true, user, expiresIn: FIVE_MINUTES })
-      await vi.advanceTimersByTimeAsync(FIVE_MINUTES - 30_000) // renewal asks for a token: still pending
+      await vi.advanceTimersByTimeAsync(FIVE_MINUTES - 35_000) // renewal asks for a token: still pending
       const sent = client.send('crew', 'CreatePost', {})
       sent.catch(() => {})
       receive(ws, { id: commandsSent(ws)[0].id, ok: false, error: 'unauthenticated' }) // the server expired the identity
@@ -860,7 +861,7 @@ describe('WsClient identified connection', () => {
       const { ws, getToken } = await identified()
       ws.readyState = WebSocket.CLOSED
       ws.onclose?.()
-      await vi.advanceTimersByTimeAsync(FIVE_MINUTES - 30_000)
+      await vi.advanceTimersByTimeAsync(FIVE_MINUTES - 35_000)
       expect(authsSent(ws)).toHaveLength(1)
       // the new socket is not open yet: no token asked for the old one
       expect(getToken).toHaveBeenCalledTimes(1)
@@ -1006,6 +1007,146 @@ describe('WsClient identified connection', () => {
     })
   })
 
+  describe('a command sent while older ones are still unacknowledged (only appended, sent after them)', () => {
+    const settle = (promise: Promise<unknown>) => {
+      const outcome = { value: 'pending' }
+      promise.then(() => { outcome.value = 'resolved' }, (e: Error) => { outcome.value = `rejected: ${e.message}` })
+      return outcome
+    }
+    const ackLast = async (ws: MockWebSocket) => {
+      const sent = commandsSent(ws)
+      receive(ws, { id: sent[sent.length - 1].id, ok: true })
+      await vi.advanceTimersByTimeAsync(0)
+    }
+    async function identified() {
+      const client = new WsClient('ws://localhost:8080/ws', { getToken: tokens() })
+      const ws = MockWebSocket.getLast()!
+      open(ws)
+      await vi.advanceTimersByTimeAsync(0)
+      receive(ws, { type: 'auth', ok: true, user })
+      await vi.advanceTimersByTimeAsync(0)
+      return { client, ws }
+    }
+
+    beforeEach(() => { vi.useFakeTimers() })
+    afterEach(() => { vi.useRealTimers() })
+
+    it('during a queue replay, a new command is only appended and goes out after the older ones, in order', async () => {
+      const client = new WsClient('ws://localhost:8080/ws', { getToken: tokens() })
+      const ws = MockWebSocket.getLast()!
+      const offline = ['Léa', 'Noé'].map(name => settle(client.send('fest', 'RegisterToActivity', { name })))
+      open(ws)
+      await vi.advanceTimersByTimeAsync(0)
+      receive(ws, { type: 'auth', ok: true, user })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(commandsSent(ws).map(c => c.payload.name)).toEqual(['Léa'])
+
+      const late = settle(client.send('fest', 'RegisterToActivity', { name: 'Max' }))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(commandsSent(ws).map(c => c.payload.name)).toEqual(['Léa'])
+      expect(readQueue().map(c => c.payload.name)).toEqual(['Léa', 'Noé', 'Max'])
+
+      await ackLast(ws)
+      expect(commandsSent(ws).map(c => c.payload.name)).toEqual(['Léa', 'Noé'])
+      await ackLast(ws)
+      expect(commandsSent(ws).map(c => c.payload.name)).toEqual(['Léa', 'Noé', 'Max'])
+      expect(late.value).toBe('pending')
+      await ackLast(ws)
+      expect([...offline, late].map(c => c.value)).toEqual(['resolved', 'resolved', 'resolved'])
+      expect(readQueue()).toEqual([])
+    })
+
+    it('while an earlier command awaits its ack, the next one waits for that ack before going out', async () => {
+      const { client, ws } = await identified()
+      const first = settle(client.send('fest', 'RecordEntry', { n: 1 }))
+      const second = settle(client.send('fest', 'RecordEntry', { n: 2 }))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(commandsSent(ws).map(c => c.payload.n)).toEqual([1])
+      await ackLast(ws)
+      expect(first.value).toBe('resolved')
+      expect(commandsSent(ws).map(c => c.payload.n)).toEqual([1, 2])
+      await ackLast(ws)
+      expect(second.value).toBe('resolved')
+      expect(commandsSent(ws)).toHaveLength(2)
+    })
+
+    it('an appended command refused by the server rejects its caller only', async () => {
+      const { client, ws } = await identified()
+      const first = settle(client.send('fest', 'RecordEntry', { n: 1 }))
+      const second = settle(client.send('fest', 'RecordEntry', { n: 2 }))
+      await vi.advanceTimersByTimeAsync(0)
+      await ackLast(ws)
+      receive(ws, { id: commandsSent(ws)[1].id, ok: false, error: 'Slot not found: s1' })
+      await vi.advanceTimersByTimeAsync(0)
+      expect([first.value, second.value]).toEqual(['resolved', 'rejected: Slot not found: s1'])
+    })
+
+    it('an appended command keeps its caller waiting across a dropped connection, and is replayed in order after reconnection', async () => {
+      const { client, ws } = await identified()
+      const callers = [1, 2, 3].map(n => settle(client.send('fest', 'RecordEntry', { n })))
+      await vi.advanceTimersByTimeAsync(0)
+      ws.readyState = WebSocket.CLOSED
+      ws.onclose?.()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(callers.map(c => c.value)).toEqual(['pending', 'pending', 'pending'])
+
+      await vi.advanceTimersByTimeAsync(60000)
+      const ws2 = MockWebSocket.getLast()!
+      open(ws2)
+      await vi.advanceTimersByTimeAsync(0)
+      receive(ws2, { type: 'auth', ok: true, user })
+      await vi.advanceTimersByTimeAsync(0)
+      for (let i = 0; i < 3; i++) await ackLast(ws2)
+      expect(commandsSent(ws2).map(c => c.payload.n)).toEqual([1, 2, 3])
+      expect(callers.map(c => c.value)).toEqual(['resolved', 'resolved', 'resolved'])
+    })
+
+    it('once everything is acknowledged, the next command goes out at once again', async () => {
+      const { client, ws } = await identified()
+      client.send('fest', 'RecordEntry', { n: 1 }).catch(() => {})
+      client.send('fest', 'RecordEntry', { n: 2 }).catch(() => {})
+      await vi.advanceTimersByTimeAsync(0)
+      await ackLast(ws)
+      await ackLast(ws)
+      client.send('fest', 'RecordEntry', { n: 3 }).catch(() => {})
+      expect(commandsSent(ws).map(c => c.payload.n)).toEqual([1, 2, 3])
+    })
+
+    it('a replay that cannot send writes nothing back when the queue key was removed meanwhile (sign-out in another tab)', async () => {
+      const client = new WsClient('ws://localhost:8080/ws', { getToken: tokens() })
+      const ws = MockWebSocket.getLast()!
+      client.send('fest', 'RegisterToActivity', { name: 'Léa' }).catch(() => {})
+      client.send('fest', 'RegisterToActivity', { name: 'Noé' }).catch(() => {})
+      open(ws)
+      await vi.advanceTimersByTimeAsync(0)
+      receive(ws, { type: 'auth', ok: true, user })
+      await vi.advanceTimersByTimeAsync(0)
+      // The replay reads a queue snapshot that still holds Noé; the key is gone before its retry count is written.
+      const stale = JSON.stringify(readQueue().slice(1))
+      const storage = localStorage
+      let armed = false
+      let removed = false
+      vi.stubGlobal('localStorage', {
+        getItem: (key: string) => {
+          if (armed && key === 'ludinator:queue') { armed = false; return stale }
+          return storage.getItem(key)
+        },
+        setItem: (key: string, value: string) => storage.setItem(key, value),
+        removeItem: (key: string) => storage.removeItem(key),
+      })
+      client.onConnectionChange(() => {
+        if (removed) return
+        removed = true
+        storage.removeItem('ludinator:queue')
+        armed = true
+      })
+      ws.readyState = 2 // CLOSING (the mock has no WebSocket constants): the next command cannot be sent
+      receive(ws, { id: commandsSent(ws)[0].id, ok: true })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(storage.getItem('ludinator:queue')).toBeNull()
+    })
+  })
+
   describe('pending commands', () => {
     it('lists the queued commands, oldest first, with their payload', async () => {
       const { client } = await connected()
@@ -1086,6 +1227,38 @@ describe('WsClient identified connection', () => {
         module: 'admin', action: 'ResetModule', error: 'not-replayed', id: 'a1', payload: { module: 'crew' },
       })
     })
+  })
+})
+
+describe('StoredQueue (an account\'s offline queue without a connection: the no-role page)', () => {
+  const entry = (id: string) => ({ id, module: 'fest', action: 'RegisterToActivity', payload: { name: id }, timestamp: 7, retries: 2 })
+
+  it('the per-user key is ludinator:queue:<sub>', () => {
+    expect(userQueueKey('u-lea')).toBe('ludinator:queue:u-lea')
+  })
+
+  it('lists the commands queued under that key, oldest first, like WsClient.pendingCommands', () => {
+    localStorage.setItem('ludinator:queue:u-lea', JSON.stringify([entry('a'), entry('b')]))
+    localStorage.setItem('ludinator:queue:u-other', JSON.stringify([entry('x')]))
+    expect(new StoredQueue('ludinator:queue:u-lea').pendingCommands()).toEqual([
+      { id: 'a', module: 'fest', action: 'RegisterToActivity', payload: { name: 'a' }, timestamp: 7 },
+      { id: 'b', module: 'fest', action: 'RegisterToActivity', payload: { name: 'b' }, timestamp: 7 },
+    ])
+  })
+
+  it('no key (or an unreadable one): nothing pending, and nothing written', () => {
+    expect(new StoredQueue('ludinator:queue:u-lea').pendingCommands()).toEqual([])
+    expect(localStorage.getItem('ludinator:queue:u-lea')).toBeNull()
+    localStorage.setItem('ludinator:queue:u-lea', '{oops')
+    expect(new StoredQueue('ludinator:queue:u-lea').pendingCommands()).toEqual([])
+  })
+
+  it("discardQueue removes that key only, and the other accounts' queues stay", () => {
+    localStorage.setItem('ludinator:queue:u-lea', JSON.stringify([entry('a')]))
+    localStorage.setItem('ludinator:queue:u-other', JSON.stringify([entry('x')]))
+    new StoredQueue('ludinator:queue:u-lea').discardQueue()
+    expect(localStorage.getItem('ludinator:queue:u-lea')).toBeNull()
+    expect(localStorage.getItem('ludinator:queue:u-other')).not.toBeNull()
   })
 })
 

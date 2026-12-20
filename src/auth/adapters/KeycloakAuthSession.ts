@@ -155,7 +155,7 @@ export async function startKeycloakSession(deps: KeycloakSessionDeps = {}): Prom
     const claims = (kc.tokenParsed ?? {}) as { sub?: unknown; name?: unknown; preferred_username?: unknown }
     const sub = typeof claims.sub === 'string' ? claims.sub : ''
     const name = displayNameFromClaims({ ...claims, sub })
-    return { kind: 'no-role', name, logout: () => logoutToHome(kc, origin) }
+    return { kind: 'no-role', id: sub, name, logout: () => logoutToHome(kc, origin) }
   }
   return { kind: 'ready', session: new KeycloakAuthSession(user, kc, now, origin) }
 }
