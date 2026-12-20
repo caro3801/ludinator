@@ -10,5 +10,6 @@ export interface AuthSession {
 
 export type AuthStart =
   | { kind: 'ready'; session: AuthSession }
-  | { kind: 'no-role'; name: string; logout(): Promise<void> }
+  /** `id`: the account's `sub` ('' if the token has none), which keys its offline queue. */
+  | { kind: 'no-role'; id: string; name: string; logout(): Promise<void> }
   | { kind: 'unreachable' }

@@ -103,11 +103,41 @@ interface ConnectionInfo {
 }
 
 function readQueue(key: string): QueueCommand[] {
-  try { return JSON.parse(localStorage.getItem(key) ?? '[]') } catch { return [] }
+  try {
+    const queue: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
+    return Array.isArray(queue) ? queue : []
+  } catch { return [] }
 }
 
 function writeQueue(key: string, queue: QueueCommand[]): void {
   localStorage.setItem(key, JSON.stringify(queue))
+}
+
+/** The account's own offline queue key (`ludinator:queue:<sub>`): a command typed by one user is never replayed under another. */
+export function userQueueKey(sub: string): string {
+  return `${USER_QUEUE_PREFIX}${sub}`
+}
+
+/**
+ * An account's persisted offline queue, read and discarded without a connection (the no-role page,
+ * which has no WsClient). WsClient keeps its own queue through the same helpers.
+ */
+export class StoredQueue {
+  readonly #key: string
+
+  constructor(key: string) {
+    this.#key = key
+  }
+
+  /** Commands persisted and not yet acknowledged, oldest first. */
+  pendingCommands(): ReadonlyArray<PendingCommand> {
+    return readQueue(this.#key).map(({ id, module, action, payload, timestamp }) => ({ id, module, action, payload, timestamp }))
+  }
+
+  /** Removes the key: these commands are never sent. */
+  discardQueue(): void {
+    localStorage.removeItem(this.#key)
+  }
 }
 
 /** Removes the other accounts' empty queues (`[]`): nothing of a signed-out account lingers. Non-empty ones are kept. */
@@ -128,6 +158,7 @@ function dropEmptyQueues(ownKey: string): void {
 export class WsClient {
   readonly #url: string
   readonly #queueKey: string
+  readonly #stored: StoredQueue
   #ws: WebSocket | null = null
   #connected: boolean = false
   #pendingAcks: Map<EventId, { resolve: () => void; reject: (err: Error) => void }> = new Map()
@@ -160,6 +191,7 @@ export class WsClient {
     this.#url = url
     this.#getToken = options.getToken
     this.#queueKey = options.queueKey ?? LEGACY_QUEUE_KEY
+    this.#stored = new StoredQueue(this.#queueKey)
     // Another user's commands (or nobody's) must never be replayed under this identity.
     if (this.#queueKey !== LEGACY_QUEUE_KEY) {
       localStorage.removeItem(LEGACY_QUEUE_KEY)
@@ -630,7 +662,7 @@ export class WsClient {
 
   /** Commands persisted and not yet acknowledged (the offline queue), oldest first. Never includes sendNow commands. */
   pendingCommands(): ReadonlyArray<PendingCommand> {
-    return this.#loadQueue().map(({ id, module, action, payload, timestamp }) => ({ id, module, action, payload, timestamp }))
+    return this.#stored.pendingCommands()
   }
 
   /**
@@ -638,7 +670,7 @@ export class WsClient {
    * A command already on the wire may still be applied by the server.
    */
   discardQueue(): void {
-    localStorage.removeItem(this.#queueKey)
+    this.#stored.discardQueue()
     this.#notifyConnection()
   }
 

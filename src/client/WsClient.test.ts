@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { WsClient } from './WsClient'
+import { WsClient, StoredQueue, userQueueKey } from './WsClient'
 
 // Mock minimal WebSocket to avoid actual connections
 let lastWebSocketInstance: MockWebSocket | null = null
@@ -1227,6 +1227,38 @@ describe('WsClient identified connection', () => {
         module: 'admin', action: 'ResetModule', error: 'not-replayed', id: 'a1', payload: { module: 'crew' },
       })
     })
+  })
+})
+
+describe('StoredQueue (an account\'s offline queue without a connection: the no-role page)', () => {
+  const entry = (id: string) => ({ id, module: 'fest', action: 'RegisterToActivity', payload: { name: id }, timestamp: 7, retries: 2 })
+
+  it('the per-user key is ludinator:queue:<sub>', () => {
+    expect(userQueueKey('u-lea')).toBe('ludinator:queue:u-lea')
+  })
+
+  it('lists the commands queued under that key, oldest first, like WsClient.pendingCommands', () => {
+    localStorage.setItem('ludinator:queue:u-lea', JSON.stringify([entry('a'), entry('b')]))
+    localStorage.setItem('ludinator:queue:u-other', JSON.stringify([entry('x')]))
+    expect(new StoredQueue('ludinator:queue:u-lea').pendingCommands()).toEqual([
+      { id: 'a', module: 'fest', action: 'RegisterToActivity', payload: { name: 'a' }, timestamp: 7 },
+      { id: 'b', module: 'fest', action: 'RegisterToActivity', payload: { name: 'b' }, timestamp: 7 },
+    ])
+  })
+
+  it('no key (or an unreadable one): nothing pending, and nothing written', () => {
+    expect(new StoredQueue('ludinator:queue:u-lea').pendingCommands()).toEqual([])
+    expect(localStorage.getItem('ludinator:queue:u-lea')).toBeNull()
+    localStorage.setItem('ludinator:queue:u-lea', '{oops')
+    expect(new StoredQueue('ludinator:queue:u-lea').pendingCommands()).toEqual([])
+  })
+
+  it("discardQueue removes that key only, and the other accounts' queues stay", () => {
+    localStorage.setItem('ludinator:queue:u-lea', JSON.stringify([entry('a')]))
+    localStorage.setItem('ludinator:queue:u-other', JSON.stringify([entry('x')]))
+    new StoredQueue('ludinator:queue:u-lea').discardQueue()
+    expect(localStorage.getItem('ludinator:queue:u-lea')).toBeNull()
+    expect(localStorage.getItem('ludinator:queue:u-other')).not.toBeNull()
   })
 })
 

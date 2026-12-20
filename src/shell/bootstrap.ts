@@ -1,4 +1,4 @@
-import { WsClient } from '../client/WsClient'
+import { StoredQueue, userQueueKey, WsClient } from '../client/WsClient'
 import { startKeycloakSession } from '../auth/adapters/KeycloakAuthSession'
 import type { AuthStart } from '../auth/ports/AuthSession'
 import type { CurrentUser } from '../auth/domain/CurrentUser'
@@ -31,7 +31,7 @@ function pageWsClient(getToken: () => Promise<string>, queueKey: string): WsClie
 
 /** One offline queue per account: a command typed by one user is never replayed under another. */
 function queueKeyFor(user: CurrentUser): string {
-  return `ludinator:queue:${user.id}`
+  return userQueueKey(user.id)
 }
 
 const REQUIRES_ROLE = 'data-requires-role'
@@ -112,6 +112,8 @@ export async function startApp(deps: StartAppDeps = {}): Promise<StartedApp | nu
   if (started.kind === 'no-role') {
     hidePageContent(root, shell)
     if (shell) {
+      // No WsClient here: sign-out checks this account's stored queue with the same rule (empty → removed, else confirmed).
+      shell.offlineQueue = started.id === '' ? null : new StoredQueue(userQueueKey(started.id))
       shell.addEventListener(LOGOUT_REQUESTED, () => logout(() => started.logout()))
       shell.pendingAccount = { name: started.name }
       shell.problem = 'no-role'
