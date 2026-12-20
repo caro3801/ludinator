@@ -1,4 +1,5 @@
 import type { EntryView } from '../programme/FestView'
+import { isValidEntryGroup } from '../../domain/model/Entry'
 
 /** A command of the offline queue, as the connection lists it (structural: no client import here). */
 export interface QueuedEntryCommand {
@@ -32,7 +33,10 @@ const LATEST_COUNT = 3
 type Raw = Record<string, unknown>
 interface Overlaid extends EntryView { queued: boolean }
 
-const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0
+const isTime = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0
+/** The same rule as the domain (0 to 99 each, at least one person): a queued command the server would refuse never counts. */
+const isGroup = (payload: Raw): payload is Raw & { adults: number; children: number } =>
+  typeof payload.adults === 'number' && typeof payload.children === 'number' && isValidEntryGroup(payload.adults, payload.children)
 const asPayload = (command: QueuedEntryCommand): Raw | null =>
   typeof command.payload === 'object' && command.payload !== null ? command.payload as Raw : null
 const entryIdOf = (payload: Raw): string | null =>
@@ -63,12 +67,12 @@ function overlay(entries: readonly EntryView[], queued: readonly QueuedEntryComm
     switch (command.action) {
       case 'RecordEntry':
         // Already in the state: the projection holds it, count it once.
-        if (!current && isCount(payload.adults) && isCount(payload.children) && isCount(payload.recordedAt)) {
+        if (!current && isGroup(payload) && isTime(payload.recordedAt)) {
           byId.set(id, { id, adults: payload.adults, children: payload.children, recordedAt: payload.recordedAt, queued: true })
         }
         break
       case 'CorrectEntry':
-        if (current && isCount(payload.adults) && isCount(payload.children)) {
+        if (current && isGroup(payload)) {
           byId.set(id, { ...current, adults: payload.adults, children: payload.children })
         }
         break

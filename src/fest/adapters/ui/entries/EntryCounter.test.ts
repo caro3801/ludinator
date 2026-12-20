@@ -7,6 +7,7 @@ import type { ToastOptions } from '../../../../design-system/components/DsToaste
 import type { EntryView } from '../../../application/programme/FestView'
 import type { QueuedEntryCommand } from '../../../application/entries/entriesView'
 import { at, fixtureEntries } from '../../../application/entries/fixtureEntries'
+import { MAX_ENTRY_COUNT } from '../../../domain/model/Entry'
 
 const NOW = at(15, 0)
 
@@ -52,7 +53,7 @@ describe('<entry-counter>', () => {
     const { counter } = mount()
     expect(stepper(form(counter), 'Adultes').value).toBe(1)
     expect(stepper(form(counter), 'Enfants').value).toBe(0)
-    expect(stepper(form(counter), 'Adultes').getAttribute('max')).toBe('99')
+    expect(stepper(form(counter), 'Adultes').getAttribute('max')).toBe(String(MAX_ENTRY_COUNT))
     expect(validate(counter).textContent).toBe("Valider l'entrée · 1 pers.")
     press(form(counter), 'Augmenter Adultes')
     press(form(counter), 'Augmenter Enfants', 2)

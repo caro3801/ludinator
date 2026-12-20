@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { Entry } from './Entry'
+import { Entry, isValidEntryGroup, MAX_ENTRY_COUNT } from './Entry'
 import { ValidationError } from '../errors/ValidationError'
 
 const T = Date.UTC(2026, 6, 4, 14, 32)
@@ -24,6 +24,16 @@ describe('Entry', () => {
     for (const [adults, children] of [[100, 0], [0, 100], [-1, 2], [1.5, 0], [1, Number.NaN]]) {
       expect(() => Entry.create({ id: 'e', adults, children, recordedAt: T }))
         .toThrow(new ValidationError('Counts must be integers from 0 to 99'))
+    }
+  })
+
+  it('isValidEntryGroup: the same rule as create, as a predicate for the read side', () => {
+    expect(MAX_ENTRY_COUNT).toBe(99)
+    expect(isValidEntryGroup(2, 1)).toBe(true)
+    expect(isValidEntryGroup(0, 1)).toBe(true)
+    expect(isValidEntryGroup(99, 99)).toBe(true)
+    for (const [adults, children] of [[0, 0], [100, 0], [0, 100], [-1, 2], [1.5, 0], [1, Number.NaN]]) {
+      expect(isValidEntryGroup(adults, children)).toBe(false)
     }
   })
 })

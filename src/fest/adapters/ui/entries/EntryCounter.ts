@@ -7,6 +7,7 @@ import { PendingDeletions } from '../../../../shared/ui/pendingDeletions'
 import { generateId } from '../../../../shared/generateId'
 import type { FestView } from '../../../application/programme/FestView'
 import { festRefusalMessage } from '../../../application/programme/festRefusals'
+import { MAX_ENTRY_COUNT } from '../../../domain/model/Entry'
 import { entriesView, type LatestEntry, type QueuedEntryCommand } from '../../../application/entries/entriesView'
 
 const EMPTY_GROUP = 'Ajoute au moins une personne.'
@@ -29,7 +30,7 @@ function stepper(label: string, value: number): DsStepper {
   const s = document.createElement('ds-stepper')
   s.setAttribute('label', label)
   s.setAttribute('min', '0')
-  s.setAttribute('max', '99')
+  s.setAttribute('max', String(MAX_ENTRY_COUNT))
   s.setAttribute('value', String(value))
   return s
 }

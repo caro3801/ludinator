@@ -91,6 +91,17 @@ describe('entriesView', () => {
     expect(view).toMatchObject({ total: 14, adults: 8, children: 6 })
   })
 
+  it('does not count a queued RecordEntry of nobody or above 99', () => {
+    const view = entriesView(fixtureEntries, [record('q-0', 0, 0, at(14, 40)), record('q-100', 100, 0, at(14, 41))], NONE)
+    expect(view).toMatchObject({ total: 14, adults: 8, children: 6 })
+    expect(view.latest.map(e => e.id)).toEqual(['e-5', 'e-4', 'e-3'])
+  })
+
+  it('does not apply a queued CorrectEntry to nobody or above 99', () => {
+    const view = entriesView(fixtureEntries, [correct('e-5', 0, 0), correct('e-4', 0, 100)], NONE)
+    expect(view).toMatchObject({ total: 14, adults: 8, children: 6 })
+  })
+
   it('leaves its inputs untouched', () => {
     const entries = fixtureEntries.map(e => ({ ...e }))
     entriesView(entries, [correct('e-5', 4, 0), remove('e-1')], NONE)

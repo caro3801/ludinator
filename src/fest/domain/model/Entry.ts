@@ -13,6 +13,10 @@ export interface Entry {
 
 const validCount = (n: number): boolean => Number.isInteger(n) && n >= 0 && n <= MAX_ENTRY_COUNT
 
+/** The counts of a valid group: integers from 0 to 99, at least one person. Pure, for the read side too. */
+export const isValidEntryGroup = (adults: number, children: number): boolean =>
+  validCount(adults) && validCount(children) && adults + children >= 1
+
 export const Entry = {
   /** Integers from 0 to 99, at least one person. */
   create({ id, adults, children, recordedAt }: Entry): Entry {
