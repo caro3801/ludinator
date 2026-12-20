@@ -183,7 +183,10 @@ export class ProgrammeView extends HTMLElement {
     const raw = this.slotsById.get(slot.slotId)
     const registered = raw?.registeredCount ?? 0
     const waiting = raw?.waitlistCount ?? 0
-    const toSend = pending.length + slot.people.filter(p => p.toSend).length
+    // Counted on the whole slot, whatever the search shows.
+    const changed = new Set((this.state!.changes ?? []).map(c => c.registrationId))
+    const toSend = this.state!.pending.filter(p => p.slotId === slot.slotId).length
+      + (raw?.registrations ?? []).filter(r => changed.has(r.id)).length
     const summaryText = [
       plural(registered, 'inscrit·e', 'inscrit·es'),
       ...(waiting > 0 ? [`${waiting} en attente`] : []),
@@ -232,11 +235,16 @@ export class ProgrammeView extends HTMLElement {
         }, `Désinscrire ${person.name}`, available)))
   }
 
-  /** The name already on the slot (registered, waiting or not sent yet) that matches `name`, or null. */
+  /**
+   * The name shown on the slot (registered, waiting or not sent yet; a correction not sent yet by its new
+   * name) that matches `name`, or null.
+   */
   private homonym(slotId: string, name: string): string | null {
     const wanted = normalizeName(name)
+    const corrected = new Map<string, string>()
+    for (const c of this.state?.changes ?? []) if (c.kind === 'update') corrected.set(c.registrationId, c.personName)
     const names = [
-      ...(this.slotsById.get(slotId)?.registrations ?? []).map(r => r.personName),
+      ...(this.slotsById.get(slotId)?.registrations ?? []).map(r => corrected.get(r.id) ?? r.personName),
       ...(this.state?.pending ?? []).filter(p => p.slotId === slotId).map(p => p.personName),
     ]
     return names.find((n): n is string => n !== null && normalizeName(n) === wanted) ?? null
