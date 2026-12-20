@@ -12,7 +12,8 @@
     "test:all": "vitest run --exclude='**/server/**' && bun test src/server/",
     "type-check": "tsc --noEmit",
     "type-check:watch": "tsc --noEmit --watch",
-    "tokens": "bun run scripts/generate-tokens.ts",
+    "tokens": "bun run scripts/generate-tokens.ts && bun run scripts/build-keycloak-theme.ts",
+    "keycloak-theme": "bun run scripts/build-keycloak-theme.ts",
     "start": "bun run src/server/server.ts"
   },
   "keywords": [],

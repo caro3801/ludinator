@@ -8,6 +8,7 @@
   "internationalizationEnabled": true,
   "defaultLocale": "fr",
   "supportedLocales": ["fr"],
+  "loginTheme": "ludinator",
   "accessTokenLifespan": 300,
   "ssoSessionIdleTimeout": 43200,
   "ssoSessionMaxLifespan": 86400,
