@@ -283,7 +283,7 @@ describe('FestScreen › Programme', () => {
       }),
     }
 
-    it('offline « Désinscrire »: the person stays, marked, its buttons inactive, and it is announced', () => {
+    it('offline « Désinscrire »: the person stays, marked, its buttons inactive, and one toast says it (with « Annuler »)', async () => {
       const screen = mount()
       screen.online = false
       screen.send = vi.fn(() => new Promise(() => {})) // offline: waits for the reconnection
@@ -292,25 +292,60 @@ describe('FestScreen › Programme', () => {
       byLabel(screen, 'Désinscrire Noé').click()
       expect(screen.send).toHaveBeenCalledTimes(1)
       expect(noeRow(screen)!.textContent).toContain('désinscription à envoyer')
+      expect(screen.toast).toHaveBeenCalledTimes(1)
+      const toast = toastMock(screen).mock.calls[0][0]
+      expect(toast).toMatchObject({ message: 'Noé : désinscription à envoyer', actionLabel: 'Annuler' })
+      await flush()
       expect(actionStatus(screen)).toBe(status)
-      expect(status.textContent).toBe('Noé : désinscription à envoyer')
+      expect(status.textContent).toBe('') // the toast is the only announcement
+      toast.onAction()
+      expect(sendMock(screen).mock.calls[1][0]).toBe('RegisterToActivity')
+      expect(sendMock(screen).mock.calls[1][1]).toMatchObject({ slotId: 'tournoi-sam-15', personName: 'Noé' })
       expect(byLabel(screen, 'Désinscrire Noé').getAttribute('aria-disabled')).toBe('true')
       byLabel(screen, 'Désinscrire Noé').click()
       byLabel(screen, 'Corriger Noé').click()
-      expect(screen.send).toHaveBeenCalledTimes(1)
+      expect(screen.send).toHaveBeenCalledTimes(2)
       expect(screen.querySelector('fest-programme form')).toBeNull()
     })
 
-    it('offline « Corriger »: the new name, marked « à envoyer », and it is announced', () => {
+    it('offline « Désinscrire » an erased name: « Nom effacé : désinscription à envoyer », without « Annuler »', () => {
+      const screen = mount()
+      screen.online = false
+      screen.send = vi.fn(() => new Promise(() => {}))
+      screen.view = withRegistration({ id: 'r-x', personName: null })
+      byLabel(screen, 'Désinscrire Nom effacé').click()
+      expect(toastMock(screen).mock.calls[0][0]).toEqual({ message: 'Nom effacé : désinscription à envoyer' })
+    })
+
+    it('offline « Corriger »: the new name, marked « à envoyer », and it is announced', async () => {
       const screen = mount()
       screen.online = false
       screen.send = vi.fn(() => new Promise(() => {}))
       byLabel(screen, 'Corriger Tom').click()
       screen.querySelector<HTMLInputElement>('fest-programme form input')!.value = 'Marius'
       byText(screen, 'Enregistrer')!.click()
+      await flush()
       expect(actionStatus(screen).textContent).toBe('Marius à envoyer')
       expect(byLabel(screen, 'Corriger Marius').getAttribute('aria-disabled')).toBe('true')
       expect(screen.querySelector('details[data-slot-id="tournoi-sam-15"]')!.textContent).not.toContain('Tom')
+    })
+
+    it('the status region is emptied before each new text: the same announcement twice is said twice', async () => {
+      const screen = mount()
+      screen.online = false
+      screen.send = vi.fn(() => new Promise(() => {}))
+      const correct = (name: string, to: string) => {
+        byLabel(screen, `Corriger ${name}`).click()
+        screen.querySelector<HTMLInputElement>('fest-programme form input')!.value = to
+        byText(screen, 'Enregistrer')!.click()
+      }
+      correct('Tom', 'Marius')
+      await flush()
+      expect(actionStatus(screen).textContent).toBe('Marius à envoyer')
+      correct('Noé', 'Marius')
+      expect(actionStatus(screen).textContent).toBe('')
+      await flush()
+      expect(actionStatus(screen).textContent).toBe('Marius à envoyer')
     })
 
     it('online, nothing is announced in the status region (the toast says it)', async () => {
@@ -339,11 +374,56 @@ describe('FestScreen › Programme', () => {
       expect(screen.toast).toHaveBeenCalledWith({ message: "Cet élément n'existe plus." })
     })
 
-    it('a cancellation found in the queue (after a reload) is marked until the queue no longer has it', () => {
+    it('a cancellation found in the queue (after a reload) stays marked until the next state, even once the queue no longer has it', () => {
       const screen = mount()
       screen.queue = [{ module: 'fest', action: 'CancelRegistration', payload: { activityId: 'tournoi', slotId: 'tournoi-sam-15', registrationId: 'r-noe' } }]
       expect(noeRow(screen)!.textContent).toContain('désinscription à envoyer')
       screen.queue = []
+      expect(noeRow(screen)!.textContent).toContain('désinscription à envoyer') // no brief return of the old row
+      screen.view = withoutNoe
+      expect(noeRow(screen)).toBeUndefined()
+    })
+
+    it('a queued cancellation refused after a reload (no promise): its row back to normal, « Noé non désinscrit·e : … »', () => {
+      const screen = mount()
+      const payload = { activityId: 'tournoi', slotId: 'tournoi-sam-15', registrationId: 'r-noe' }
+      screen.queue = [{ module: 'fest', action: 'CancelRegistration', payload }]
+      screen.queue = []
+      screen.changeRefused({ action: 'CancelRegistration', error: 'Registration not found: r-noe', payload })
+      expect(noeRow(screen)!.textContent).not.toContain('à envoyer')
+      expect(toastMock(screen).mock.calls.map(c => c[0])).toEqual([{ message: "Noé non désinscrit·e : cet élément n'existe plus." }])
+    })
+
+    it('a queued correction refused after a reload: « Tom non corrigé·e : … » (the name the row shows again)', () => {
+      const screen = mount()
+      const payload = { activityId: 'tournoi', slotId: 'tournoi-sam-15', registrationId: 'r-tom', personName: 'Marius' }
+      screen.queue = [{ module: 'fest', action: 'UpdateRegistration', payload }]
+      screen.changeRefused({ action: 'UpdateRegistration', error: 'boom', payload })
+      expect(toastMock(screen).mock.calls.map(c => c[0])).toEqual([{ message: 'Tom non corrigé·e : action impossible.' }])
+    })
+
+    it('a refused change whose registration is gone: the corrected name, or the reason alone for a cancellation', () => {
+      const screen = mount()
+      screen.changeRefused({ action: 'UpdateRegistration', error: 'Registration not found: r-z', payload: { activityId: 'tournoi', slotId: 'tournoi-sam-15', registrationId: 'r-z', personName: 'Zoé' } })
+      screen.changeRefused({ action: 'CancelRegistration', error: 'Registration not found: r-z', payload: { activityId: 'tournoi', slotId: 'tournoi-sam-15', registrationId: 'r-z' } })
+      expect(toastMock(screen).mock.calls.map(c => c[0])).toEqual([
+        { message: "Zoé non corrigé·e : cet élément n'existe plus." },
+        { message: "Cet élément n'existe plus." },
+      ])
+    })
+
+    it('a refusal with a live promise is told once, by the promise', async () => {
+      const screen = mount()
+      let refuse!: (err: Error) => void
+      screen.send = vi.fn(() => new Promise((_, reject) => { refuse = reject }))
+      byLabel(screen, 'Désinscrire Noé').click()
+      toastMock(screen).mockClear()
+      const payload = { activityId: 'tournoi', slotId: 'tournoi-sam-15', registrationId: 'r-noe' }
+      // The connection reports the refusal first, then rejects the promise.
+      screen.changeRefused({ action: 'CancelRegistration', error: 'Registration not found: r-noe', payload })
+      refuse(new Error('Registration not found: r-noe'))
+      await flush()
+      expect(toastMock(screen).mock.calls.map(c => c[0])).toEqual([{ message: "Cet élément n'existe plus." }])
       expect(noeRow(screen)!.textContent).not.toContain('à envoyer')
     })
 

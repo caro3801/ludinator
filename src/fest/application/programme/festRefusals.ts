@@ -33,8 +33,22 @@ export function festRefusalMessage(err: unknown): string | null {
  * Without a name, the plain refusal message; null when the refusal needs no message of its own.
  */
 export function registrationRefusalMessage(personName: string | null, err: unknown): string | null {
+  return namedRefusal(personName, 'inscrit·e', err)
+}
+
+const CHANGE_OUTCOME = { cancel: 'désinscrit·e', update: 'corrigé·e' } as const
+
+/**
+ * French message for a refused cancellation or correction, naming the person: « Noé non désinscrit·e : … »,
+ * « Noé non corrigé·e : … ». Without a name, the plain refusal message; null when it needs no message.
+ */
+export function changeRefusalMessage(kind: keyof typeof CHANGE_OUTCOME, personName: string | null, err: unknown): string | null {
+  return namedRefusal(personName, CHANGE_OUTCOME[kind], err)
+}
+
+function namedRefusal(personName: string | null, outcome: string, err: unknown): string | null {
   const reason = festRefusalMessage(err)
   const name = personName?.trim() ?? ''
   if (reason === null || name === '') return reason
-  return `${name} non inscrit·e : ${reason.charAt(0).toLowerCase()}${reason.slice(1)}`
+  return `${name} non ${outcome} : ${reason.charAt(0).toLowerCase()}${reason.slice(1)}`
 }

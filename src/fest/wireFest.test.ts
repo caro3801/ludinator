@@ -134,7 +134,6 @@ describe('wireFest', () => {
     ws.pendingCommands.mockReturnValue([])
     const refused = register('r1', 'Jade')
     ws.rejectionHandlers.forEach(h => h({ module: 'crew', action: 'RegisterToActivity', error: 'boom', payload: refused.payload }))
-    ws.rejectionHandlers.forEach(h => h({ module: 'fest', action: 'CancelRegistration', error: 'boom', payload: refused.payload }))
     expect(screen.toast).not.toHaveBeenCalled()
     ws.rejectionHandlers.forEach(h => h({ module: 'fest', action: 'RegisterToActivity', error: 'Slot not found: s1', id: refused.id, payload: refused.payload }))
     expect(screen.toast).toHaveBeenCalledWith({ message: "Jade non inscrit·e : cet élément n'existe plus." })
@@ -151,6 +150,7 @@ describe('wireFest', () => {
     ws.pendingCommands.mockReturnValue([])
     ws.rejectionHandlers.forEach(h => h({ module: 'fest', action: 'CancelRegistration', error: 'boom', id: cancel.id, payload: cancel.payload }))
     expect(pendingText(screen)).not.toContain('à envoyer')
+    expect(screen.toast).toHaveBeenCalledWith({ message: 'Noé non désinscrit·e : action impossible.' })
   })
 
   it('reads the queue again when a queued correction is refused', () => {
@@ -164,6 +164,7 @@ describe('wireFest', () => {
     ws.rejectionHandlers.forEach(h => h({ module: 'fest', action: 'UpdateRegistration', error: 'boom', id: update.id, payload: update.payload }))
     expect(pendingText(screen)).toContain('Noé')
     expect(pendingText(screen)).not.toContain('à envoyer')
+    expect(screen.toast).toHaveBeenCalledWith({ message: 'Noé non corrigé·e : action impossible.' })
   })
 })
 
@@ -336,6 +337,20 @@ describe('wireFest › connection lost while the offline queue is replayed (real
     ws3.receive({ id: ws3.commands()[0].id, ok: true })
     await vi.advanceTimersByTimeAsync(0)
     ws3.receive({ id: ws3.commands()[1].id, ok: false, error: 'Registration not found: r-noe' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(toasts(screen)).toEqual(["Cet élément n'existe plus."])
+  })
+
+  it('a « Désinscrire » refused live is told once (by its promise), not again by the refusal report', async () => {
+    const { client, identify } = fakeConnection()
+    const { screen } = mount(client as unknown as FakeWs)
+    const ws = await identify()
+    ws.receive({ type: 'state', module: 'crew', data: { editionDays: ['2026-07-04'] } })
+    ws.receive({ type: 'state', module: 'fest', data: state })
+    byLabel(screen, 'Désinscrire Noé').click()
+    ;(screen.toast as ReturnType<typeof vi.fn>).mockClear()
+    const [cancel] = ws.commands()
+    ws.receive({ id: cancel.id, ok: false, error: 'Registration not found: r-noe' })
     await vi.advanceTimersByTimeAsync(0)
     expect(toasts(screen)).toEqual(["Cet élément n'existe plus."])
   })

@@ -229,6 +229,31 @@ describe('ProgrammeView', () => {
       expect(programme.querySelector('form')).toBeNull()
     })
 
+    it('the homonym check compares with the names shown: a correction not sent yet counts by its new name', () => {
+      const { programme, actions } = mount({ changes: [{ kind: 'update', registrationId: 'r-tom', personName: 'Marius' }] })
+      const input = openRegister(programme)
+      input.value = 'marius'
+      byText(programme, 'Valider').click()
+      expect(actions.register).not.toHaveBeenCalled()
+      expect(programme.querySelector('form .ds-notice__body')!.textContent).toContain('Marius est déjà inscrit·e')
+      byText(programme, 'Fermer').click()
+      const again = openRegister(programme)
+      again.value = 'Tom' // no longer shown: not a homonym
+      byText(programme, 'Valider').click()
+      expect(actions.register).toHaveBeenCalledWith({ activityId: 'tournoi', slotId: 'tournoi-sam-15' }, 'Tom')
+    })
+
+    it('« N à envoyer » counts the whole slot, not only the people matching the search', () => {
+      const { programme } = mount({
+        filters: { days: new Set(), search: 'marius' },
+        pending: [{ registrationId: 'p1', activityId: 'tournoi', slotId: 'tournoi-sam-15', personName: 'Jade' }],
+        changes: [{ kind: 'cancel', registrationId: 'r-noe' }, { kind: 'update', registrationId: 'r-tom', personName: 'Marius' }],
+      })
+      const details = peopleOf(programme, 'tournoi-sam-15')
+      expect(personRows(details)).toEqual([['Marius', 'inscrit·e', 'à envoyer']])
+      expect(details.querySelector('summary')!.textContent).toBe('2 inscrit·es · 2 en attente · 3 à envoyer')
+    })
+
     it('a search finds the corrected name', () => {
       const { programme } = mount({
         filters: { days: new Set(), search: 'marius' },

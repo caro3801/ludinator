@@ -35,6 +35,41 @@ describe('PendingChanges', () => {
     const changes = new PendingChanges()
     changes.setQueue([cmd('CancelRegistration', { ...ref, registrationId: 'r-noe' })])
     expect(changes.rows()).toEqual([cancelNoe])
+    changes.setQueue([cmd('CancelRegistration', { ...ref, registrationId: 'r-noe' }), cmd('UpdateRegistration', { ...ref, registrationId: 'r-tom', personName: 'Marius' })])
+    expect(changes.rows()).toEqual([cancelNoe, renameTom])
+  })
+
+  it('a change seen in the queue (after a reload) stays marked once it leaves the queue, until the next state', () => {
+    const changes = new PendingChanges()
+    changes.setView(viewWith({ 'r-noe': 'Noé' }))
+    changes.setQueue([cmd('CancelRegistration', { ...ref, registrationId: 'r-noe' })])
+    changes.setQueue([]) // acknowledged: the state is not there yet
+    expect(changes.rows()).toEqual([cancelNoe])
+    changes.setView(viewWith({}))
+    expect(changes.rows()).toEqual([])
+  })
+
+  it('a change seen in the queue and refused goes at once', () => {
+    const changes = new PendingChanges()
+    changes.setQueue([cmd('UpdateRegistration', { ...ref, registrationId: 'r-tom', personName: 'Marius' })])
+    changes.setQueue([])
+    changes.rejected({ kind: 'update', registrationId: 'r-tom', personName: 'Marius' })
+    expect(changes.rows()).toEqual([])
+  })
+
+  it('a change sent here, acknowledged, then refused is not kept by the queue it left', () => {
+    const changes = new PendingChanges()
+    changes.track(cancelNoe)
+    changes.setQueue([cmd('CancelRegistration', { ...ref, registrationId: 'r-noe' })])
+    changes.setQueue([])
+    changes.rejected(cancelNoe)
+    expect(changes.rows()).toEqual([])
+  })
+
+  it('a change leaving the queue that the last state already has goes at once (duplicate ack, no state follows)', () => {
+    const changes = new PendingChanges()
+    changes.setQueue([cmd('UpdateRegistration', { ...ref, registrationId: 'r-tom', personName: 'Marius' })])
+    changes.setView(viewWith({ 'r-tom': 'Marius' }))
     changes.setQueue([])
     expect(changes.rows()).toEqual([])
   })
