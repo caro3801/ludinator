@@ -99,8 +99,27 @@ describe('<entry-counter>', () => {
     const { counter } = mount()
     expect(counter.querySelector('h2')?.textContent).toBe('Dernières saisies')
     expect(rows(counter)).toEqual(['14:32 · 2 adultes, 1 enfant', '14:20 · 3 adultes', '13:15 · 2 adultes, 2 enfants'])
-    expect(byLabel(counter, 'Modifier la saisie de 14:32').textContent).toBe('Modifier')
-    expect(byLabel(counter, 'Supprimer la saisie de 14:32').textContent).toBe('Supprimer')
+    expect(byLabel(counter, 'Modifier la saisie de 14:32 · 2 adultes, 1 enfant').textContent).toBe('Modifier')
+    expect(byLabel(counter, 'Supprimer la saisie de 14:32 · 2 adultes, 1 enfant').textContent).toBe('Supprimer')
+  })
+
+  it('names the row buttons after the time and the group, so entries of the same minute differ', () => {
+    const { counter } = mount([
+      { id: 'a', adults: 2, children: 1, recordedAt: at(14, 32) },
+      { id: 'b', adults: 1, children: 0, recordedAt: at(14, 32) + 20_000 },
+    ])
+    expect(byLabel(counter, 'Modifier la saisie de 14:32 · 1 adulte')).not.toBeNull()
+    expect(byLabel(counter, 'Modifier la saisie de 14:32 · 2 adultes, 1 enfant')).not.toBeNull()
+    expect(byLabel(counter, 'Supprimer la saisie de 14:32 · 1 adulte')).not.toBeNull()
+  })
+
+  it('while a row is edited, every button of the page has its own name', () => {
+    const { counter } = mount()
+    byLabel(counter, 'Modifier la saisie de 14:32 · 2 adultes, 1 enfant').click()
+    const names = [...counter.querySelectorAll('button')].map(b => b.getAttribute('aria-label') ?? b.textContent?.trim())
+    expect(names).toContain('Augmenter Adultes')
+    expect(names).toContain('Augmenter Adultes (saisie de 14:32)')
+    expect(new Set(names).size).toBe(names.length)
   })
 
   it('says so when there is no entry yet', () => {
@@ -134,26 +153,27 @@ describe('<entry-counter>', () => {
 
   it('« Modifier » opens prefilled steppers on the row; « Enregistrer » sends CorrectEntry', async () => {
     const { counter, send } = mount()
-    byLabel(counter, 'Modifier la saisie de 14:32').click()
+    byLabel(counter, 'Modifier la saisie de 14:32 · 2 adultes, 1 enfant').click()
     const row = counter.querySelector('ul.ds-list > li')!
-    expect(stepper(row, 'Adultes').value).toBe(2)
-    expect(stepper(row, 'Enfants').value).toBe(1)
-    press(row, 'Augmenter Enfants')
+    expect(row.querySelector('.ds-list__title')?.textContent).toBe('Saisie de 14:32 · 2 adultes, 1 enfant')
+    expect(stepper(row, 'Adultes (saisie de 14:32)').value).toBe(2)
+    expect(stepper(row, 'Enfants (saisie de 14:32)').value).toBe(1)
+    press(row, 'Augmenter Enfants (saisie de 14:32)')
     byText(row, 'Enregistrer').click()
     expect(send).toHaveBeenCalledWith('CorrectEntry', { entryId: 'e-5', adults: 2, children: 2 })
     expect(counter.querySelector('ul.ds-list ds-stepper')).toBeNull()
-    expect(document.activeElement).toBe(byLabel(counter, 'Modifier la saisie de 14:32'))
+    expect(document.activeElement).toBe(byLabel(counter, 'Modifier la saisie de 14:32 · 2 adultes, 1 enfant'))
     await flush()
   })
 
   it('keeps the row being edited across a new state, and « Annuler » closes it without sending', () => {
     const { counter, send } = mount()
-    byLabel(counter, 'Modifier la saisie de 14:32').click()
+    byLabel(counter, 'Modifier la saisie de 14:32 · 2 adultes, 1 enfant').click()
     const row = counter.querySelector('ul.ds-list > li')!
-    press(row, 'Augmenter Adultes')
+    press(row, 'Augmenter Adultes (saisie de 14:32)')
     counter.view = { activities: [], entries: [...fixtureEntries] }
     const again = counter.querySelector('ul.ds-list > li')!
-    expect(stepper(again, 'Adultes').value).toBe(3)
+    expect(stepper(again, 'Adultes (saisie de 14:32)').value).toBe(3)
     byText(again, 'Annuler').click()
     expect(send).not.toHaveBeenCalled()
     expect(rows(counter)[0]).toBe('14:32 · 2 adultes, 1 enfant')
@@ -161,9 +181,9 @@ describe('<entry-counter>', () => {
 
   it('a correction to nobody is aria-disabled', () => {
     const { counter, send } = mount()
-    byLabel(counter, 'Modifier la saisie de 14:20').click()
+    byLabel(counter, 'Modifier la saisie de 14:20 · 3 adultes').click()
     const row = [...counter.querySelectorAll('ul.ds-list > li')].find(li => li.querySelector('ds-stepper'))!
-    press(row, 'Diminuer Adultes', 3)
+    press(row, 'Diminuer Adultes (saisie de 14:20)', 3)
     const save = byText(row, 'Enregistrer')
     expect(save.getAttribute('aria-disabled')).toBe('true')
     expect(row.textContent).toContain('Ajoute au moins une personne.')
@@ -174,7 +194,7 @@ describe('<entry-counter>', () => {
   it('a refused correction is told once, by the counter', async () => {
     const { counter, send, toast } = mount()
     send.mockRejectedValue(new Error('Entry not found: e-5'))
-    byLabel(counter, 'Modifier la saisie de 14:32').click()
+    byLabel(counter, 'Modifier la saisie de 14:32 · 2 adultes, 1 enfant').click()
     byText(counter.querySelector('ul.ds-list > li')!, 'Enregistrer').click()
     await flush()
     expect(toast).toHaveBeenCalledTimes(1)
@@ -191,7 +211,7 @@ describe('<entry-counter>', () => {
 
   it('« Supprimer » hides the row at once; « Annuler » brings it back without sending', () => {
     const { counter, send, toast } = mount()
-    byLabel(counter, 'Supprimer la saisie de 14:32').click()
+    byLabel(counter, 'Supprimer la saisie de 14:32 · 2 adultes, 1 enfant').click()
     expect(rows(counter)[0]).toBe('14:20 · 3 adultes')
     expect(figure(counter, 'Total')).toBe('11')
     const t = lastToast(toast)
@@ -206,10 +226,10 @@ describe('<entry-counter>', () => {
 
   it('sends DeleteEntry when the deletion toast closes, or when the page is left', () => {
     const { counter, send, toast } = mount()
-    byLabel(counter, 'Supprimer la saisie de 14:32').click()
+    byLabel(counter, 'Supprimer la saisie de 14:32 · 2 adultes, 1 enfant').click()
     lastToast(toast).onClose!('timeout')
     expect(send).toHaveBeenCalledWith('DeleteEntry', { entryId: 'e-5' })
-    byLabel(counter, 'Supprimer la saisie de 14:20').click()
+    byLabel(counter, 'Supprimer la saisie de 14:20 · 3 adultes').click()
     window.dispatchEvent(new Event('pagehide'))
     expect(send).toHaveBeenLastCalledWith('DeleteEntry', { entryId: 'e-4' })
   })
@@ -224,7 +244,7 @@ describe('<entry-counter>', () => {
 
   it('renders no style attribute and has no axe violation, a row being edited', async () => {
     const { counter } = mount()
-    byLabel(counter, 'Modifier la saisie de 14:32').click()
+    byLabel(counter, 'Modifier la saisie de 14:32 · 2 adultes, 1 enfant').click()
     press(form(counter), 'Diminuer Adultes')
     expect(counter.querySelector('[style]')).toBeNull()
     const results = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })

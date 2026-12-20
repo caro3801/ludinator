@@ -163,12 +163,14 @@ export class EntryCounter extends HTMLElement {
   }
 
   private row(entry: LatestEntry): HTMLLIElement {
-    const item = el('div', 'ds-list__item', el('span', 'ds-list__title', `${entry.time} · ${entry.label}`))
+    // Time and group: several groups may enter in the same minute (WCAG 2.4.6).
+    const name = `${entry.time} · ${entry.label}`
+    const item = el('div', 'ds-list__item', el('span', 'ds-list__title', name))
     if (entry.queued) item.append(el('span', 'ds-list__meta', 'à envoyer'))
     return el('li', undefined, item, el('div', 'ds-list__actions',
-      plainButton('Modifier', 'ghost', () => this.openEdit(entry), `edit:${entry.id}`, `Modifier la saisie de ${entry.time}`),
+      plainButton('Modifier', 'ghost', () => this.openEdit(entry), `edit:${entry.id}`, `Modifier la saisie de ${name}`),
       plainButton('Supprimer', 'ghost', () => this.deletions.request({ kind: 'entry', id: entry.id }, 'Saisie supprimée'),
-        `delete:${entry.id}`, `Supprimer la saisie de ${entry.time}`)))
+        `delete:${entry.id}`, `Supprimer la saisie de ${name}`)))
   }
 
   private record(): void {
@@ -201,13 +203,14 @@ export class EntryCounter extends HTMLElement {
   }
 
   private openEdit(entry: LatestEntry): void {
-    const adults = stepper('Adultes', entry.adults)
-    const children = stepper('Enfants', entry.children)
+    // Named apart from the form's steppers: the page never has two « Augmenter Adultes ».
+    const adults = stepper(`Adultes (saisie de ${entry.time})`, entry.adults)
+    const children = stepper(`Enfants (saisie de ${entry.time})`, entry.children)
     const hint = hintRegion('ds-list__meta')
     const save = plainButton('Enregistrer', 'primary', () => this.saveEdit())
     save.setAttribute('aria-describedby', hint.id)
     const row = el('li', undefined, el('div', 'ds-list__item',
-      el('span', 'ds-list__title', `Saisie de ${entry.time}`),
+      el('span', 'ds-list__title', `Saisie de ${entry.time} · ${entry.label}`),
       adults, children, hint,
       el('div', 'ds-list__actions', save, plainButton('Annuler', 'secondary', () => this.closeEdit(entry.id)))))
     const editing: Editing = { id: entry.id, row, adults, children, hint, save }
