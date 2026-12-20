@@ -132,6 +132,14 @@ describe('startApp', () => {
       expect(session.logoutCalls).toBe(1)
     })
 
+    it('PASSKEY_REQUESTED calls the session addPasskey', async () => {
+      const shell = mountShell()
+      const { session, start } = ready(STAFF)
+      await startApp({ start, createWs: fakeWsFactory().createWs, shell })
+      shell.dispatchEvent(new CustomEvent('passkey-requested', { bubbles: true, composed: true }))
+      expect(session.addPasskeyCalls).toBe(1)
+    })
+
     it('announces a command refused by the server', async () => {
       const shell = mountShell()
       const { created, createWs } = fakeWsFactory()

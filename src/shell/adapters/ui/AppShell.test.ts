@@ -514,6 +514,57 @@ describe('app-shell', () => {
       }
     })
 
+    it('« Moi » offers « Ajouter une passkey » to a signed-in user; a click asks for it', () => {
+      const shell = mount()
+      shell.user = STAFF
+      const heard = vi.fn()
+      document.addEventListener('passkey-requested', heard)
+      try {
+        const passkey = button(meBody(shell), 'Ajouter une passkey')
+        expect(passkey.type).toBe('button')
+        expect(passkey.className).toBe('ds-button ds-button--secondary')
+        expect(passkey.getAttribute('aria-disabled')).toBeNull()
+        passkey.click()
+        expect(heard).toHaveBeenCalledTimes(1)
+        const event = heard.mock.calls[0]![0] as Event
+        expect(event.bubbles).toBe(true)
+        expect(event.composed).toBe(true)
+        const labels = [...meBody(shell).querySelectorAll('button')].map(b => b.textContent?.trim())
+        expect(labels.indexOf('Ajouter une passkey')).toBeLessThan(labels.indexOf('Se déconnecter'))
+      } finally {
+        document.removeEventListener('passkey-requested', heard)
+      }
+    })
+
+    it('offline, « Ajouter une passkey » is aria-disabled and does nothing', () => {
+      const shell = mount()
+      const source = new FakeSource()
+      shell.connection = source
+      shell.user = STAFF
+      const heard = vi.fn()
+      document.addEventListener('passkey-requested', heard)
+      try {
+        source.emit({ connected: false, queueLength: 0 })
+        const passkey = button(meBody(shell), 'Ajouter une passkey')
+        expect(passkey.getAttribute('aria-disabled')).toBe('true')
+        expect(passkey.disabled).toBe(false)
+        passkey.click()
+        expect(heard).not.toHaveBeenCalled()
+        source.emit({ connected: true, queueLength: 0 })
+        expect(passkey.getAttribute('aria-disabled')).toBeNull()
+        passkey.click()
+        expect(heard).toHaveBeenCalledTimes(1)
+      } finally {
+        document.removeEventListener('passkey-requested', heard)
+      }
+    })
+
+    it('a pending account (no role) is not offered a passkey', () => {
+      const shell = mount()
+      shell.pendingAccount = { name: 'Alex Visiteur' }
+      expect(meBody(shell).textContent).not.toContain('passkey')
+    })
+
     describe('sign-out with the offline queue', () => {
       class FakeQueue implements OfflineQueue {
         constructor(public pending: unknown[] = []) {}
