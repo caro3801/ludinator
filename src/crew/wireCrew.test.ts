@@ -3,6 +3,10 @@ import type { CrewPlanningScreen } from './adapters/ui/planning/CrewPlanningScre
 import './adapters/ui/planning/CrewPlanningScreen'
 import { wireCrew, type CrewWs } from './wireCrew'
 import { WsClient } from '../client/WsClient'
+import { FakeSocket, fakeConnection } from '../client/testing/fakeSocket'
+import './adapters/ui/planning/VolunteerDrawer'
+import type { VolunteerDrawer } from './adapters/ui/planning/VolunteerDrawer'
+import { fixtureA } from './application/planning/fixtureA'
 
 class FakeWs implements CrewWs {
   connected = true
@@ -90,5 +94,44 @@ describe('wireCrew', () => {
     await expect(screen.mySlots.send('LeaveSlot', { slotId: 's' })).rejects.toBeInstanceOf(Error)
     expect(JSON.parse(localStorage.getItem('ludinator:queue:u-lea') ?? '[]')).toEqual([])
     expect(screen.mySlots.online).toBe(false)
+  })
+})
+
+describe('wireCrew › planning: connection lost while the offline queue is replayed (real WsClient)', () => {
+  const toasts = (toast: ReturnType<typeof vi.fn>) => toast.mock.calls.map(c => (c[0] as { message: string }).message)
+
+  /** The planning drawer sends like the wired screen does: `ws.send('crew', …)`, so through the offline queue. */
+  function drawerOn(client: WsClient) {
+    const drawer = document.createElement('volunteer-drawer') as VolunteerDrawer
+    drawer.send = (action, payload) => client.send('crew', action, payload)
+    const toast = vi.fn()
+    drawer.toast = toast
+    drawer.deletions = { request: vi.fn() } as unknown as VolunteerDrawer['deletions']
+    drawer.view = fixtureA
+    drawer.volunteerId = 'karim'
+    document.body.append(drawer)
+    return { drawer, toast }
+  }
+
+  it('« Retirer » made offline shows no « Action impossible. » when the replay is cut, then its « Annuler » toast once it passes', async () => {
+    vi.stubGlobal('WebSocket', FakeSocket)
+    vi.useFakeTimers()
+    try {
+      const { client, reconnect } = fakeConnection()
+      const { drawer, toast } = drawerOn(client)
+      drawer.querySelector<HTMLButtonElement>('[aria-label="Retirer samedi · Cuisine 09:30–14:00"]')!.click()
+      const ws = await reconnect()
+      expect(ws.commands().map(c => c.action)).toEqual(['UnassignVolunteer'])
+      ws.drop()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(toasts(toast)).toEqual([])
+
+      const ws2 = await reconnect()
+      ws2.receive({ id: ws2.commands()[0].id, ok: true })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(toasts(toast)).toEqual(['Karim retiré·e'])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

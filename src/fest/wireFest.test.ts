@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import './adapters/ui/FestScreen'
 import '../design-system/components/DsToaster'
 import type { FestScreen } from './adapters/ui/FestScreen'
 import { wireFest, type FestWs } from './wireFest'
+import { FakeSocket, fakeConnection } from '../client/testing/fakeSocket'
 
 class FakeWs implements FestWs {
   connected = true
@@ -267,5 +268,74 @@ describe('wireFest › entry counter', () => {
     ws.rejectionHandlers.forEach(h => h({ module: 'fest', action: 'CorrectEntry', error: 'Entry not found: e1', payload: { entryId: 'e1' } }))
     ws.rejectionHandlers.forEach(h => h({ module: 'fest', action: 'DeleteEntry', error: 'Entry not found: e1', payload: { entryId: 'e1' } }))
     expect(screen.toast).not.toHaveBeenCalled()
+  })
+})
+
+describe('wireFest › connection lost while the offline queue is replayed (real WsClient)', () => {
+  const NOE = { id: 'r-noe', personName: 'Noé' }
+  const state = {
+    activities: [{ id: 'a1', name: 'Tournoi', location: null, slots: [
+      { id: 's1', day: '2026-07-04', startTime: '15:00', endTime: '17:00', max: 10, registrations: [NOE] },
+    ] }],
+    entries: [],
+  }
+  const byLabel = (root: ParentNode, label: string) =>
+    [...root.querySelectorAll<HTMLButtonElement>('button')].find(b => b.getAttribute('aria-label') === label)!
+  const toasts = (screen: FestScreen) => (screen.toast as ReturnType<typeof vi.fn>).mock.calls.map(c => (c[0] as { message: string }).message)
+
+  beforeEach(() => {
+    vi.stubGlobal('WebSocket', FakeSocket)
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    localStorage.clear()
+  })
+
+  /** Noé's « Corriger » and « Désinscrire » made offline; the network comes back, then drops in the middle of the replay. */
+  async function offlineThenDropMidReplay() {
+    const { client, identify, reconnect } = fakeConnection()
+    const { screen } = mount(client as unknown as FakeWs)
+    const ws = await identify()
+    ws.receive({ type: 'state', module: 'crew', data: { editionDays: ['2026-07-04'] } })
+    ws.receive({ type: 'state', module: 'fest', data: state })
+    ws.drop()
+    await vi.advanceTimersByTimeAsync(0)
+
+    byLabel(screen, 'Corriger Noé').click()
+    screen.querySelector<HTMLInputElement>('form input')!.value = 'Noémie'
+    ;[...screen.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Enregistrer')!.click()
+    byLabel(screen, 'Désinscrire Noé').click()
+    ;(screen.toast as ReturnType<typeof vi.fn>).mockClear()
+
+    const ws2 = await reconnect()
+    expect(ws2.commands().map(c => c.action)).toEqual(['UpdateRegistration'])
+    ws2.drop()
+    await vi.advanceTimersByTimeAsync(0)
+    return { screen, reconnect }
+  }
+
+  it('« Corriger » and « Désinscrire » show no refusal for the drop, nor once the commands pass after reconnection', async () => {
+    const { screen, reconnect } = await offlineThenDropMidReplay()
+    expect(toasts(screen)).toEqual([])
+
+    const ws3 = await reconnect()
+    ws3.receive({ id: ws3.commands()[0].id, ok: true })
+    await vi.advanceTimersByTimeAsync(0)
+    ws3.receive({ id: ws3.commands()[1].id, ok: true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(ws3.commands().map(c => c.action)).toEqual(['UpdateRegistration', 'CancelRegistration'])
+    expect(toasts(screen)).toEqual([])
+  })
+
+  it('a real refusal of the replayed « Désinscrire » is still told', async () => {
+    const { screen, reconnect } = await offlineThenDropMidReplay()
+    const ws3 = await reconnect()
+    ws3.receive({ id: ws3.commands()[0].id, ok: true })
+    await vi.advanceTimersByTimeAsync(0)
+    ws3.receive({ id: ws3.commands()[1].id, ok: false, error: 'Registration not found: r-noe' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(toasts(screen)).toEqual(["Cet élément n'existe plus."])
   })
 })
