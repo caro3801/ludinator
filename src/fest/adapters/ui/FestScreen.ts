@@ -70,8 +70,9 @@ export class FestScreen extends HTMLElement {
   private readonly programme = el('fest-programme') as ProgrammeView
   /** Announces the number of slots found by a search (WCAG 4.1.3). */
   private readonly searchStatus = el('p', 'ds-visually-hidden')
-  /** Announces a cancellation or a correction made offline: « Noé : désinscription à envoyer » (WCAG 4.1.3). */
+  /** Announces a correction made offline: « Marius à envoyer » (WCAG 4.1.3); a cancellation has its toast. */
   private readonly actionStatus = el('p', 'ds-visually-hidden')
+  private announceTimer?: ReturnType<typeof setTimeout>
   private store: FestViewStore | null = null
   private section: FestSection | null = null
   private segmentedControl?: HTMLElement
@@ -287,22 +288,28 @@ export class FestScreen extends HTMLElement {
     this.update()
   }
 
-  /** Offline, the marked row is told to screen readers; online the toast says what happened. */
+  /**
+   * Offline, a correction's marked row is told to screen readers (online, nothing to say: the row shows it).
+   * The region is emptied first and filled on the next turn, so the same text twice is announced twice.
+   */
   private announceToSend(text: string): void {
     if (this.online) return
-    this.actionStatus.textContent = text
+    clearTimeout(this.announceTimer)
+    this.actionStatus.textContent = ''
+    this.announceTimer = setTimeout(() => { this.actionStatus.textContent = text }, 0)
   }
 
+  /** One toast says it: « Noé désinscrit·e » online, « Noé : désinscription à envoyer » offline. */
   private cancel(slot: SlotRef, registrationId: string): void {
     const personName = this.registration(slot.slotId, registrationId)?.personName ?? null
     this.sendChange('CancelRegistration', { ...slot, registrationId }, { kind: 'cancel', registrationId })
-    this.announceToSend(`${personName ?? ERASED_NAME} : désinscription à envoyer`)
     if (personName === null) {
-      this.toast({ message: 'Inscription retirée' })
+      this.toast({ message: this.online ? 'Inscription retirée' : `${ERASED_NAME} : désinscription à envoyer` })
       return
     }
+    const message = this.online ? `${personName} désinscrit·e` : `${personName} : désinscription à envoyer`
     // « Annuler » registers the person again, with the same checks: she may land on the waitlist.
-    this.toast({ message: `${personName} désinscrit·e`, actionLabel: 'Annuler', onAction: () => this.register(slot, personName) })
+    this.toast({ message, actionLabel: 'Annuler', onAction: () => this.register(slot, personName) })
   }
 
   private correct(slot: SlotRef, registrationId: string, personName: string): void {
