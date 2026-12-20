@@ -1,4 +1,5 @@
 import type { PendingChange } from '../../../application/programme/programmeView'
+import type { FestView } from '../../../application/programme/FestView'
 import type { QueuedCommand } from './pendingRegistrations'
 
 export type { PendingChange }
@@ -27,12 +28,15 @@ export function queuedChanges(commands: ReadonlyArray<QueuedCommand>): PendingCh
  * Cancellations and corrections of this device, between the click and the projected state:
  * the queued ones (read again on every connection change and every state, so also found after a reload)
  * plus those sent from this screen until their outcome. An acknowledged one stays until the next state
- * (the ack arrives before the state: no flicker of the old row); a refused one goes at once.
+ * (the ack arrives before the state: no flicker of the old row) — unless the last state already has it
+ * (a replay acknowledged as a duplicate after a lost ack: no state follows); a refused one goes at once.
  */
 export class PendingChanges {
   private queued: PendingChange[] = []
   private readonly sent = new Set<PendingChange>()
   private readonly acked = new Set<PendingChange>()
+  /** Name of each registration of the last state (null: erased); null before any state. */
+  private names: ReadonlyMap<string, string | null> | null = null
 
   /** A change just sent from this screen. */
   track(change: PendingChange): void {
@@ -41,7 +45,13 @@ export class PendingChanges {
 
   /** The server accepted it: the next state has it. */
   acknowledged(change: PendingChange): void {
-    if (this.sent.delete(change)) this.acked.add(change)
+    if (this.sent.delete(change) && !this.inLastView(change)) this.acked.add(change)
+  }
+
+  private inLastView(change: PendingChange): boolean {
+    if (this.names === null) return false
+    if (change.kind === 'cancel') return !this.names.has(change.registrationId)
+    return this.names.get(change.registrationId) === change.personName
   }
 
   /** The server refused it: its row is back to normal at once. */
@@ -55,7 +65,12 @@ export class PendingChanges {
   }
 
   /** A new projected state: the acknowledged changes are in it. */
-  setView(): void {
+  setView(view: FestView): void {
+    const names = new Map<string, string | null>()
+    for (const activity of view.activities) {
+      for (const slot of activity.slots) for (const r of slot.registrations) names.set(r.id, r.personName)
+    }
+    this.names = names
     this.acked.clear()
   }
 

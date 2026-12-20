@@ -130,7 +130,7 @@ export class FestScreen extends HTMLElement {
   set view(view: FestView) {
     this.currentView = view
     for (const notice of this.pending.setView(view)) this.toast({ message: waitlistMessage(notice) })
-    this.changes.setView()
+    this.changes.setView(view)
     this.entryCounter.view = view
     this.attendance.view = view
     this.update()
