@@ -83,8 +83,11 @@ export interface WsClientOptions {
   queueKey?: string
 }
 
-/** The token is renewed on the socket this long before the server would expire it. */
-const RENEW_BEFORE_EXPIRY_MS = 30_000
+/**
+ * The token is renewed on the socket this long before the server would expire it: a bit more than the
+ * 30 s under which getToken refreshes, so the renewal always carries a new token.
+ */
+const RENEW_BEFORE_EXPIRY_MS = 35_000
 /**
  * Shortest wait before a renewal: a token already close to expiry (or a failed refresh) is retried
  * after this, never in a tight loop. getToken refreshes a token with less than 30 s left.
@@ -148,6 +151,8 @@ export class WsClient {
   #direct: Map<EventId, DirectCommand> = new Map()
   /** Generation of the running queue replay; bumped to stop it. */
   #flushRun: number = 0
+  /** True while a queue replay runs: send() then only appends, the replay sends it in turn. */
+  #flushing: boolean = false
   #releaseFlush: (() => void) | null = null
   #renewalTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -435,6 +440,7 @@ export class WsClient {
 
   #incrementRetry(id: EventId): void {
     const queue = this.#loadQueue()
+    if (!queue.some(c => c.id === id)) return // not queued (or the queue was discarded): write nothing
     const updated = queue.map(c => c.id === id ? { ...c, retries: c.retries + 1 } : c)
     this.#saveQueue(updated)
   }
@@ -472,6 +478,7 @@ export class WsClient {
   /** Ends the running replay (socket closed, or a newer replay starts): it stops at its current command. */
   #stopFlush(): void {
     this.#flushRun++
+    this.#flushing = false
     const release = this.#releaseFlush
     this.#releaseFlush = null
     release?.()
@@ -489,26 +496,33 @@ export class WsClient {
    * Replays the queue one command at a time, in order. A single replay runs at a time: a newer one
    * (after re-identification) or a dropped socket stops the previous one, which never settles a caller.
    * Callers are settled only by acks (or the definitive auth-refused).
+   * The queue is re-read before each command, so commands appended by send() meanwhile go out after the older ones.
    */
   async #flushQueue(): Promise<void> {
     this.#stopFlush()
     const run = this.#flushRun
-    const queue = this.#loadQueue()
-
-    for (const cmd of queue) {
-      if (NEVER_REPLAYED_MODULES.includes(cmd.module)) {
-        this.#dropUnreplayable(cmd)
-        continue
+    this.#flushing = true
+    const handled = new Set<EventId>()
+    try {
+      for (;;) {
+        const cmd = this.#loadQueue().find(c => !handled.has(c.id))
+        if (!cmd) return
+        handled.add(cmd.id)
+        if (NEVER_REPLAYED_MODULES.includes(cmd.module)) {
+          this.#dropUnreplayable(cmd)
+          continue
+        }
+        // Already on the wire (sent by send() or before a re-identification on this socket): wait for its ack.
+        if (!this.#sending.has(cmd.id) && !this.#transmit(cmd)) {
+          this.#incrementRetry(cmd.id)
+          this.#notifyConnection()
+          return
+        }
+        await this.#ackOrStop(cmd.id)
+        if (run !== this.#flushRun) return
       }
-      if (!this.#loadQueue().some(c => c.id === cmd.id)) continue
-      // Already on the wire (sent by send() or before a re-identification on this socket): wait for its ack.
-      if (!this.#sending.has(cmd.id) && !this.#transmit(cmd)) {
-        this.#incrementRetry(cmd.id)
-        this.#notifyConnection()
-        return
-      }
-      await this.#ackOrStop(cmd.id)
-      if (run !== this.#flushRun) return
+    } finally {
+      if (run === this.#flushRun) this.#flushing = false
     }
   }
 
@@ -538,11 +552,21 @@ export class WsClient {
     
     // Always queue the command for persistence
     const queue = this.#loadQueue()
+    const olderUnacknowledged = queue.length > 0
     queue.push(cmd)
     this.#saveQueue(queue)
     this.#notifyConnection()
-    
-    // If connected, send immediately
+
+    // Older commands still unacknowledged: only appended, the replay sends it after them, in order.
+    // Its caller waits for the ack, across a dropped connection too (like an offline send).
+    if (this.#connected && (this.#flushing || olderUnacknowledged)) {
+      return new Promise((resolve, reject) => {
+        this.#awaitAck(cmd.id, resolve, reject)
+        if (!this.#flushing) void this.#flushQueue()
+      })
+    }
+
+    // Nothing older pending: send immediately
     if (this.#connected) {
       try {
         return await this.#sendNow(cmd)
