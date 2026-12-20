@@ -17,6 +17,8 @@ import './programme/ProgrammeView'
 import './programme/ActivityDrawer'
 import './entries/EntryCounter'
 import type { EntryCounter } from './entries/EntryCounter'
+import './attendance/AttendanceView'
+import type { AttendanceView } from './attendance/AttendanceView'
 import { HEADING_CHANGE, type ActivityDeletion, type ActivityDrawer } from './programme/ActivityDrawer'
 import { FILTERS_CHANGE, type ProgrammeFiltersBar } from './programme/ProgrammeFiltersBar'
 import type { ProgrammeView, SlotRef } from './programme/ProgrammeView'
@@ -31,6 +33,10 @@ export interface FestScreenUser {
 const SECTION_LABELS: Record<FestSection, string> = { programme: 'Programme', entries: 'Entrées', attendance: 'Fréquentation' }
 const EMPTY_VIEW: FestView = { activities: [], entries: [] }
 
+const pad = (n: number): string => String(n).padStart(2, '0')
+/** Local date AAAA-MM-JJ (not the UTC one: after midnight it is already the next day). */
+const localIsoDate = (at: Date): string => `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`
+
 /** A refused command as the connection reports it (only the payload and the error are read). */
 export interface FestRejection {
   error: string
@@ -41,8 +47,8 @@ export interface FestRejection {
  * Fest screen: the « Fest » sections (Programme / Entrées / Fréquentation), the last one chosen being
  * remembered per device. The Programme pane holds the day chips, the search and the programme (register,
  * cancel, correct, « à envoyer » rows of the offline queue, waitlist toasts); the « Entrées » pane holds
- * the shared entry counter (its `pendingCommands` set by the page wiring); the page wiring mounts the
- * legacy chart in `attendancePane`.
+ * the shared entry counter (its `pendingCommands` set by the page wiring); the « Fréquentation » pane holds
+ * the attendance per hour (chart, table, CSV), today being the local date of `now`.
  * Emits `section-change` ({ section }).
  */
 export class FestScreen extends HTMLElement {
@@ -51,6 +57,8 @@ export class FestScreen extends HTMLElement {
   readonly attendancePane: HTMLElement = el('div')
   /** The entry counter of the « Entrées » pane: sends and toasts through this screen. */
   readonly entryCounter: EntryCounter = el('entry-counter')
+  /** The attendance view of the « Fréquentation » pane: fed with the view and the festival days of this screen. */
+  readonly attendance: AttendanceView = el('attendance-view')
 
   private currentView: FestView = EMPTY_VIEW
   private days: readonly string[] = []
@@ -103,6 +111,8 @@ export class FestScreen extends HTMLElement {
     this.entryCounter.send = (action, payload) => this.send(action, payload)
     this.entryCounter.toast = o => this.toast(o)
     this.entriesPane.append(this.entryCounter)
+    this.attendance.today = () => localIsoDate(this.now())
+    this.attendancePane.append(this.attendance)
   }
 
   /** Injectable for tests; defaults to the device's localStorage. */
@@ -117,12 +127,14 @@ export class FestScreen extends HTMLElement {
     this.currentView = view
     for (const notice of this.pending.setView(view)) this.toast({ message: waitlistMessage(notice) })
     this.entryCounter.view = view
+    this.attendance.view = view
     this.update()
   }
 
   get editionDays(): readonly string[] { return this.days }
   set editionDays(days: readonly string[]) {
     this.days = days
+    this.attendance.editionDays = days
     this.update()
   }
 

@@ -137,6 +137,26 @@ describe('FestScreen', () => {
     expect(screen.entryCounter.querySelector('.ds-figures__value')?.textContent).toBe('4')
   })
 
+  it('holds the attendance view in « Fréquentation », fed with the view and the festival days', () => {
+    const screen = mount()
+    const attendance = screen.attendancePane.querySelector('attendance-view')!
+    expect(attendance).toBe(screen.attendance)
+    const entries = [{ id: 'e-1', adults: 2, children: 1, recordedAt: new Date(2026, 6, 4, 14, 32).getTime() }]
+    screen.view = { ...fixtureFest, entries }
+    expect(screen.attendance.view.entries).toEqual(entries)
+    expect(screen.attendance.editionDays).toEqual(fixtureEditionDays)
+    screen.editionDays = ['2026-07-05']
+    expect(screen.attendance.editionDays).toEqual(['2026-07-05'])
+    expect(attendance.querySelector('caption')?.textContent).toBe('Entrées par heure, Samedi 4 juillet')
+  })
+
+  it('gives the attendance view today as the local date of the screen clock', () => {
+    const screen = mount()
+    expect(screen.attendance.today()).toBe('2026-07-03')
+    screen.now = () => new Date(2026, 6, 5, 0, 30) // just after midnight: already Sunday locally
+    expect(screen.attendance.today()).toBe('2026-07-05')
+  })
+
   it('renders no style attribute and has no axe violation', async () => {
     const screen = mount()
     byLabel(screen, 'Inscrire sur Tournoi samedi 15:00–17:00').click()

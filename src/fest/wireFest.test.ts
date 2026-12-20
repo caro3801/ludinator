@@ -5,8 +5,6 @@ import '../design-system/components/DsToaster'
 import type { FestScreen } from './adapters/ui/FestScreen'
 import { wireFest, type FestWs } from './wireFest'
 
-vi.mock('chart.js/auto', () => ({ default: class { destroy = vi.fn(); update = vi.fn(); data = { labels: [], datasets: [{ data: [] }, { data: [] }] } } }))
-
 class FakeWs implements FestWs {
   connected = true
   send = vi.fn().mockResolvedValue({})
@@ -36,7 +34,6 @@ const festState = (entries: unknown[] = []) => ({
 })
 const ENTRY = { id: 'e-1', adults: 2, children: 1, recordedAt: 1_000 }
 const total = (screen: FestScreen) => screen.entryCounter.querySelector('.ds-figures__value')?.textContent
-const BATCHES = { allBatches: [{ timestamp: 1_000, adults: 2, children: 1 }] }
 
 afterEach(() => document.body.replaceChildren())
 
@@ -57,27 +54,23 @@ describe('wireFest', () => {
     expect(ws.send).toHaveBeenCalledWith('fest', 'CreateActivity', { name: 'x' })
   })
 
-  it('shows the projected entries in the « Entrées » counter and feeds the legacy chart with them', () => {
+  it('shows the projected entries in the « Entrées » counter', () => {
     const { screen, ws } = mount()
-    const chart = screen.attendancePane.querySelector('fest-attendance-chart') as HTMLElement & { refresh: (l: unknown) => void }
-    const spy = vi.spyOn(chart, 'refresh')
     ws.emit('fest', festState([ENTRY]))
     expect(screen.entriesPane.querySelector('entry-counter')).toBe(screen.entryCounter)
     expect(total(screen)).toBe('3')
-    expect(spy).toHaveBeenLastCalledWith(BATCHES)
   })
 
-  it('refreshes the chart with the latest entries when switching to « Fréquentation »', () => {
+  it('gives the projected entries and the festival days to the « Fréquentation » view, and no legacy chart', () => {
     const { screen, ws } = mount()
-    const chart = screen.attendancePane.querySelector('fest-attendance-chart') as HTMLElement & { refresh: (l: unknown) => void }
-    const spy = vi.spyOn(chart, 'refresh')
-    ws.emit('fest', festState([ENTRY]))
-    spy.mockClear()
-    screen.dispatchEvent(new CustomEvent('section-change', { detail: { section: 'programme' } }))
-    expect(spy).not.toHaveBeenCalled()
-    screen.dispatchEvent(new CustomEvent('section-change', { detail: { section: 'attendance' } }))
-    expect(spy).toHaveBeenCalledTimes(1)
-    expect(spy).toHaveBeenCalledWith(BATCHES)
+    const sunday = { id: 'e-2', adults: 1, children: 0, recordedAt: new Date(2026, 6, 5, 0, 30).getTime() }
+    ws.emit('fest', festState([sunday]))
+    ws.emit('crew', { editionDays: ['2026-07-04'] })
+    expect(screen.attendancePane.querySelector('attendance-view')).toBe(screen.attendance)
+    expect(screen.attendancePane.querySelector('fest-attendance-chart')).toBeNull()
+    expect(screen.attendance.view.entries).toEqual([sunday])
+    expect(screen.attendance.editionDays).toEqual(['2026-07-04'])
+    expect(screen.attendance.querySelector('table caption')?.textContent).toBe('Entrées par heure, Dimanche 5 juillet')
   })
 
   const register = (registrationId: string, personName: string) => ({
