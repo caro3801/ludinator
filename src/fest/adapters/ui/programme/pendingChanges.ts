@@ -6,7 +6,9 @@ export type { PendingChange }
 
 const str = (raw: Record<string, unknown>, field: string): string | null => typeof raw[field] === 'string' ? raw[field] as string : null
 
-function asChange(action: string, payload: unknown): PendingChange | null {
+/** The change a `fest/CancelRegistration` or `fest/UpdateRegistration` payload makes; null when incomplete. */
+export function asChange(action: string, payload: unknown): PendingChange | null {
+  if (action !== 'CancelRegistration' && action !== 'UpdateRegistration') return null
   if (typeof payload !== 'object' || payload === null) return null
   const raw = payload as Record<string, unknown>
   const registrationId = str(raw, 'registrationId')
@@ -23,6 +25,10 @@ export function queuedChanges(commands: ReadonlyArray<QueuedCommand>): PendingCh
     .map(c => asChange(c.action, c.payload))
     .filter((c): c is PendingChange => c !== null)
 }
+
+const sameChange = (a: PendingChange, b: PendingChange): boolean =>
+  a.kind === b.kind && a.registrationId === b.registrationId
+  && (a.kind === 'cancel' || (b.kind === 'update' && a.personName === b.personName))
 
 /**
  * Cancellations and corrections of this device, between the click and the projected state:
@@ -54,10 +60,15 @@ export class PendingChanges {
     return this.names.get(change.registrationId) === change.personName
   }
 
+  /** Whether this change was sent from this screen and waits for its outcome (its promise will tell it). */
+  isSent(change: PendingChange): boolean {
+    return [...this.sent].some(c => sameChange(c, change))
+  }
+
   /** The server refused it: its row is back to normal at once. */
   rejected(change: PendingChange): void {
-    this.sent.delete(change)
-    this.acked.delete(change)
+    for (const c of [...this.sent]) if (sameChange(c, change)) this.sent.delete(c)
+    for (const c of [...this.acked]) if (sameChange(c, change)) this.acked.delete(c)
   }
 
   setQueue(commands: ReadonlyArray<QueuedCommand>): void {

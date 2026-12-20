@@ -382,6 +382,49 @@ describe('FestScreen › Programme', () => {
       expect(noeRow(screen)!.textContent).not.toContain('à envoyer')
     })
 
+    it('a queued cancellation refused after a reload (no promise): its row back to normal, « Noé non désinscrit·e : … »', () => {
+      const screen = mount()
+      const payload = { activityId: 'tournoi', slotId: 'tournoi-sam-15', registrationId: 'r-noe' }
+      screen.queue = [{ module: 'fest', action: 'CancelRegistration', payload }]
+      screen.queue = []
+      screen.changeRefused({ action: 'CancelRegistration', error: 'Registration not found: r-noe', payload })
+      expect(noeRow(screen)!.textContent).not.toContain('à envoyer')
+      expect(toastMock(screen).mock.calls.map(c => c[0])).toEqual([{ message: "Noé non désinscrit·e : cet élément n'existe plus." }])
+    })
+
+    it('a queued correction refused after a reload: « Tom non corrigé·e : … » (the name the row shows again)', () => {
+      const screen = mount()
+      const payload = { activityId: 'tournoi', slotId: 'tournoi-sam-15', registrationId: 'r-tom', personName: 'Marius' }
+      screen.queue = [{ module: 'fest', action: 'UpdateRegistration', payload }]
+      screen.changeRefused({ action: 'UpdateRegistration', error: 'boom', payload })
+      expect(toastMock(screen).mock.calls.map(c => c[0])).toEqual([{ message: 'Tom non corrigé·e : action impossible.' }])
+    })
+
+    it('a refused change whose registration is gone: the corrected name, or the reason alone for a cancellation', () => {
+      const screen = mount()
+      screen.changeRefused({ action: 'UpdateRegistration', error: 'Registration not found: r-z', payload: { activityId: 'tournoi', slotId: 'tournoi-sam-15', registrationId: 'r-z', personName: 'Zoé' } })
+      screen.changeRefused({ action: 'CancelRegistration', error: 'Registration not found: r-z', payload: { activityId: 'tournoi', slotId: 'tournoi-sam-15', registrationId: 'r-z' } })
+      expect(toastMock(screen).mock.calls.map(c => c[0])).toEqual([
+        { message: "Zoé non corrigé·e : cet élément n'existe plus." },
+        { message: "Cet élément n'existe plus." },
+      ])
+    })
+
+    it('a refusal with a live promise is told once, by the promise', async () => {
+      const screen = mount()
+      let refuse!: (err: Error) => void
+      screen.send = vi.fn(() => new Promise((_, reject) => { refuse = reject }))
+      byLabel(screen, 'Désinscrire Noé').click()
+      toastMock(screen).mockClear()
+      const payload = { activityId: 'tournoi', slotId: 'tournoi-sam-15', registrationId: 'r-noe' }
+      // The connection reports the refusal first, then rejects the promise.
+      screen.changeRefused({ action: 'CancelRegistration', error: 'Registration not found: r-noe', payload })
+      refuse(new Error('Registration not found: r-noe'))
+      await flush()
+      expect(toastMock(screen).mock.calls.map(c => c[0])).toEqual([{ message: "Cet élément n'existe plus." }])
+      expect(noeRow(screen)!.textContent).not.toContain('à envoyer')
+    })
+
     it('a search finds a corrected name not sent yet', () => {
       const screen = mount()
       screen.queue = [{ module: 'fest', action: 'UpdateRegistration', payload: { activityId: 'tournoi', slotId: 'tournoi-sam-15', registrationId: 'r-tom', personName: 'Marius' } }]
