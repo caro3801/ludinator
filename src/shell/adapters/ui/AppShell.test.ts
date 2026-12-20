@@ -287,6 +287,26 @@ describe('app-shell', () => {
       return { shell, ws, client, changes }
     }
 
+    it('the token renewal ahead of expiry never touches the badge (no « Hors ligne » flick)', async () => {
+      const shell = mount()
+      const client = new WsClient('ws://test/ws', { getToken: async () => 'token' })
+      shell.connection = client
+      const ws = FakeWebSocket.last!
+      ws.open()
+      await vi.advanceTimersByTimeAsync(0)
+      const authOk = JSON.stringify({ type: 'auth', ok: true, user: { id: 'u', name: 'Léa', role: 'staff' }, expiresIn: 300_000 })
+      ws.onmessage?.({ data: authOk })
+      const changes = new MutationObserver(() => {})
+      changes.observe(region(shell), { childList: true, subtree: true, characterData: true })
+
+      await vi.advanceTimersByTimeAsync(270_000)
+      expect(ws.sent.filter(m => JSON.parse(m).type === 'auth')).toHaveLength(2)
+      ws.onmessage?.({ data: authOk })
+      await vi.advanceTimersByTimeAsync(5 * SYNC_BADGE_DELAY_MS)
+      expect(region(shell).childNodes).toHaveLength(0)
+      expect(changes.takeRecords()).toHaveLength(0)
+    })
+
     it('keeps the region empty the whole time for an online send followed by its ack', async () => {
       const { shell, ws, client, changes } = connectedShell()
       void client.send('fest', 'RecordEntry', { entryId: 'e-1', adults: 1, children: 0, recordedAt: 0 })

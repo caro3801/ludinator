@@ -744,6 +744,100 @@ describe('WsClient identified connection', () => {
     expect(commandsSent(ws).map(c => c.action)).toEqual(['A', 'B', 'C'])
   })
 
+  describe('token renewal on the same socket, ahead of its expiry', () => {
+    const FIVE_MINUTES = 300_000
+    beforeEach(() => { vi.useFakeTimers() })
+    afterEach(() => { vi.useRealTimers() })
+
+    async function identified(expiresIn: number | null = FIVE_MINUTES) {
+      const getToken = tokens()
+      const client = new WsClient('ws://localhost:8080/ws', { getToken })
+      const infos: Array<{ connected: boolean; queueLength: number }> = []
+      client.onConnectionChange(info => infos.push(info))
+      const ws = MockWebSocket.getLast()!
+      open(ws)
+      await vi.advanceTimersByTimeAsync(0)
+      receive(ws, { type: 'auth', ok: true, user, ...(expiresIn === null ? {} : { expiresIn }) })
+      await vi.advanceTimersByTimeAsync(0)
+      infos.length = 0
+      return { client, ws, getToken, infos }
+    }
+
+    it('sends a fresh token on the same socket 30 s before expiry, never before', async () => {
+      const { ws } = await identified()
+      await vi.advanceTimersByTimeAsync(FIVE_MINUTES - 30_000 - 1)
+      expect(authsSent(ws).map(a => a.token)).toEqual(['token-1'])
+      await vi.advanceTimersByTimeAsync(1)
+      expect(authsSent(ws).map(a => a.token)).toEqual(['token-1', 'token-2'])
+      expect(MockWebSocket.getLast()).toBe(ws)
+      expect(ws.close).not.toHaveBeenCalled()
+    })
+
+    it('stays connected throughout: no connection change, commands still go out at once, nothing replayed twice', async () => {
+      const { client, ws, infos } = await identified()
+      await vi.advanceTimersByTimeAsync(FIVE_MINUTES - 30_000)
+      expect(client.connected).toBe(true)
+      client.send('crew', 'CreatePost', {}).catch(() => {})
+      expect(commandsSent(ws)).toHaveLength(1)
+      receive(ws, { type: 'auth', ok: true, user, expiresIn: FIVE_MINUTES })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(commandsSent(ws)).toHaveLength(1)
+      expect(infos.every(i => i.connected)).toBe(true)
+      expect(client.connected).toBe(true)
+    })
+
+    it('renews again from each reply', async () => {
+      const { ws } = await identified()
+      await vi.advanceTimersByTimeAsync(FIVE_MINUTES - 30_000)
+      receive(ws, { type: 'auth', ok: true, user, expiresIn: FIVE_MINUTES })
+      await vi.advanceTimersByTimeAsync(FIVE_MINUTES - 30_000)
+      expect(authsSent(ws).map(a => a.token)).toEqual(['token-1', 'token-2', 'token-3'])
+    })
+
+    it('a token too close to its expiry is renewed after a short floor, never in a tight loop', async () => {
+      const { ws } = await identified(10_000)
+      await vi.advanceTimersByTimeAsync(4_999)
+      expect(authsSent(ws)).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(authsSent(ws)).toHaveLength(2)
+    })
+
+    it('a failed token refresh keeps the socket and the connection, and tries again a little later', async () => {
+      let calls = 0
+      const getToken = vi.fn(async () => {
+        calls++
+        if (calls === 2) throw new Error('network')
+        return `token-${calls}`
+      })
+      const client = new WsClient('ws://localhost:8080/ws', { getToken })
+      const ws = MockWebSocket.getLast()!
+      open(ws)
+      await vi.advanceTimersByTimeAsync(0)
+      receive(ws, { type: 'auth', ok: true, user, expiresIn: FIVE_MINUTES })
+      await vi.advanceTimersByTimeAsync(FIVE_MINUTES - 30_000)
+      expect(ws.close).not.toHaveBeenCalled()
+      expect(client.connected).toBe(true)
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(authsSent(ws).map(a => a.token)).toEqual(['token-1', 'token-3'])
+    })
+
+    it('no renewal once the socket is closed', async () => {
+      const { ws, getToken } = await identified()
+      ws.readyState = WebSocket.CLOSED
+      ws.onclose?.()
+      await vi.advanceTimersByTimeAsync(FIVE_MINUTES - 30_000)
+      expect(authsSent(ws)).toHaveLength(1)
+      // the new socket is not open yet: no token asked for the old one
+      expect(getToken).toHaveBeenCalledTimes(1)
+    })
+
+    it('an auth reply without expiresIn schedules nothing (older server)', async () => {
+      const { ws } = await identified(null)
+      await vi.advanceTimersByTimeAsync(60 * 60_000)
+      expect(authsSent(ws)).toHaveLength(1)
+    })
+  })
+
   describe('connection lost in the middle of a queue replay (send callers keep waiting)', () => {
     const settle = (promise: Promise<unknown>) => {
       const outcome = { value: 'pending' }

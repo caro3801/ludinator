@@ -48,6 +48,8 @@ interface AuthMessage {
   ok: boolean
   user?: AuthenticatedUser
   error?: string
+  /** On auth ok: ms left before the token expires, on the server clock. */
+  expiresIn?: number
 }
 
 type IncomingMessage = StateMessage | AckMessage | AuthMessage
@@ -80,6 +82,14 @@ export interface WsClientOptions {
   /** localStorage key of the offline queue, one per user (`ludinator:queue:<sub>`). */
   queueKey?: string
 }
+
+/** The token is renewed on the socket this long before the server would expire it. */
+const RENEW_BEFORE_EXPIRY_MS = 30_000
+/**
+ * Shortest wait before a renewal: a token already close to expiry (or a failed refresh) is retried
+ * after this, never in a tight loop. getToken refreshes a token with less than 30 s left.
+ */
+const RENEWAL_FLOOR_MS = 5_000
 
 /** Never replayed from the offline queue: irreversible, they go through sendNow only. */
 const NEVER_REPLAYED_MODULES: readonly string[] = ['admin']
@@ -137,6 +147,7 @@ export class WsClient {
   /** Generation of the running queue replay; bumped to stop it. */
   #flushRun: number = 0
   #releaseFlush: (() => void) | null = null
+  #renewalTimer: ReturnType<typeof setTimeout> | null = null
 
   constructor(url: string, options: WsClientOptions = {}) {
     this.#url = url
@@ -187,7 +198,7 @@ export class WsClient {
   }
 
   /** Single-flight: at most one auth message awaiting its reply at any time. */
-  #authenticate(): void {
+  #authenticate(renewal = false): void {
     const getToken = this.#getToken
     const ws = this.#ws
     if (!getToken || !ws || this.#authInFlight) return
@@ -202,17 +213,42 @@ export class WsClient {
         }
       },
       () => {
-        // Session needs a re-login: send nothing, keep the queue, retry via the reconnect delay.
         if (this.#ws !== ws) return
         this.#authInFlight = false
+        // A renewal ahead of expiry: the identity is still valid, keep the socket and try again shortly.
+        if (renewal) {
+          this.#scheduleRenewal(RENEWAL_FLOOR_MS)
+          return
+        }
+        // Session needs a re-login: send nothing, keep the queue, retry via the reconnect delay.
         ws.close()
       }
     )
   }
 
+  /**
+   * Re-identifies on the same socket with a fresh token before the server expires this one,
+   * so the connection never drops to « Hors ligne » at each token expiry.
+   */
+  #scheduleRenewal(delay: number): void {
+    this.#cancelRenewal()
+    const ws = this.#ws
+    this.#renewalTimer = setTimeout(() => {
+      this.#renewalTimer = null
+      if (this.#ws === ws && this.#connected) this.#authenticate(true)
+    }, Math.max(delay, RENEWAL_FLOOR_MS))
+  }
+
+  #cancelRenewal(): void {
+    if (this.#renewalTimer === null) return
+    clearTimeout(this.#renewalTimer)
+    this.#renewalTimer = null
+  }
+
   /** Definitive refusal: no retry loop, nobody keeps waiting. Commands stay in the persisted queue. */
   #stopReconnecting(): void {
     this.#reconnect = false
+    this.#cancelRenewal()
     const error = new Error('auth-refused')
     for (const reject of this.#offlineWaiters) reject(error)
     this.#offlineWaiters.clear()
@@ -225,7 +261,11 @@ export class WsClient {
     if (msg.error === 'expired' && this.#authInFlight) return // the pending reply settles the state
     this.#authInFlight = false
     if (msg.ok && msg.user) {
-      this.#markConnected()
+      if (typeof msg.expiresIn === 'number' && Number.isFinite(msg.expiresIn)) {
+        this.#scheduleRenewal(msg.expiresIn - RENEW_BEFORE_EXPIRY_MS)
+      }
+      // A renewal on a socket still identified changes nothing for the connection: no notification, no replay.
+      if (!this.#connected) this.#markConnected()
       for (const h of this.#authenticatedHandlers) h(msg.user)
       return
     }
@@ -252,6 +292,7 @@ export class WsClient {
 
     this.#ws.onclose = () => {
       this.#authInFlight = false
+      this.#cancelRenewal()
       // In-flight commands are replayed from the queue after the next auth; their callers keep waiting.
       this.#sending.clear()
       this.#stopFlush()
