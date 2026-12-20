@@ -117,7 +117,7 @@ describe('BulkAddVolunteers', () => {
       const live = status(panel)
       paste(panel, `Léa\n${LONG}\nTom\n${LONG}b`)
       expect(status(panel)).toBe(live)
-      expect(lines(panel)).toEqual(['2 nouveaux, 2 noms trop longs', `Ligne 2 : ${TOO_LONG}`, `Ligne 4 : ${TOO_LONG}`])
+      expect(lines(panel)).toEqual(['2 nouveaux, 2 noms trop longs.', `Ligne 2 : ${TOO_LONG}`, `Ligne 4 : ${TOO_LONG}`])
       expect(live.querySelectorAll('br')).toHaveLength(2)
       expect(submit(panel).textContent).toBe('Ajouter 2 bénévoles')
     })
@@ -125,7 +125,7 @@ describe('BulkAddVolunteers', () => {
     it('a list of only too-long names has nothing to send', () => {
       const { panel } = mount()
       paste(panel, LONG)
-      expect(lines(panel)).toEqual(['1 nom trop long', `Ligne 1 : ${TOO_LONG}`])
+      expect(lines(panel)).toEqual(['1 nom trop long.', `Ligne 1 : ${TOO_LONG}`])
       expect((submit(panel) as HTMLButtonElement).disabled).toBe(true)
     })
 
@@ -137,7 +137,7 @@ describe('BulkAddVolunteers', () => {
       expect(send.mock.calls).toEqual([['CreateVolunteer', { name: 'Léa' }], ['CreateVolunteer', { name: 'Tom' }]])
       expect(area(panel).value).toBe(LONG)
       expect(toast).toHaveBeenCalledWith({ message: '2 bénévoles ajoutés' })
-      expect(lines(panel)).toEqual(['1 nom trop long', `Ligne 1 : ${TOO_LONG}`])
+      expect(lines(panel)).toEqual(['1 nom trop long.', `Ligne 1 : ${TOO_LONG}`])
     })
 
     it('after a refusal, the unsent names and the too-long ones stay', async () => {

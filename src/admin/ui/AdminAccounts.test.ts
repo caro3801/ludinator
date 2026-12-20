@@ -157,11 +157,23 @@ describe('AdminAccounts — pending accounts', () => {
 
   it('after a successful grant, a link refused for a homonym says to pick the volunteer with « Relier… »', async () => {
     const refusal = 'Un bénévole avec le nom "Léa Martin" existe déjà.'
-    const { view, notify } = await mount({ send: vi.fn().mockRejectedValue(new Error(refusal)) })
+    const { view, notify } = await mount({ volunteers: [{ id: 'v9', name: 'lea  MARTIN' }], send: vi.fn().mockRejectedValue(new Error(refusal)) })
     button(view, "Donner l'accès staff").click()
     await flush()
     expect(notify).toHaveBeenCalledWith(
       'Accès donné, mais le lien au bénévole a échoué. Un bénévole avec le nom "Léa Martin" existe déjà : choisis-le dans la liste avec « Relier… ».')
+  })
+
+  it('a homonym already linked to another account is not in the list: the message says so instead of « choisis-le »', async () => {
+    const refusal = 'Un bénévole avec le nom "Léa Martin" existe déjà.'
+    const { view, notify } = await mount({
+      volunteers: [{ id: 'v9', name: 'Léa Martin' }], accountLinks: [{ accountId: 'kc-other', volunteerId: 'v9' }],
+      send: vi.fn().mockRejectedValue(new Error(refusal)),
+    })
+    button(view, "Donner l'accès staff").click()
+    await flush()
+    expect(notify).toHaveBeenCalledWith(
+      'Accès donné, mais le lien au bénévole a échoué. Un bénévole avec le nom "Léa Martin" existe déjà, relié à un autre compte.')
   })
 
   it('disables the button while sending and ignores a second click', async () => {
@@ -343,7 +355,8 @@ describe('AdminAccounts — accounts', () => {
 
   it('a « Confirmer » refused for a homonym says to pick the volunteer in the open list', async () => {
     const refusal = 'Un bénévole avec le nom "Sam Staff" existe déjà.'
-    const { view, notify } = await mount({ accounts: [SAM], ...crewLinked, send: vi.fn().mockRejectedValue(new Error(refusal)) })
+    const volunteers = [...crewLinked.volunteers, { id: 'v3', name: 'Sam Staff' }]
+    const { view, notify } = await mount({ accounts: [SAM], ...crewLinked, volunteers, send: vi.fn().mockRejectedValue(new Error(refusal)) })
     button(view, 'Relier…').click()
     const s = select(view, 'Bénévole pour Sam Staff')
     s.value = ''

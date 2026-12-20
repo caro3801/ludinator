@@ -30,7 +30,7 @@ interface Confirmation {
 }
 
 const RESETTABLE_MODULES: ReadonlyArray<ResettableModule> = [
-  { id: 'crew', label: 'Crew', extraWarning: 'Les jours du festival (utilisés aussi par Fest) et les liens des comptes seront aussi effacés.' },
+  { id: 'crew', label: 'Crew', extraWarning: 'Les jours du festival, utilisés par Fest, et les liens des comptes seront aussi effacés.' },
   { id: 'fest', label: 'Fest', extraWarning: 'Les noms des participant·es seront aussi effacés.' },
 ]
 

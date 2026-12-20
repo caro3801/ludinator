@@ -2,6 +2,7 @@ import type { AccountLink } from '../../crew/domain/accounts/AccountLink'
 import { linkedVolunteerId, suggestVolunteerForAccount } from '../../crew/domain/accounts/suggestVolunteer'
 import { ROLE_LABELS } from '../../shared/auth/role'
 import { isHomonymRefusal, isVolunteerNameRefusal } from '../../crew/domain/errors/volunteerNameRefusal'
+import { normalizeName } from '../../shared/text/normalizeName'
 import type { WsClient } from '../../client/WsClient'
 import { AccountsApiError, type Account, type AccountsApi } from '../ports/AccountsApi'
 
@@ -40,11 +41,15 @@ function shellNotify(message: string, action?: { label: string; run: () => void 
 
 /**
  * A LinkAccount refused for the volunteer's name (homonym, too long) says why after the generic message.
- * For a homonym it also says what to do: pick the existing volunteer, `where` naming the row's control.
+ * For a homonym it also says what to do: pick the existing volunteer, `where` naming the row's control —
+ * or, `where` null, that this volunteer is linked to another account (so not in the list).
  */
-function withNameRefusal(message: string, error: unknown, where: string): string {
+function withNameRefusal(message: string, error: unknown, where: string | null): string {
   const raw = error instanceof Error ? error.message : ''
-  if (isHomonymRefusal(raw)) return `${message} ${raw.replace(/\.$/, '')} : choisis-le dans la liste ${where}.`
+  if (isHomonymRefusal(raw)) {
+    const homonym = raw.replace(/\.$/, '')
+    return where === null ? `${message} ${homonym}, relié à un autre compte.` : `${message} ${homonym} : choisis-le dans la liste ${where}.`
+  }
   return isVolunteerNameRefusal(raw) ? `${message} ${raw}` : message
 }
 
@@ -105,6 +110,12 @@ export class AdminAccounts extends HTMLElement {
     return this.crewState.volunteers
       .filter(v => v.id === current || !linked.has(v.id))
       .sort((a, b) => a.name.localeCompare(b.name, 'fr'))
+  }
+
+  /** Whether the account's list offers a volunteer with the account's name (the one a create was refused for). */
+  private offersHomonym(account: Account): boolean {
+    const key = normalizeName(account.name)
+    return this.offeredVolunteers(account).some(v => normalizeName(v.name) === key)
   }
 
   private render(): void {
@@ -284,7 +295,7 @@ export class AdminAccounts extends HTMLElement {
         this.notify(`Accès staff donné à ${account.name}`)
       } catch (error) {
         // The account is now in « Comptes »: its row offers « Relier… » to open the list.
-        this.notify(withNameRefusal('Accès donné, mais le lien au bénévole a échoué.', error, `avec « ${RELINK} »`))
+        this.notify(withNameRefusal('Accès donné, mais le lien au bénévole a échoué.', error, this.offersHomonym(account) ? `avec « ${RELINK} »` : null))
       }
       this.choices.delete(account.id)
       await this.load()
@@ -315,7 +326,7 @@ export class AdminAccounts extends HTMLElement {
         this.choices.delete(account.id)
       } catch (error) {
         // The editor stays open: the list is on screen, under its label.
-        this.notify(withNameRefusal("Le lien n'a pas pu être modifié.", error, `« ${volunteerLabel(account)} »`))
+        this.notify(withNameRefusal("Le lien n'a pas pu être modifié.", error, this.offersHomonym(account) ? `« ${volunteerLabel(account)} »` : null))
       }
     })
     this.render()

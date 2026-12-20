@@ -54,7 +54,8 @@ export class BulkAddVolunteers extends HTMLElement {
   private refresh(): void {
     if (!this.area) return
     const parsed = parseVolunteerList(this.area.control.value, this.names)
-    this.preview!.replaceChildren(parsed.summary,
+    // Each line ends with a full stop so screen readers pause between them (the <br> alone gives no pause).
+    this.preview!.replaceChildren(parsed.tooLong.length > 0 ? `${parsed.summary}.` : parsed.summary,
       ...parsed.tooLong.flatMap(({ line }) => [el('br'), `Ligne ${line} : ${VOLUNTEER_NAME_TOO_LONG}`]))
     this.submitButton!.textContent = addLabel(parsed.toCreate.length)
     this.submitButton!.disabled = this.sending || parsed.toCreate.length === 0
