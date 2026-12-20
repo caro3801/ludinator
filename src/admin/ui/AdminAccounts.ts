@@ -1,7 +1,7 @@
 import type { AccountLink } from '../../crew/domain/accounts/AccountLink'
 import { linkedVolunteerId, suggestVolunteerForAccount } from '../../crew/domain/accounts/suggestVolunteer'
 import { ROLE_LABELS } from '../../shared/auth/role'
-import { isVolunteerNameRefusal } from '../../crew/domain/errors/volunteerNameRefusal'
+import { isHomonymRefusal, isVolunteerNameRefusal } from '../../crew/domain/errors/volunteerNameRefusal'
 import type { WsClient } from '../../client/WsClient'
 import { AccountsApiError, type Account, type AccountsApi } from '../ports/AccountsApi'
 
@@ -14,6 +14,10 @@ export interface CrewAccountsState {
 export type NotifyWithAction = (message: string, action?: { label: string; run: () => void }) => void
 
 const NOT_CONFIGURED = 503
+
+/** The granted row's button that opens the volunteer list, and that list's label: refusals name them. */
+const RELINK = 'Relier…'
+const volunteerLabel = (account: Account): string => `Bénévole pour ${account.name}`
 
 let viewIds = 0
 
@@ -34,9 +38,13 @@ function shellNotify(message: string, action?: { label: string; run: () => void 
   document.querySelector('app-shell')?.notify(message, action)
 }
 
-/** A LinkAccount refused for the volunteer's name (homonym, too long) says why after the generic message. */
-function withNameRefusal(message: string, error: unknown): string {
+/**
+ * A LinkAccount refused for the volunteer's name (homonym, too long) says why after the generic message.
+ * For a homonym it also says what to do: pick the existing volunteer, `where` naming the row's control.
+ */
+function withNameRefusal(message: string, error: unknown, where: string): string {
   const raw = error instanceof Error ? error.message : ''
+  if (isHomonymRefusal(raw)) return `${message} ${raw.replace(/\.$/, '')} : choisis-le dans la liste ${where}.`
   return isVolunteerNameRefusal(raw) ? `${message} ${raw}` : message
 }
 
@@ -171,7 +179,7 @@ export class AdminAccounts extends HTMLElement {
     for (const volunteer of this.offeredVolunteers(account)) select.append(new Option(volunteer.name, volunteer.id))
     select.value = this.chosenVolunteerId(account)
     select.addEventListener('change', () => this.choices.set(account.id, select.value))
-    const label = el('label', 'ds-field__label', `Bénévole pour ${account.name}`)
+    const label = el('label', 'ds-field__label', volunteerLabel(account))
     label.htmlFor = id
     const error = el('p', 'ds-field__error')
     error.id = `${id}-error`
@@ -215,7 +223,7 @@ export class AdminAccounts extends HTMLElement {
       const info = [status, link]
       if (this.editing.has(account.id)) return this.row(account, [...info, this.volunteerField(account)], this.editorActions(account))
       const actions = el('div', 'ds-list__actions',
-        this.actionButton(account.id, 'secondary', 'Relier…', () => this.openEditor(account)))
+        this.actionButton(account.id, 'secondary', RELINK, () => this.openEditor(account)))
       if (volunteer) {
         actions.append(this.actionButton(account.id, 'secondary', 'Délier', () => void this.unlink(account, volunteer.id)))
       }
@@ -275,7 +283,8 @@ export class AdminAccounts extends HTMLElement {
         await this.ws!.send('crew', 'LinkAccount', payload)
         this.notify(`Accès staff donné à ${account.name}`)
       } catch (error) {
-        this.notify(withNameRefusal('Accès donné, mais le lien au bénévole a échoué.', error))
+        // The account is now in « Comptes »: its row offers « Relier… » to open the list.
+        this.notify(withNameRefusal('Accès donné, mais le lien au bénévole a échoué.', error, `avec « ${RELINK} »`))
       }
       this.choices.delete(account.id)
       await this.load()
@@ -305,7 +314,8 @@ export class AdminAccounts extends HTMLElement {
         this.editing.delete(account.id)
         this.choices.delete(account.id)
       } catch (error) {
-        this.notify(withNameRefusal("Le lien n'a pas pu être modifié.", error))
+        // The editor stays open: the list is on screen, under its label.
+        this.notify(withNameRefusal("Le lien n'a pas pu être modifié.", error, `« ${volunteerLabel(account)} »`))
       }
     })
     this.render()
