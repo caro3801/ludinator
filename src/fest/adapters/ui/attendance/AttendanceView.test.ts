@@ -175,6 +175,29 @@ describe('<attendance-view>', () => {
     expect(pressed(view)).toEqual(['Dim 5'])
   })
 
+  const withJuly9 = [...fixtureAttendance, { id: 'n-9', adults: 1, children: 0, recordedAt: onJuly(9, 11, 0) }]
+
+  it('recomputes the day chosen automatically once the festival days arrive after the entries', () => {
+    const { view } = mount({ entries: withJuly9, editionDays: [], today: '2026-08-01' })
+    expect(pressed(view)).toEqual(['Jeu 9'])
+    view.editionDays = fixtureEditionDays
+    expect(pressed(view)).toEqual(['Dim 5'])
+  })
+
+  it('keeps the day the person picked when the festival days arrive', () => {
+    const { view } = mount({ entries: withJuly9, editionDays: [], today: '2026-08-01' })
+    chip(view, 'Sam 4').click()
+    view.editionDays = fixtureEditionDays
+    expect(pressed(view)).toEqual(['Sam 4'])
+  })
+
+  it('keeps the day chosen automatically when new entries arrive', () => {
+    const { view } = mount({ today: '2026-08-01' })
+    expect(pressed(view)).toEqual(['Dim 5'])
+    view.view = { activities: [], entries: [...withJuly9, { id: 'n-6', adults: 1, children: 0, recordedAt: onJuly(4, 18, 0) }] }
+    expect(pressed(view)).toEqual(['Dim 5'])
+  })
+
   it('renders no style attribute and has no axe violation, with and without entries', async () => {
     const { view } = mount()
     expect(view.querySelectorAll('[style]')).toHaveLength(0)

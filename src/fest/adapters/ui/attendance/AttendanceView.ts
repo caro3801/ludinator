@@ -46,6 +46,8 @@ export class AttendanceView extends HTMLElement {
   private days: readonly string[] = []
   private attendance: AttendanceDay[] = []
   private selected: string | null = null
+  /** True once the person clicked a chip: their day is kept when the festival days change. */
+  private picked = false
   private renderedChips = ''
   private built = false
 
@@ -78,6 +80,8 @@ export class AttendanceView extends HTMLElement {
   get editionDays(): readonly string[] { return this.days }
   set editionDays(days: readonly string[]) {
     this.days = days
+    // A day chosen automatically may have been chosen while the festival days were unknown.
+    if (!this.picked) this.selected = null
     this.update()
   }
 
@@ -91,7 +95,10 @@ export class AttendanceView extends HTMLElement {
 
   private update(): void {
     this.attendance = attendanceView(this.currentView.entries, this.days)
-    if (!this.attendance.some(d => d.date === this.selected)) this.selected = defaultDay(this.attendance, this.today())
+    if (!this.attendance.some(d => d.date === this.selected)) {
+      this.selected = defaultDay(this.attendance, this.today())
+      this.picked = false
+    }
     if (this.attendance.length === 0) this.csvButton.setAttribute('aria-disabled', 'true')
     else this.csvButton.removeAttribute('aria-disabled')
     this.renderChips()
@@ -109,6 +116,7 @@ export class AttendanceView extends HTMLElement {
         chip.dataset.key = day.date
         chip.addEventListener('click', () => {
           this.selected = day.date
+          this.picked = true
           this.renderChips()
           this.renderDay()
         })
