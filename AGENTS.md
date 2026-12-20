@@ -86,7 +86,7 @@ Design-system catalogue (dev only): `/design-system.html` on the dev server.
 
 ## Identification (Keycloak)
 
-Identification is OIDC against Keycloak, with realm roles `admin` and `staff`. The dev Keycloak (`make keycloak`, `docker-compose.yml`) imports `keycloak/realm-ludinator.json` — **dev only, never import this realm in production**:
+Identification is OIDC against Keycloak, with realm roles `admin` and `staff`. The dev Keycloak 26.4 (`make keycloak`, `docker-compose.yml`) imports `keycloak/realm-ludinator.json` — **dev only, never import this realm in production**:
 
 - Host port `KEYCLOAK_PORT` (default `8080`), so URL `http://localhost:${KEYCLOAK_PORT}` (console: `admin` / `admin`), realm `ludinator`, public PKCE client `ludinator-web`.
 - Dev accounts, **dev only** (password = username): `admin` (role admin), `staff` (role staff), `visiteur` (no role).

@@ -35,6 +35,12 @@ interface Realm {
   ssoSessionMaxLifespan: number
   roles: { realm: { name: string }[] }
   registrationAllowed: boolean
+  internationalizationEnabled: boolean
+  defaultLocale: string
+  supportedLocales: string[]
+  registrationEmailAsUsername: boolean
+  loginWithEmailAllowed: boolean
+  duplicateEmailsAllowed: boolean
   clients: RealmClient[]
   users: RealmUser[]
 }
@@ -68,6 +74,19 @@ describe('Keycloak dev realm', () => {
 
   it('allows self-registration', () => {
     expect(realm.registrationAllowed).toBe(true)
+  })
+
+  it('speaks French only', () => {
+    expect(realm.internationalizationEnabled).toBe(true)
+    expect(realm.defaultLocale).toBe('fr')
+    expect(realm.supportedLocales).toEqual(['fr'])
+  })
+
+  it('uses the e-mail as the username of new accounts, and keeps logging in by username', () => {
+    expect(realm.registrationEmailAsUsername).toBe(true)
+    expect(realm.loginWithEmailAllowed).toBe(true)
+    expect(realm.duplicateEmailsAllowed).toBe(false)
+    for (const name of ['admin', 'staff', 'visiteur']) expect(user(name).username).toBe(name)
   })
 
   it('declares ludinator-admin as a confidential service-account client', () => {
@@ -117,7 +136,7 @@ describe('docker-compose.yml', () => {
   const compose = readFileSync(resolve(root, 'docker-compose.yml'), 'utf8')
 
   it('imports the realm read-only into Keycloak', () => {
-    expect(compose).toContain('quay.io/keycloak/keycloak:26.2')
+    expect(compose).toContain('quay.io/keycloak/keycloak:26.4')
     expect(compose).toContain('--import-realm')
     expect(compose).toContain('./keycloak/realm-ludinator.json:/opt/keycloak/data/import/realm-ludinator.json:ro')
   })

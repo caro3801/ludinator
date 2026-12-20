@@ -4,7 +4,7 @@
 # public URL the browser reaches, e.g. http://localhost:${KEYCLOAK_PORT}.
 services:
   keycloak:
-    image: quay.io/keycloak/keycloak:26.2
+    image: quay.io/keycloak/keycloak:26.4
     command: start-dev --import-realm
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
