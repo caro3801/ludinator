@@ -3,6 +3,7 @@ import axe from 'axe-core'
 import { SYNC_BADGE_DELAY_MS, type AppShell } from './AppShell'
 import { WsClient } from '../../../client/WsClient'
 import type { ConnectionInfo, ConnectionStatusSource } from '../../ports/ConnectionStatusSource'
+import type { OfflineQueue } from '../../ports/OfflineQueue'
 import type { ThemePreference } from '../../../design-system/index'
 import type { ThemeStore } from '../../../design-system/theme/ThemeStore'
 import type { DsSegmented } from '../../../design-system/components/DsSegmented'
@@ -491,6 +492,101 @@ describe('app-shell', () => {
       } finally {
         document.removeEventListener('logout-requested', heard)
       }
+    })
+
+    describe('sign-out with the offline queue', () => {
+      class FakeQueue implements OfflineQueue {
+        constructor(public pending: unknown[] = []) {}
+        discardQueue = vi.fn(() => { this.pending = [] })
+        pendingCommands(): ReadonlyArray<unknown> { return this.pending }
+      }
+
+      function signedIn(queue: FakeQueue) {
+        const shell = mount()
+        shell.user = STAFF
+        shell.offlineQueue = queue
+        const heard = vi.fn()
+        shell.addEventListener('logout-requested', heard)
+        return { shell, heard }
+      }
+
+      const confirmation = (shell: AppShell) => meBody(shell).querySelector<HTMLElement>('section.ds-notice')
+
+      it('an empty queue: its key is removed, then the sign-out goes on at once', () => {
+        const queue = new FakeQueue()
+        const { shell, heard } = signedIn(queue)
+        queue.discardQueue.mockImplementation(() => { expect(heard).not.toHaveBeenCalled() })
+        button(meBody(shell), 'Se déconnecter').click()
+        expect(queue.discardQueue).toHaveBeenCalledTimes(1)
+        expect(heard).toHaveBeenCalledTimes(1)
+        expect(confirmation(shell)).toBeNull()
+      })
+
+      it('a non-empty queue: a confirmation in « Moi », nothing discarded nor signed out yet', () => {
+        const queue = new FakeQueue([{}, {}])
+        const { shell, heard } = signedIn(queue)
+        button(meBody(shell), 'Se déconnecter').click()
+        expect(heard).not.toHaveBeenCalled()
+        expect(queue.discardQueue).not.toHaveBeenCalled()
+        const notice = confirmation(shell)!
+        expect(notice.className).toBe('ds-notice ds-notice--warning')
+        const title = notice.querySelector<HTMLElement>('.ds-notice__title')!
+        expect(title.textContent).toBe('2 actions pas encore envoyées seront perdues.')
+        expect(notice.getAttribute('aria-labelledby')).toBe(title.id)
+        expect(document.activeElement).toBe(title)
+        const actions = [...notice.querySelectorAll<HTMLButtonElement>('.ds-notice__actions button')]
+        expect(actions.map(b => [b.textContent, b.className, b.type])).toEqual([
+          ['Se déconnecter quand même', 'ds-button ds-button--danger', 'button'],
+          ['Annuler', 'ds-button ds-button--secondary', 'button'],
+        ])
+        expect([...meBody(shell).querySelectorAll('button')].some(b => b.textContent === 'Se déconnecter')).toBe(false)
+        expect(meBody(shell).querySelector('[style]')).toBeNull()
+      })
+
+      it('one action: the singular', () => {
+        const { shell } = signedIn(new FakeQueue([{}]))
+        button(meBody(shell), 'Se déconnecter').click()
+        expect(confirmation(shell)!.querySelector('.ds-notice__title')!.textContent).toBe('1 action pas encore envoyée sera perdue.')
+      })
+
+      it('« Se déconnecter quand même » discards the queue, then signs out', () => {
+        const queue = new FakeQueue([{}, {}])
+        const { shell, heard } = signedIn(queue)
+        queue.discardQueue.mockImplementation(() => { expect(heard).not.toHaveBeenCalled() })
+        button(meBody(shell), 'Se déconnecter').click()
+        button(meBody(shell), 'Se déconnecter quand même').click()
+        expect(queue.discardQueue).toHaveBeenCalledTimes(1)
+        expect(heard).toHaveBeenCalledTimes(1)
+      })
+
+      it('« Annuler » keeps the queue and the session, and gives « Se déconnecter » back, focused', () => {
+        const queue = new FakeQueue([{}])
+        const { shell, heard } = signedIn(queue)
+        button(meBody(shell), 'Se déconnecter').click()
+        button(meBody(shell), 'Annuler').click()
+        expect(queue.discardQueue).not.toHaveBeenCalled()
+        expect(heard).not.toHaveBeenCalled()
+        expect(confirmation(shell)).toBeNull()
+        expect(document.activeElement).toBe(button(meBody(shell), 'Se déconnecter'))
+        expect(meBody(shell).querySelector('ds-segmented')).not.toBeNull()
+      })
+
+      it('the confirmation has no axe violation', async () => {
+        const { shell } = signedIn(new FakeQueue([{}, {}]))
+        button(meBody(shell), 'Se déconnecter').click()
+        const results = await axe.run(confirmation(shell)!)
+        expect(results.violations).toEqual([])
+      })
+
+      it('the « Accès en attente » sign-out asks the same confirmation, in « Moi »', () => {
+        const queue = new FakeQueue([{}])
+        const { shell, heard } = signedIn(queue)
+        shell.problem = 'no-role'
+        button(shell.querySelector('.ds-notice-slot')!, 'Se déconnecter').click()
+        expect(heard).not.toHaveBeenCalled()
+        expect(shell.querySelector('ds-drawer')!.hasAttribute('open') || shell.querySelector('ds-drawer dialog')?.hasAttribute('open')).toBe(true)
+        expect(confirmation(shell)!.querySelector('.ds-notice__title')!.textContent).toBe('1 action pas encore envoyée sera perdue.')
+      })
     })
   })
 

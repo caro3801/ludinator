@@ -258,6 +258,41 @@ describe('startApp', () => {
         await startApp({ start: ready(STAFF).start, shell: null })
         expect(localStorage.getItem('ludinator:queue')).toBeNull()
       })
+
+      it("at sign-in, another account's empty queue is removed; its unsent actions are kept", async () => {
+        localStorage.setItem('ludinator:queue:u-other', '[]')
+        localStorage.setItem('ludinator:queue:u-third', JSON.stringify([{ id: 'c1', module: 'fest', action: 'X', payload: {}, timestamp: 0, retries: 0 }]))
+        await startApp({ start: ready(STAFF).start, shell: null })
+        expect(localStorage.getItem('ludinator:queue:u-other')).toBeNull()
+        expect(localStorage.getItem('ludinator:queue:u-third')).not.toBeNull()
+        localStorage.clear()
+      })
+
+      it('« Se déconnecter » with an empty queue removes its key, then signs out', async () => {
+        const shell = mountShell()
+        const { session, start } = ready(STAFF)
+        await startApp({ start, shell })
+        localStorage.setItem('ludinator:queue:u-staff', '[]')
+        ;[...shell.querySelector('ds-drawer')!.body.querySelectorAll('button')].find(b => b.textContent === 'Se déconnecter')!.click()
+        expect(localStorage.getItem('ludinator:queue:u-staff')).toBeNull()
+        expect(session.logoutCalls).toBe(1)
+      })
+
+      it('« Se déconnecter » with unsent actions asks first; « Se déconnecter quand même » removes the queue, then signs out', async () => {
+        const shell = mountShell()
+        const { session, start } = ready(STAFF)
+        const result = await startApp({ start, shell })
+        result!.ws.send('fest', 'RegisterToActivity', { personName: 'Noé' }).catch(() => {})
+        result!.ws.send('fest', 'RegisterToActivity', { personName: 'Léa' }).catch(() => {})
+        const body = shell.querySelector('ds-drawer')!.body
+        const byText = (text: string) => [...body.querySelectorAll('button')].find(b => b.textContent === text)!
+        byText('Se déconnecter').click()
+        expect(session.logoutCalls).toBe(0)
+        expect(body.querySelector('.ds-notice__title')!.textContent).toBe('2 actions pas encore envoyées seront perdues.')
+        byText('Se déconnecter quand même').click()
+        expect(localStorage.getItem('ludinator:queue:u-staff')).toBeNull()
+        expect(session.logoutCalls).toBe(1)
+      })
     })
   })
 

@@ -266,6 +266,41 @@ describe('WsClient identified connection', () => {
       expect(JSON.parse(localStorage.getItem(KEY_A)!).map((c: { id: string }) => c.id)).toEqual(['c1'])
       expect(rejected).toHaveBeenCalledWith(expect.objectContaining({ module: 'admin', action: 'ResetModule', error: 'not-replayed' }))
     })
+
+    it("removes the other accounts' empty queues on start, and keeps their non-empty ones and any other key", async () => {
+      const KEY_C = 'ludinator:queue:user-c'
+      localStorage.setItem(KEY_A, '[]')
+      localStorage.setItem(KEY_C, JSON.stringify([entry('c1')]))
+      localStorage.setItem('ludinator:fest:view', '[]')
+      await connectedAs(KEY_B)
+      expect(localStorage.getItem(KEY_A)).toBeNull()
+      expect(JSON.parse(localStorage.getItem(KEY_C)!).map((c: { id: string }) => c.id)).toEqual(['c1'])
+      expect(localStorage.getItem('ludinator:fest:view')).toBe('[]')
+    })
+
+    it('discardQueue removes the queue key, never replays the discarded commands, and reports an empty backlog', async () => {
+      localStorage.setItem(KEY_A, JSON.stringify([entry('a1'), entry('a2')]))
+      const client = new WsClient('ws://localhost:8080/ws', { getToken: tokens(), queueKey: KEY_A })
+      const infos = vi.fn()
+      client.onConnectionChange(infos)
+      client.discardQueue()
+      expect(localStorage.getItem(KEY_A)).toBeNull()
+      expect(client.pendingCommands()).toEqual([])
+      expect(infos).toHaveBeenLastCalledWith({ connected: false, queueLength: 0 })
+      const ws = MockWebSocket.getLast()!
+      open(ws)
+      await flush()
+      receive(ws, { type: 'auth', ok: true, user })
+      await flush()
+      expect(commandsSent(ws)).toEqual([])
+    })
+
+    it('discardQueue on an empty queue removes its key too', () => {
+      localStorage.setItem(KEY_A, '[]')
+      const client = new WsClient('ws://localhost:8080/ws', { getToken: tokens(), queueKey: KEY_A })
+      client.discardQueue()
+      expect(localStorage.getItem(KEY_A)).toBeNull()
+    })
   })
 
   it('sends auth on open and no command before auth ok', async () => {

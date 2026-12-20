@@ -16,6 +16,7 @@ import { activeModule, NAV_ITEMS, type NavItem } from '../../domain/navigation'
 import { connectionLabel } from '../../domain/connectionLabel'
 import { isAllowed } from '../../domain/roleVisibility'
 import type { ConnectionInfo, ConnectionStatusSource } from '../../ports/ConnectionStatusSource'
+import type { OfflineQueue } from '../../ports/OfflineQueue'
 
 /**
  * Every online write is queued until its ack, so « connected with a backlog » is normally
@@ -76,6 +77,13 @@ function icon(name: string, label?: string): HTMLElement {
   return i
 }
 
+/** « 2 actions pas encore envoyées seront perdues. », singular for one. */
+function unsentActionsMessage(count: number): string {
+  return count === 1
+    ? '1 action pas encore envoyée sera perdue.'
+    : `${count} actions pas encore envoyées seront perdues.`
+}
+
 function isThemePreference(value: string): value is ThemePreference {
   return (THEME_PREFERENCES as readonly string[]).includes(value)
 }
@@ -100,6 +108,10 @@ export class AppShell extends HTMLElement {
   private currentPending: { name: string } | null = null
   private currentProblem: ShellProblem | null = null
   private readonly noticeTitleId = `app-shell-notice-title-${++noticeIds}`
+  private readonly logoutTitleId = `app-shell-logout-title-${noticeIds}`
+
+  /** The account's offline queue (the page's WsClient), checked at sign-out; none on a no-role page. */
+  offlineQueue: OfflineQueue | null = null
 
   /** What « Réessayer » does on the notices; injectable for tests. */
   reload: () => void = () => location.reload()
@@ -241,7 +253,7 @@ export class AppShell extends HTMLElement {
     const actions = content.actions.map(({ label, kind }) => {
       const button = el('button', 'ds-button ds-button--secondary', label)
       button.type = 'button'
-      button.addEventListener('click', () => (kind === 'logout' ? this.requestLogout() : this.reload()))
+      button.addEventListener('click', () => (kind === 'logout' ? this.askLogout(button) : this.reload()))
       return button
     })
     const section = el('section', `ds-notice ds-notice--${content.tone}`,
@@ -279,8 +291,53 @@ export class AppShell extends HTMLElement {
   private logoutButton(): HTMLButtonElement {
     const logout = el('button', 'ds-button ds-button--secondary', 'Se déconnecter')
     logout.type = 'button'
-    logout.addEventListener('click', () => this.requestLogout())
+    logout.addEventListener('click', () => this.askLogout())
     return logout
+  }
+
+  /**
+   * Sign-out never leaves the queue behind: empty, its key is removed and the sign-out goes on;
+   * otherwise « Moi » asks first, since the unsent actions will be lost.
+   */
+  private askLogout(opener?: HTMLElement): void {
+    const queue = this.offlineQueue
+    const count = queue?.pendingCommands().length ?? 0
+    if (!queue || count === 0) {
+      queue?.discardQueue()
+      this.requestLogout()
+      return
+    }
+    // From the « Accès en attente » notice: the confirmation lives in « Moi », opened over the page.
+    if (opener && !this.drawer?.contains(opener)) this.openMe(opener)
+    this.showLogoutConfirmation(queue, count)
+  }
+
+  /** Inline confirmation (design-system notice) in place of « Se déconnecter »; « Annuler » gives it back. */
+  private showLogoutConfirmation(queue: OfflineQueue, count: number): void {
+    const logout = this.drawer?.body.querySelector<HTMLButtonElement>(':scope > .ds-button')
+    if (!logout) return
+    const title = el('h3', 'ds-notice__title', unsentActionsMessage(count))
+    title.id = this.logoutTitleId
+    // Focus lands on the title so the warning is read; Tab then reaches « Se déconnecter quand même ».
+    title.tabIndex = -1
+    const confirm = el('button', 'ds-button ds-button--danger', 'Se déconnecter quand même')
+    confirm.type = 'button'
+    confirm.addEventListener('click', () => {
+      queue.discardQueue()
+      this.requestLogout()
+    })
+    const cancel = el('button', 'ds-button ds-button--secondary', 'Annuler')
+    cancel.type = 'button'
+    const iconEl = icon('warning')
+    iconEl.classList.add('ds-notice__icon')
+    const notice = el('section', 'ds-notice ds-notice--warning', iconEl, title, el('div', 'ds-notice__actions', confirm, cancel))
+    notice.setAttribute('aria-labelledby', title.id)
+    cancel.addEventListener('click', () => {
+      notice.replaceWith(logout)
+      logout.focus()
+    })
+    logout.replaceWith(notice)
+    title.focus()
   }
 
   /** The live region is permanent; only its content changes, so each change is announced (WCAG 4.1.3). */
