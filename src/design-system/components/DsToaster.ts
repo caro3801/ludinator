@@ -33,6 +33,10 @@ export class DsToaster extends HTMLElement {
   private region?: HTMLElement
   private current?: HTMLElement
   private onClose?: (reason: ToastCloseReason) => void
+  /** The current toast has an action (« Annuler »): a message without action waits instead of replacing it. */
+  private currentHasAction = false
+  /** Messages without action waiting for the current action toast to close, in order. */
+  private readonly waiting: ToastOptions[] = []
   private timed = false
   private timer?: ReturnType<typeof setTimeout>
   private durationMs = DEFAULT_DURATION_MS
@@ -62,11 +66,18 @@ export class DsToaster extends HTMLElement {
     this.dialogObserver = undefined
     // Drop the pending toast and its timer: nothing may fire on a detached toaster.
     this.dismiss('disconnect')
+    for (const options of this.waiting.splice(0)) options.onClose?.('disconnect')
     if (this.region && this.region.parentElement !== this) this.append(this.region)
   }
 
   show(options: ToastOptions): void {
     if (!this.region) this.build()
+    // A passing message never takes the place of an open action: its « Annuler » (and the deletion
+    // committed on 'replaced') would be lost. It shows once that toast is closed.
+    if (this.current && this.currentHasAction && !options.actionLabel) {
+      this.waiting.push(options)
+      return
+    }
     this.dismiss('replaced')
     if (this.isConnected) this.placeRegion()
     const { message, actionLabel, onAction, onClose, durationMs = DEFAULT_DURATION_MS } = options
@@ -129,6 +140,7 @@ export class DsToaster extends HTMLElement {
     })
 
     this.current = toast
+    this.currentHasAction = Boolean(actionLabel)
     this.onClose = onClose
     this.region!.append(toast)
     this.syncTimer()
@@ -155,10 +167,16 @@ export class DsToaster extends HTMLElement {
     this.hovered = false
     this.focused = false
     this.previousFocus = null
+    this.currentHasAction = false
     toast.remove()
     if (hadFocus && back?.isConnected) back.focus()
     onAction?.()
     onClose?.(reason)
+    // Replaced: the new toast is being shown. Otherwise the next waiting message, unless a callback showed one.
+    if (reason !== 'replaced' && reason !== 'disconnect' && !this.current) {
+      const next = this.waiting.shift()
+      if (next) this.show(next)
+    }
   }
 
   private placeRegion(): void {

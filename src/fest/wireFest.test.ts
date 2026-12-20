@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import './adapters/ui/FestScreen'
+import '../design-system/components/DsToaster'
 import type { FestScreen } from './adapters/ui/FestScreen'
 import { wireFest, type FestWs } from './wireFest'
 
@@ -211,6 +212,34 @@ describe('wireFest › entry counter', () => {
     ;(toast.mock.calls[0][0] as { onClose: (r: string) => void }).onClose('timeout')
     ws.rejectionHandlers.forEach(h => h({ module: 'fest', action: 'RecordEntry', error: STALE, id: 'cmd-x', payload: record('x').payload }))
     expect(toast).toHaveBeenCalledTimes(2)
+  })
+
+  it('a late refusal waits for the counter\'s « Annuler » toasts: undo kept, pending deletion not sent', () => {
+    const { screen, ws } = mount()
+    const toaster = document.createElement('ds-toaster')
+    document.body.append(toaster)
+    screen.toast = o => toaster.show(o)
+    ws.emit('fest', festState([ENTRY]))
+    const region = toaster.querySelector('.ds-toaster__region')!
+    const refuse = (id: string) =>
+      ws.rejectionHandlers.forEach(h => h({ module: 'fest', action: 'RecordEntry', error: STALE, id: `cmd-${id}`, payload: record(id).payload }))
+
+    const remove = [...screen.entryCounter.querySelectorAll<HTMLButtonElement>('ul.ds-list button')].find(b => b.textContent === 'Supprimer')!
+    remove.click()
+    refuse('old')
+    expect(region.textContent).toContain('Saisie supprimée')
+    expect(ws.send).not.toHaveBeenCalledWith('fest', 'DeleteEntry', expect.anything())
+    region.querySelector<HTMLButtonElement>('.ds-toast__action')!.click()
+    expect(ws.send).not.toHaveBeenCalledWith('fest', 'DeleteEntry', expect.anything())
+    expect(total(screen)).toBe('3')
+    expect(region.textContent).toContain("Saisie d'avant la réinitialisation, ignorée.")
+
+    validate(screen).click()
+    refuse('older')
+    expect(region.textContent).toContain('Entrée enregistrée · 1 pers.')
+    const recorded = ws.send.mock.calls.find(c => c[1] === 'RecordEntry')![2] as { entryId: string }
+    region.querySelector<HTMLButtonElement>('.ds-toast__action')!.click()
+    expect(ws.send).toHaveBeenCalledWith('fest', 'DeleteEntry', { entryId: recorded.entryId })
   })
 
   it('stays silent on an entry already recorded, and leaves corrections and deletions to the counter', () => {

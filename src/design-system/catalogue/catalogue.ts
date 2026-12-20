@@ -423,7 +423,12 @@ function toastSection(): HTMLElement {
       onClose: reason => { if (reason !== 'action') status.textContent = 'Suppression confirmée' },
     })
   })
-  return section('ds-toasts', 'Toast', el('div', {}, trigger), status, toaster)
+  // A message without action waits for the « Annuler » toast instead of replacing it (the delete is not committed).
+  const message = button('secondary', 'Afficher un message (démo)')
+  message.addEventListener('click', () => toaster.show({ message: 'Action refusée' }))
+  const row = el('div', {}, trigger, message)
+  row.className = 'ds-cat-row'
+  return section('ds-toasts', 'Toast', row, status, toaster)
 }
 
 function icon(name: string): HTMLElement {
