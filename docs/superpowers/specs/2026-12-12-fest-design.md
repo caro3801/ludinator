@@ -96,7 +96,7 @@ Après le festival, la **Fréquentation par heure** sert à anticiper les besoin
 - Après validation, toast « **Annuler** ».
 - Liste des **3 dernières saisies de l'accueil** (toutes personnes confondues, n'importe qui peut corriger le groupe de l'autre) avec « **Modifier** » (adultes, enfants) et suppression.
 - **Hors ligne** : la saisie part dans la file d'attente ; l'heure enregistrée est celle **du clic**, pas celle de l'arrivée au serveur ; les totaux affichés incluent les saisies en attente d'envoi.
-- **Heure du clic contrôlée** : une heure dans le futur (téléphone mal réglé, au-delà de 5 minutes) ou très ancienne (plus de 12 heures dans le passé, décision du 2026-12-20) est remplacée par l'heure du serveur ; ensuite seulement, une saisie dont l'heure est **antérieure à la dernière réinitialisation de Fest** (une répétition restée dans la file d'un téléphone) est refusée — elle appartient à une autre édition.
+- **Heure du clic contrôlée** : d'abord, une saisie dont l'heure du téléphone est **antérieure à la dernière réinitialisation de Fest** (une répétition restée dans la file d'un téléphone, même depuis plus de 12 heures) est refusée — elle appartient à une autre édition ; ensuite seulement, une heure dans le futur (téléphone mal réglé, au-delà de 5 minutes) ou très ancienne (plus de 12 heures dans le passé) est remplacée par l'heure du serveur (décision du 2026-12-20). Conséquence acceptée : après une réinitialisation, une heure de 1970 est refusée ; sans réinitialisation, elle compte à l'heure du serveur.
 - Le domaine est simplifié : plus de sous-compteurs ni de familles.
 
 ```
