@@ -25,9 +25,10 @@ interface RecordEntryInput {
 export class RecordEntry {
   execute({ entries, entryId, adults, children, recordedAt, now, lastResetAt }: RecordEntryInput): EntryRecorded {
     if (entries.some((e) => e.id === entryId)) throw new ValidationError('Entry already exists')
+    // The reset check runs on the phone's own time first: a rehearsal entry left in a queue stays refused, however old.
+    if (lastResetAt !== null && recordedAt < lastResetAt) throw new ValidationError('Entry recorded before the last reset')
     const clockIsWrong = recordedAt > now + MAX_CLOCK_AHEAD_MS || recordedAt < now - MAX_CLOCK_BEHIND_MS
     const at = clockIsWrong ? now : recordedAt
-    if (lastResetAt !== null && at < lastResetAt) throw new ValidationError('Entry recorded before the last reset')
     const entry = Entry.create({ id: entryId, adults, children, recordedAt: at })
     return new EntryRecorded({ entryId: entry.id, adults: entry.adults, children: entry.children, recordedAt: entry.recordedAt, occurredAt: new Date(now).toISOString() })
   }

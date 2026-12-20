@@ -212,4 +212,24 @@ describe('Fest integration: entry counter through the dispatcher', () => {
     await recordEntry('fresh-1', 'f-1', resetAt.getTime())
     expect(entries().map(e => e.id)).toEqual(['f-1'])
   })
+
+  it('a click time more than 12 hours behind the server is recorded at the server time', async () => {
+    const before = Date.now()
+    await recordEntry('old-clock-1', 'e-1', before - 13 * 3_600_000)
+    expect(sent.at(-1)).toEqual({ id: 'old-clock-1', ok: true })
+    const [entry] = entries() as unknown as { recordedAt: number }[]
+    expect(entry.recordedAt).toBeGreaterThanOrEqual(before)
+    expect(entry.recordedAt).toBeLessThanOrEqual(Date.now())
+  })
+
+  it('a rehearsal entry queued more than 12 hours before a fest reset is refused, not counted at the server time', async () => {
+    const resetAt = new Date(Date.now() - 10 * 3_600_000)
+    store.resetModule('fest', { id: 'reset-1', module: 'admin', type: 'ModuleResetInitiated', aggregateId: null, payload: { module: 'fest' }, occurredAt: resetAt.toISOString() })
+    const journal = store.replayModule('fest').length
+
+    await recordEntry('rehearsal-1', 'r-1', Date.now() - 20 * 3_600_000)
+    expect(sent.at(-1)).toEqual({ id: 'rehearsal-1', ok: false, error: 'Entry recorded before the last reset' })
+    expect(store.replayModule('fest')).toHaveLength(journal)
+    expect(entries()).toEqual([])
+  })
 })

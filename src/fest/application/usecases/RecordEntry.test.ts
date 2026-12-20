@@ -35,9 +35,18 @@ describe('RecordEntry', () => {
     expect(new RecordEntry().execute({ ...base, recordedAt: 0 }).payload.recordedAt).toBe(NOW)
   })
 
-  it('a click clamped to the server time after a reset is accepted', () => {
-    const R = NOW - 60 * MINUTE
-    expect(new RecordEntry().execute({ ...base, recordedAt: 0, lastResetAt: R }).payload.recordedAt).toBe(NOW)
+  it('a rehearsal entry queued more than 12 hours ago is refused after a later reset, not counted at the server time', () => {
+    expect(() => new RecordEntry().execute({ ...base, recordedAt: NOW - 20 * HOUR, lastResetAt: NOW - 10 * HOUR }))
+      .toThrow('Entry recorded before the last reset')
+  })
+
+  it('after a reset, a 1970 click time is refused (reset check on the phone time first)', () => {
+    expect(() => new RecordEntry().execute({ ...base, recordedAt: 0, lastResetAt: NOW - 60 * MINUTE }))
+      .toThrow('Entry recorded before the last reset')
+  })
+
+  it('a click after a reset older than 12 hours but more than 12 hours behind the server counts at the server time', () => {
+    expect(new RecordEntry().execute({ ...base, recordedAt: NOW - 20 * HOUR, lastResetAt: NOW - 30 * HOUR }).payload.recordedAt).toBe(NOW)
   })
 
   it('still refuses a click between now - 12 hours and the last reset', () => {
