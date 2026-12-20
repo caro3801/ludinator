@@ -38,6 +38,7 @@ Source unique : `src/design-system/tokens/tokens.ts`. Le CSS `tokens/tokens.gene
 | `--color-danger` / `--color-on-danger` / `--color-danger-hover` | Bouton danger (fond, texte, survol) |
 | `--color-danger-subtle-text` | Texte d'erreur sur surface |
 | `--color-focus` / `--color-focus-halo` | Anneau de focus (encre sombre, distincte de l'accent) et son halo |
+| `--color-series-1` / `--color-series-2` | Séries d'un graphique (`<ds-bar-chart>` : adultes / enfants) — chacune ≥ 3:1 contre `--color-surface` et `--color-bg`, et ≥ 1,5:1 entre elles |
 
 ### Échelle (commune aux deux thèmes)
 
@@ -167,6 +168,31 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 - Grand nombre en jeton (`--font-size-2xl`, gras, `tabular-nums` pour que les chiffres ne dansent pas) ; libellé `--color-text-muted`, nombre `--color-text`, sur `--color-surface` : paires déjà contrôlées dans les deux thèmes. Les éléments se partagent la ligne et passent à la ligne si besoin. Catalogue : section « Chiffres clés ».
 - a11y : vraie liste de définitions (`dt` libellé, `dd` valeur) ; pas de région live (les totaux changent au rythme de toute l'accueil, l'annonce serait bavarde).
 
+### Tableau — classes `.ds-table`
+- Quand : donner des chiffres ligne par ligne (ex. « Entrées par heure »), notamment la version lisible d'un graphique.
+- Markup :
+  ```html
+  <div class="ds-table-scroll" role="region" aria-labelledby="t-caption" tabindex="0">
+    <table class="ds-table">
+      <caption id="t-caption">Entrées par heure — Samedi 4 juillet</caption>
+      <thead><tr><th scope="col">Heure</th><th scope="col" class="ds-table__num">Adultes</th>…</tr></thead>
+      <tbody><tr><th scope="row">14 h–15 h</th><td class="ds-table__num">10</td>…</tr></tbody>
+      <tfoot><tr><th scope="row">Total</th><td class="ds-table__num">34</td>…</tr></tfoot>
+    </table>
+  </div>
+  ```
+- Chiffres en `tabular-nums` (toute la table), alignés en fin de cellule avec `.ds-table__num` (en-tête de colonne compris) ; ligne de total dans `tfoot`, en gras, séparée par `--color-border-strong`. Surface `--color-surface`, texte `--color-text`, en-têtes de colonne `--color-text-muted` : paires déjà contrôlées. La légende (`caption`) est sur le fond de page (`--color-text` sur `--color-bg`, contrôlée).
+- **Écran étroit** : la table garde sa largeur et l'enveloppe `.ds-table-scroll` défile horizontalement ; elle est focalisable (`tabindex="0"`) pour défiler au clavier, et nommée par la légende (`role="region"` + `aria-labelledby`).
+- a11y : `caption` obligatoire ; `th scope="col"` pour les colonnes, `th scope="row"` pour la première cellule de chaque ligne (total compris). Catalogue : section « Tableau ».
+
+### Histogramme — `<ds-bar-chart>`
+- Quand : montrer une évolution (ex. entrées par heure) en barres empilées de deux séries. **Toujours accompagné d'un `.ds-table`** portant les mêmes chiffres : le graphique est une image résumée, le tableau est la source accessible.
+- Markup : `<ds-bar-chart label="Samedi 4 juillet" series="Adultes|Enfants"></ds-bar-chart>` puis `chart.data = [{ label: '14 h', values: [10, 5] }, …]` (`values` : série 1, série 2). Changer `data`, `label` ou `series` redessine.
+- Rendu (light DOM) : `<figure class="ds-bar-chart">` avec une légende texte (`ul.ds-bar-chart__legend` : pastille décorative + nom de série) puis l'enveloppe `.ds-bar-chart__scroll` et un `<svg role="img" aria-label="…">`. Résumé : « {label} : pic de {N} entrées à {barre} » (N = somme des deux séries, « 1 entrée » au singulier, la première barre en cas d'égalité) ou « {label} : aucune entrée ». Chaque barre est un groupe de deux `rect` empilés (série 1 en bas), la plus haute occupe toute la hauteur de tracé, les autres en proportion ; le total est écrit au-dessus de chaque barre et son libellé dessous (texte SVG).
+- **Jetons seulement** : la géométrie est en attributs SVG, les couleurs (`--color-series-1|2`, `--color-text`, `--color-text-muted`, `--color-border-strong`) et la taille du texte (`--font-size-xs`) passent par des classes (`bar-chart.css`) ; aucun attribut `style`, `fill`, `stroke` ou `font-size`. En couleurs forcées, les séries prennent `CanvasText` et `GrayText`.
+- **Écran étroit** : le SVG garde sa taille naturelle (le texte des axes ne rétrécit pas) ; l'enveloppe `.ds-bar-chart__scroll` défile, focalisable au clavier (`tabindex="0"`, `role="group"` nommé par `label`).
+- a11y : la couleur n'est jamais seule (légende texte, totaux écrits, tableau) ; aucune animation. Catalogue : section « Histogramme ».
+
 ### Panneau latéral — `<ds-drawer>`
 - Quand : éditer un élément sélectionné (plein écran sur téléphone).
 - Markup : `<ds-drawer heading="Bar">…contenu…</ds-drawer>` ; `drawer.open(opener)`, `drawer.close()` ; émet `close`.
@@ -231,6 +257,9 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 | `catalogue/catalogue.test.ts` | Catalogue sans violation axe, sans attribut `style`, une pastille (et une règle CSS) par token de couleur, chaque icône et chaque variante présentes ; chaque `.ds-field` a un seul `.ds-field__error`, région live permanente reliée par `aria-describedby` ; navigation : liens nommés, un seul `aria-current="page"` par `nav`, `nav.css` contient l'état actif, le point d'arrêt 40rem, `var(--z-overlay)`, la réserve `padding-block-end`, la marge de défilement `scroll-padding-block-end` sur `html`, la hauteur minimale (jamais fixe) de la barre du bas, les toasts remontés et les actions de la barre cachées sous 40rem, et seul l'actif souligné en fort contraste ; `app-bar.css` : barre collante, opaque, `--z-overlay`, `--app-bar-height`, `scroll-padding-block-start` sur `html`, `.ds-app-bar-host` en `display: contents` ; `notice.css` : marge `--space-N` sur `.ds-notice-slot > .ds-notice`, aucune sur le conteneur ; `page.css` : `.ds-page` centrée, `--page-max-width`, marge intérieure en token, section « Page » (démo en `div`) ; `notice.css` : pas de double gouttière dans une `.ds-page` ; variante de confirmation en ligne présente ; `list.css` : pointeur et survol réservés à `button`/`a.ds-list__item` (ligne statique). |
 | `catalogue/catalogue.test.ts` — puce, section repliable, zone de texte | Sections « Puce de filtre » (active avec icône `check`, inactive sans, `--warning` avec `warning`, groupe nommé), « Section repliable » (`details > summary` + chevron), « Zone de texte » ; `chip.css` : cible `--target-min`, gras si pressée ; `disclosure.css` : marqueur natif masqué, chevron tourné ouvert ; `field.css` : `textarea` de 6 lignes minimum. |
 | `catalogue/catalogue.test.ts` — chiffres clés | Section « Chiffres clés » (`dl.ds-figures`, `dt`/`dd` par élément) ; `figures.css` : surface et bordure en jetons, libellé `--color-text-muted`, nombre `--font-size-2xl` en `tabular-nums`, marge du `dd` remise à zéro. |
+| `catalogue/catalogue.test.ts` — tableau, histogramme | Section « Tableau » (`caption`, `th scope="col"` / `scope="row"`, total en `tfoot`, cellules `.ds-table__num`, enveloppe `.ds-table-scroll` focalisable et nommée par la légende) ; `table.css` : `border-collapse`, `tabular-nums`, surface en jeton, nombres alignés en fin, total en gras ; section « Histogramme » (deux séries, légende texte, résumé « pic de … ») ; `bar-chart.css` : séries en `--color-series-1|2`, texte d'axe en `--font-size-xs` / `--color-text-muted`, enveloppe qui défile, aucune animation ; `DsBarChart` enregistré par `index.ts`. |
+| `tokens/tokens.test.ts` — séries | Chaque série ≥ 3:1 contre `--color-surface` et `--color-bg`, et les deux séries ≥ 1,5:1 entre elles, dans les deux thèmes. |
+| `components/DsBarChart.test.ts` | Barres empilées proportionnelles, résumé exact (singulier, égalité, aucune entrée), légende, aucun attribut `style`/`fill`/`stroke`/`font-size`, enveloppe focalisable, axe sans violation. |
 | Tests des briques (`components/*.test.ts`) | Rôles, noms accessibles, clavier, retour du focus, minuteries. |
 
 ## Ajouter un token

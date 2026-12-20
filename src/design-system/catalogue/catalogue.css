@@ -37,6 +37,8 @@
 [data-token="color-danger-subtle-text"] .ds-cat-chip { background: var(--color-danger-subtle-text); }
 [data-token="color-focus"] .ds-cat-chip { background: var(--color-focus); }
 [data-token="color-focus-halo"] .ds-cat-chip { background: var(--color-focus-halo); }
+[data-token="color-series-1"] .ds-cat-chip { background: var(--color-series-1); }
+[data-token="color-series-2"] .ds-cat-chip { background: var(--color-series-2); }
 .ds-cat-font-size-xs { font-size: var(--font-size-xs); }
 .ds-cat-font-size-sm { font-size: var(--font-size-sm); }
 .ds-cat-font-size-md { font-size: var(--font-size-md); }

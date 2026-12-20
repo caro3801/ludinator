@@ -116,4 +116,19 @@ describe('tokens', () => {
       'color-focus/color-accent-subtle/ui', // focus ring on a pressed filter chip
     ]))
   })
+
+  it('declares the chart series pairs against the surface and the page (ui, 3:1), checked in both themes above', () => {
+    const ids = contrastPairs.map(p => `${p.fg}/${p.bg}/${p.kind}/${p.min}`)
+    expect(ids).toEqual(expect.arrayContaining([
+      'color-series-1/color-surface/ui/3',
+      'color-series-2/color-surface/ui/3',
+      'color-series-1/color-bg/ui/3', // the Fréquentation pane sits on the page background
+      'color-series-2/color-bg/ui/3',
+    ]))
+  })
+
+  it.each(['normal', 'contrast'] as const)('%s theme keeps the two chart series apart (>= 1.5:1 between them)', theme => {
+    const t = tokens.themes[theme]
+    expect(contrastRatio(t['color-series-1'], t['color-series-2'])).toBeGreaterThanOrEqual(1.5)
+  })
 })

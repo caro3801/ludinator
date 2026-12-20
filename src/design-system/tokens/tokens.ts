@@ -22,6 +22,8 @@ export type ColorToken =
   | 'color-danger-subtle-text'
   | 'color-focus'
   | 'color-focus-halo'
+  | 'color-series-1'
+  | 'color-series-2'
 
 export type SemanticToken = ColorToken | 'border-width'
 
@@ -96,6 +98,8 @@ export const tokens: Tokens = {
       'color-danger-subtle-text': '#991b1b',
       'color-focus': '#000000', // dark ink, distinct from the accent fill (>= 3:1 against it)
       'color-focus-halo': '#c7d2fe',
+      'color-series-1': '#3730a3', // chart series (adults): dark indigo
+      'color-series-2': '#d9480f', // chart series (children): orange, >= 1.5:1 from series 1
       'border-width': '1px',
     },
     contrast: {
@@ -120,6 +124,8 @@ export const tokens: Tokens = {
       'color-danger-subtle-text': '#8a0000',
       'color-focus': '#000000',
       'color-focus-halo': '#ffd400',
+      'color-series-1': '#1b1399',
+      'color-series-2': '#b45309',
       'border-width': '2px',
     },
   },
@@ -164,4 +170,10 @@ export const contrastPairs: ReadonlyArray<ContrastPair> = [
   { fg: 'color-focus', bg: 'color-warning-bg', kind: 'ui', min: 3 }, // focus ring on either button
   // Filter chip (components/chip.css): focus ring on a pressed chip; its accent border is covered above (accent on accent-subtle).
   { fg: 'color-focus', bg: 'color-accent-subtle', kind: 'ui', min: 3 },
+  // Bar chart (components/bar-chart.css): each series fill against a card and against the page.
+  // The two series also stay >= 1.5:1 apart (tokens.test.ts; not a ContrastPair, whose min is 4.5 or 3).
+  { fg: 'color-series-1', bg: 'color-surface', kind: 'ui', min: 3 },
+  { fg: 'color-series-2', bg: 'color-surface', kind: 'ui', min: 3 },
+  { fg: 'color-series-1', bg: 'color-bg', kind: 'ui', min: 3 },
+  { fg: 'color-series-2', bg: 'color-bg', kind: 'ui', min: 3 },
 ]

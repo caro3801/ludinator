@@ -1,0 +1,43 @@
+/* Data table (.ds-table): caption, column and row headers, numbers aligned at the end, a bold total row.
+   Text --color-text / --color-text-muted on --color-surface: pairs checked in both themes.
+   Wrapped in a focusable .ds-table-scroll so a narrow screen scrolls the table, by keyboard too. */
+.ds-table-scroll {
+  overflow-x: auto;
+  max-inline-size: 100%;
+  margin: 0 0 var(--space-4);
+}
+.ds-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: var(--border-width) solid var(--color-border);
+}
+.ds-table caption {
+  text-align: start;
+  padding: 0 0 var(--space-2);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text);
+}
+.ds-table th,
+.ds-table td {
+  padding: var(--space-2) var(--space-3);
+  text-align: start;
+  border-block-end: var(--border-width) solid var(--color-border);
+  white-space: nowrap;
+}
+.ds-table thead th {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+  border-block-end: var(--border-width) solid var(--color-border-strong);
+}
+.ds-table tbody th { font-weight: var(--font-weight-regular); }
+.ds-table .ds-table__num { text-align: end; } /* beats the th/td start alignment */
+.ds-table tfoot th,
+.ds-table tfoot td {
+  font-weight: var(--font-weight-bold);
+  border-block-start: var(--border-width) solid var(--color-border-strong);
+  border-block-end: 0;
+}

@@ -11,6 +11,8 @@
 @import './components/list.css';
 @import './components/card.css';
 @import './components/figures.css';
+@import './components/table.css';
+@import './components/bar-chart.css';
 @import './components/drawer.css';
 @import './components/toast.css';
 @import './components/app-bar.css';

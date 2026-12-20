@@ -8,6 +8,7 @@ import '../components/DsIcon'
 import '../components/DsStatus'
 import '../components/DsStepper'
 import '../components/DsDrawer'
+import '../components/DsBarChart'
 import { ICONS } from '../components/icons'
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -396,6 +397,55 @@ function figuresSection(): HTMLElement {
   return section('ds-figures', 'Chiffres clés', list)
 }
 
+const HOURS: ReadonlyArray<readonly [string, number, number]> = [
+  ['14 h', 10, 5], ['15 h', 18, 9], ['16 h', 0, 0], ['17 h', 6, 4],
+]
+
+function barChartSection(): HTMLElement {
+  const chart = el('ds-bar-chart', {})
+  chart.setAttribute('label', 'Samedi 4 juillet')
+  chart.setAttribute('series', 'Adultes|Enfants')
+  chart.data = HOURS.map(([label, adults, children]) => ({ label, values: [adults, children] }))
+  return section('ds-bar-chart', 'Histogramme', chart,
+    el('p', { textContent: 'Le graphique est une image résumée : les chiffres sont aussi donnés dans un tableau (voir « Tableau »).' }))
+}
+
+function numberCell(tag: 'td' | 'th', value: string): HTMLTableCellElement {
+  const cell = el(tag, { textContent: value })
+  cell.className = 'ds-table__num'
+  if (tag === 'th') cell.scope = 'col'
+  return cell
+}
+
+function rowHeader(text: string): HTMLTableCellElement {
+  return el('th', { scope: 'row', textContent: text })
+}
+
+function tableSection(): HTMLElement {
+  const caption = el('caption', { id: 'ds-table-caption', textContent: 'Entrées par heure — Samedi 4 juillet' })
+  const head = el('thead', {}, el('tr', {},
+    el('th', { scope: 'col', textContent: 'Heure' }),
+    numberCell('th', 'Adultes'), numberCell('th', 'Enfants'), numberCell('th', 'Total'),
+  ))
+  const body = el('tbody', {}, ...HOURS.map(([label, adults, children]) => el('tr', {},
+    rowHeader(`${label}–${String(Number.parseInt(label, 10) + 1).padStart(2, '0')} h`),
+    numberCell('td', String(adults)), numberCell('td', String(children)), numberCell('td', String(adults + children)),
+  )))
+  const sum = (i: 1 | 2) => HOURS.reduce((n, h) => n + h[i], 0)
+  const foot = el('tfoot', {}, el('tr', {},
+    rowHeader('Total'),
+    numberCell('td', String(sum(1))), numberCell('td', String(sum(2))), numberCell('td', String(sum(1) + sum(2))),
+  ))
+  const table = el('table', {}, caption, head, body, foot)
+  table.className = 'ds-table'
+  const scroll = el('div', {}, table)
+  scroll.className = 'ds-table-scroll'
+  scroll.setAttribute('role', 'region')
+  scroll.setAttribute('aria-labelledby', caption.id)
+  scroll.tabIndex = 0
+  return section('ds-table', 'Tableau', scroll)
+}
+
 function drawerSection(): HTMLElement {
   const drawer = el('ds-drawer', {})
   drawer.setAttribute('heading', 'Bar')
@@ -498,7 +548,7 @@ function navigationSection(): HTMLElement {
 type SectionRenderer = () => HTMLElement
 
 // Add a new brick's section: write one function above and add one line here.
-const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, selectSection, textareaSection, chipSection, disclosureSection, statusSection, noticeSection, pageSection, stepperSection, segmentedSection, listSection, cardSection, figuresSection, drawerSection, toastSection, navigationSection]
+const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, selectSection, textareaSection, chipSection, disclosureSection, statusSection, noticeSection, pageSection, stepperSection, segmentedSection, listSection, cardSection, figuresSection, tableSection, barChartSection, drawerSection, toastSection, navigationSection]
 
 export function renderCatalogue(root: HTMLElement, store: ThemeStore = new LocalStorageThemeStore()): void {
   root.replaceChildren(

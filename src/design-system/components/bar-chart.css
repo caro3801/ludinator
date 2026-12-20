@@ -1,0 +1,64 @@
+/* Stacked bar chart (<ds-bar-chart>): geometry in SVG attributes, colours and text sizes here, tokens only.
+   Each series fill is >= 3:1 against --color-surface and --color-bg, and the two series >= 1.5:1 apart
+   (tokens.test.ts). The legend names each series in text: colour is never the only signal. Nothing moves (prefers-reduced-motion needs no rule). */
+ds-bar-chart { display: block; }
+.ds-bar-chart { margin: 0 0 var(--space-4); }
+.ds-bar-chart__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+}
+.ds-bar-chart__legend > li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.ds-bar-chart__swatch {
+  display: inline-block;
+  inline-size: var(--space-4);
+  block-size: var(--space-4);
+  border-radius: var(--radius-sm);
+}
+.ds-bar-chart__swatch--1 { background: var(--color-series-1); }
+.ds-bar-chart__swatch--2 { background: var(--color-series-2); }
+/* Natural size: a narrow screen scrolls the chart (focusable) instead of shrinking its text. */
+.ds-bar-chart__scroll {
+  overflow-x: auto;
+  max-inline-size: 100%;
+}
+.ds-bar-chart__scroll svg { display: block; }
+.ds-bar-chart__segment--1 { fill: var(--color-series-1); }
+.ds-bar-chart__segment--2 { fill: var(--color-series-2); }
+.ds-bar-chart__baseline {
+  stroke: var(--color-border-strong);
+  stroke-width: var(--border-width);
+}
+.ds-bar-chart__axis {
+  font-family: var(--font-family);
+  font-size: var(--font-size-xs);
+  fill: var(--color-text-muted);
+  text-anchor: middle;
+}
+.ds-bar-chart__total {
+  font-family: var(--font-family);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  fill: var(--color-text);
+  text-anchor: middle;
+}
+/* Forced colours: SVG fills are not remapped; use system colours so the bars stay visible. */
+@media (forced-colors: active) {
+  .ds-bar-chart__swatch--1, .ds-bar-chart__swatch--2 { forced-color-adjust: none; }
+  .ds-bar-chart__swatch--1 { background: CanvasText; }
+  .ds-bar-chart__swatch--2 { background: GrayText; }
+  .ds-bar-chart__segment--1 { fill: CanvasText; }
+  .ds-bar-chart__segment--2 { fill: GrayText; }
+  .ds-bar-chart__axis, .ds-bar-chart__total { fill: CanvasText; }
+  .ds-bar-chart__baseline { stroke: CanvasText; }
+}
