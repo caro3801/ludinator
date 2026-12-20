@@ -53,6 +53,19 @@ interface Realm {
   clients: RealmClient[]
   users: RealmUser[]
   identityProviders?: RealmIdentityProvider[]
+  webAuthnPolicyPasswordlessRpEntityName?: string
+  webAuthnPolicyPasswordlessUserVerificationRequirement?: string
+  webAuthnPolicyPasswordlessPasskeysEnabled?: boolean
+  requiredActions?: RealmRequiredAction[]
+  browserFlow?: string
+  authenticationFlows?: unknown[]
+}
+
+interface RealmRequiredAction {
+  alias: string
+  providerId: string
+  enabled: boolean
+  defaultAction: boolean
 }
 
 const root = resolve(__dirname, '..')
@@ -152,6 +165,32 @@ describe('Keycloak dev realm', () => {
     for (const provider of realm.identityProviders ?? []) {
       if (provider.config.clientSecret !== undefined) expect(provider.config.clientSecret).toMatch(/^\$\{vault\./)
     }
+  })
+
+  it('enables passkeys in the WebAuthn Passwordless policy', () => {
+    expect(realm.webAuthnPolicyPasswordlessRpEntityName).toBe('Ludinator')
+    expect(realm.webAuthnPolicyPasswordlessUserVerificationRequirement).toBe('required')
+    expect(realm.webAuthnPolicyPasswordlessPasskeysEnabled).toBe(true)
+  })
+
+  it('the passwordless registration required action is enabled', () => {
+    const action = realm.requiredActions?.find((a) => a.alias === 'webauthn-register-passwordless')
+    expect(action?.providerId).toBe('webauthn-register-passwordless')
+    expect(action?.enabled).toBe(true)
+  })
+
+  it('keeps every Keycloak 26.4 required action (a declared list replaces the defaults on import)', () => {
+    expect((realm.requiredActions ?? []).map((a) => a.alias).sort()).toEqual([
+      'CONFIGURE_RECOVERY_AUTHN_CODES', 'CONFIGURE_TOTP', 'TERMS_AND_CONDITIONS', 'UPDATE_EMAIL', 'UPDATE_PASSWORD',
+      'UPDATE_PROFILE', 'VERIFY_EMAIL', 'VERIFY_PROFILE', 'delete_account', 'delete_credential', 'idp_link',
+      'update_user_locale', 'webauthn-register', 'webauthn-register-passwordless',
+    ])
+  })
+
+  it('never imposes a passkey: no default required action, no custom flow forcing WebAuthn', () => {
+    expect((realm.requiredActions ?? []).filter((a) => a.defaultAction).map((a) => a.alias)).toEqual([])
+    expect(realm.browserFlow ?? 'browser').toBe('browser')
+    expect(realm.authenticationFlows ?? []).toEqual([])
   })
 
   it('uses the decided session lifetimes', () => {

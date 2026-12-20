@@ -116,6 +116,14 @@ describe('ludinator login theme', () => {
     expect(theme.get('kcButtonBlockClass')).toBe('ds-button--block')
   })
 
+  it('webauthn-register offers « Ajouter une passkey » and « Plus tard » (cancel of the app action)', () => {
+    const ftl = template('webauthn-register.ftl')
+    expect(ftl).toMatch(/id="registerWebAuthn">\$\{msg\("doAddPasskey"\)\}</)
+    // « Plus tard » posts cancel-aia: Keycloak only honours it for an app-initiated action, never blocks.
+    expect(ftl).toMatch(/name="cancel-aia" value="true">\$\{msg\("doLater"\)\}</)
+    expect(ftl).not.toContain('msg("doCancel")')
+  })
+
   it('the French texts pin the spec copy', () => {
     const values = new Set(messages.values())
     for (const copy of [

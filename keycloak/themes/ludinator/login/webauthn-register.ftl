@@ -1,5 +1,6 @@
-<#-- Ajouter une passkey, rewritten from the Keycloak 26.4 base webauthn-register.ftl (same page for the offer after
-     the first login and for the button in « Moi »). The WebAuthn form, inputs and script are kept from the original. -->
+<#-- Ajouter une passkey, rewritten from the Keycloak 26.4 base webauthn-register.ftl. Shown for the app-initiated
+     action (kc_action=webauthn-register-passwordless, button in « Moi »): « Plus tard » posts cancel-aia, which
+     Keycloak honours only for an app-initiated action. The WebAuthn form, inputs and script are kept from the original. -->
 <#import "template.ftl" as layout>
 <@layout.registrationLayout; section>
     <#if section = "header">
@@ -45,7 +46,7 @@
             <button type="button" class="ds-button ds-button--primary ds-button--block" id="registerWebAuthn">${msg("doAddPasskey")}</button>
             <#if !isSetRetry?has_content && isAppInitiatedAction?has_content>
                 <form action="${url.loginAction}" id="kc-webauthn-settings-form" method="post">
-                    <button type="submit" class="ds-button ds-button--secondary ds-button--block" id="cancelWebAuthnAIA" name="cancel-aia" value="true">${msg("doCancel")}</button>
+                    <button type="submit" class="ds-button ds-button--secondary ds-button--block" id="cancelWebAuthnAIA" name="cancel-aia" value="true">${msg("doLater")}</button>
                 </form>
             </#if>
         </div>
