@@ -144,14 +144,14 @@
 	<@options attribute=attribute/>
 	<#assign inputType = (attribute.annotations.inputType == 'select-radiobuttons')?then('radio', 'checkbox')>
 	<#list attributeOptions as option>
-		<div class="kc-login__option">
+		<label class="kc-login__option">
 			<input type="${inputType}" id="${attribute.name}-${option}" name="${attribute.name}" value="${option}"
 				<#if messagesPerField.existsError('${attribute.name}')>aria-invalid="true"</#if>
 				<#if attribute.readOnly>disabled</#if>
 				<#if attribute.values?seq_contains(option)>checked</#if>
 			/>
-			<label for="${attribute.name}-${option}"><@selectOptionLabelText attribute=attribute option=option/></label>
-		</div>
+			<@selectOptionLabelText attribute=attribute option=option/>
+		</label>
 	</#list>
 </#macro>
 

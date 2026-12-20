@@ -133,6 +133,56 @@ describe('ludinator login theme', () => {
     expect(offenders).toEqual([])
   })
 
+  it('says tu, never vous, in every French text', () => {
+    const offenders = [...messages].filter(([, value]) => /\b(vous|votre|vos)\b/i.test(value)).map(([key]) => key)
+    expect(offenders).toEqual([])
+  })
+
+  it('overrides in French tutoiement the texts of the parent pages reachable in our flows', () => {
+    // Parent pages kept as is (forgotten / updated password, page expired, login-username, WebAuthn error,
+    // account linking override, logout) and the server messages shown on our pages: Keycloak's own French says vous.
+    const reachable = [
+      'emailForgotTitle', 'emailInstruction', 'emailInstructionUsername', 'pageExpiredTitle', 'pageExpiredMsg1',
+      'pageExpiredMsg2', 'updatePasswordTitle', 'passwordNew', 'showPassword', 'hidePassword',
+      'identity-provider-login-label', 'logoutOtherSessions', 'webauthn-error-title', 'doTryAgain',
+      'webauthn-error-registration', 'webauthn-error-api-get', 'webauthn-error-different-user',
+      'webauthn-error-auth-verification', 'webauthn-error-register-verification', 'webauthn-error-user-not-found',
+      'confirmOverrideIdpContinue', 'confirmOverrideIdpTitle', 'federatedIdentityConfirmOverrideMessage',
+      'loginChooseAuthenticator', 'doLogout', 'logoutConfirmHeader', 'logoutConfirmTitle', 'successLogout',
+      'missingUsernameMessage', 'updateProfileMessage', 'updatePasswordMessage', 'resetPasswordMessage',
+      'linkIdpMessage', 'emailSentMessage', 'accountUpdatedMessage', 'accountPasswordUpdatedMessage',
+      'identityProviderLinkSuccess', 'alreadyLoggedIn', 'differentUserAuthenticated', 'confirmAccountLinking',
+      'confirmAccountLinkingBody', 'linkIdpActionMessage', 'requiredAction.UPDATE_PASSWORD',
+      'requiredAction.UPDATE_PROFILE', 'requiredAction.VERIFY_EMAIL', 'requiredAction.webauthn-register',
+      'requiredAction.webauthn-register-passwordless', 'invalidCodeMessage', 'federatedIdentityUnavailableMessage',
+      'federatedIdentityUnmatchedEssentialClaimMessage', 'readOnlyUsernameMessage', 'reauthenticate',
+      'passkey-autofill-select', 'passkey-login-title', 'passkey-available-authenticators', 'webauthn-display-name',
+      'webauthn-passwordless-display-name', 'webauthn-help-text', 'webauthn-passwordless-help-text',
+      'password-help-text', 'auth-username-password-form-help-text', 'auth-username-form-help-text',
+      'idp-username-password-form-help-text', 'idp-email-verification-help-text', 'emailVerifyTitle',
+      'emailVerifyInstruction1', 'emailVerifyInstruction2', 'emailVerifyInstruction3', 'emailVerifyInstruction4',
+      'emailVerifyResend', 'emailVerifySend', 'emailVerifiedMessage', 'emailVerifiedAlreadyMessage',
+      'staleEmailVerificationLink', 'termsTitle', 'termsText', 'acceptTerms', 'doAccept', 'doDecline',
+      'termsAcceptanceRequired', 'invalidPasswordMinLengthMessage', 'invalidPasswordExistingMessage',
+    ]
+    expect(reachable.filter(key => !messages.has(key))).toEqual([])
+  })
+
+  it('gives standalone links and check rows the 44 px target', () => {
+    const css = read(join(login, 'resources/css/login.css'))
+    for (const selector of ['.kc-login__link a', '#reset-login', '.kc-login__option']) {
+      const escaped = selector.replace(/[.#]/g, m => `\\${m}`)
+      const rule = css.match(new RegExp(`(?:^|[},])\\s*${escaped}\\s*[,{][^}]*\\}`, 'm'))?.[0] ?? ''
+      expect(rule, selector).toMatch(/min-block-size:\s*var\(--target-min\)/)
+    }
+  })
+
+  it('makes the whole check row the target: the box sits inside its label', () => {
+    for (const name of ['login.ftl', 'user-profile-commons.ftl']) {
+      expect(template(name), name).toMatch(/<label class="kc-login__option">\s*<input/)
+    }
+  })
+
   it('has its layout stylesheet next to the generated design-system one', () => {
     expect(existsSync(join(login, 'resources/css/login.css'))).toBe(true)
     expect(existsSync(join(login, 'resources/css/ds.css'))).toBe(true)

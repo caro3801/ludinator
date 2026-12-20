@@ -52,6 +52,7 @@
 /* The passkey button drawn by the parent passkeys.ftl macro, right under « Se connecter ». */
 #authenticateWebAuthnButton { margin-block-start: var(--space-2); }
 
+/* Check rows: the box sits inside its label, so the whole row (≥ 44 px) is the target. */
 .kc-login__option {
   display: flex;
   align-items: center;
@@ -68,6 +69,14 @@
   margin: 0 0 var(--space-4);
   padding: 0;
   list-style: none;
+}
+
+/* Standalone links (not inline in a sentence): 44 px targets. */
+.kc-login__link a,
+#reset-login {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--target-min);
 }
 
 .kc-login__link,

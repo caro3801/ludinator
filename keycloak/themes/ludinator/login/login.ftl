@@ -40,10 +40,10 @@
                     </div>
 
                     <#if realm.rememberMe && !usernameHidden??>
-                        <div class="kc-login__option">
+                        <label class="kc-login__option">
                             <input id="rememberMe" name="rememberMe" type="checkbox"<#if login.rememberMe??> checked</#if>>
-                            <label for="rememberMe">${msg("rememberMe")}</label>
-                        </div>
+                            ${msg("rememberMe")}
+                        </label>
                     </#if>
 
                     <input type="hidden" id="id-hidden-input" name="credentialId" <#if auth.selectedCredential?has_content>value="${auth.selectedCredential}"</#if>/>
