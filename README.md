@@ -58,6 +58,8 @@ Comptes de dev, **dev uniquement** (mot de passe = identifiant) : `admin` (rôle
 
 Le realm de dev autorise l'inscription libre et déclare le client technique `ludinator-admin` (compte de service avec `view-realm`, `view-users` et `manage-users` ; `manage-users` est large : un secret divulgué permet d'attribuer des rôles ou de réinitialiser des mots de passe, donc ne versionnez pas le secret en production). Pour réimporter le realm après une modification : `docker compose down -v` puis `make keycloak` (avec `KEYCLOAK_PORT=<port>` si le port n'est pas `8080`).
 
+Le thème de connexion `ludinator` (`keycloak/themes/ludinator/login/`) est généré à partir du design system : `npm run keycloak-theme` (lancé aussi par `npm run tokens`). Pour brancher la connexion Google (identifiant dans `.env.keycloak`, secret dans `secrets/`, créés par `make keycloak`), suis `secrets/README.md` ; sans Google, la connexion par mot de passe fonctionne. Les passkeys ne marchent que sur `localhost` ou en HTTPS (« Ajouter une passkey » dans « Moi »).
+
 Flux d'une commande : message `auth` (jeton) → `ConnectionGateway` (`canExecute`, refus par défaut d'une action absente de `PERMISSIONS`) → `CommandDispatcher`. Les commandes irréversibles (réinitialisation) passent par `WsClient.sendNow` et ne sont jamais mises en file hors ligne.
 
 ### Déploiement
