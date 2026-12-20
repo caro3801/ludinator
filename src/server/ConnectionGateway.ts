@@ -153,6 +153,9 @@ export class ConnectionGateway {
     }
     // The connection may have closed while we were verifying.
     if (!this.#open.has(ws)) return
+    // A renewal must keep the same account: a token of another account is refused like an invalid one
+    // (the client's offline queue belongs to the first account).
+    if (typeof result !== 'string' && this.#authenticated.has(ws) && ws.data.identity?.id !== result.id) result = 'invalid-token'
     if (typeof result === 'string') {
       this.#forget(ws)
       send(ws, { type: 'auth', ok: false, error: result })
@@ -161,9 +164,15 @@ export class ConnectionGateway {
     }
     this.#clearDeadline(ws)
     this.#failures.delete(ws)
+    // A renewal (new token on a socket still identified) swaps the identity in place: the socket kept
+    // receiving every broadcast, so no snapshot again.
+    const renewal = this.#authenticated.has(ws)
     ws.data.identity = result
     this.#authenticated.add(ws)
-    send(ws, { type: 'auth', ok: true, user: { id: result.id, name: result.name, role: result.role } })
+    // expiresIn (server clock): the client renews its token on this socket ahead of it.
+    const expiresIn = result.expiresAt - this.#now()
+    send(ws, { type: 'auth', ok: true, user: { id: result.id, name: result.name, role: result.role }, expiresIn })
+    if (renewal) return
     for (const { module, data } of this.#dispatcher.snapshots()) {
       send(ws, { type: 'state', module, data })
     }

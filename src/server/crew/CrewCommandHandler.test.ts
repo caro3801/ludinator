@@ -36,6 +36,62 @@ describe('CrewCommandHandler', () => {
       .rejects.toThrow('Volunteer not found')
   })
 
+  describe('volunteer names: homonyms and length', () => {
+    const TOO_LONG = 'Nom trop long (100 caractères maximum).'
+    const seed = async (name: string, id: string): Promise<string> => {
+      const event = await handler.execute('CreateVolunteer', { name }, ADMIN)
+      store.append({ ...event, id })
+      return (event.payload as { id: string }).id
+    }
+
+    it('CreateVolunteer refuses a homonym written with another case or accents', async () => {
+      await seed('Léa Martin', 'n1')
+      await expect(handler.execute('CreateVolunteer', { name: 'LEA martin' }, ADMIN))
+        .rejects.toThrow('Un bénévole avec le nom "LEA martin" existe déjà.')
+    })
+
+    it("UpdateVolunteerName refuses another volunteer's name but lets a volunteer change its own case", async () => {
+      const lea = await seed('Léa Martin', 'n1')
+      const paul = await seed('Paul Durand', 'n2')
+      await expect(handler.execute('UpdateVolunteerName', { volunteerId: paul, name: 'lea martin' }, ADMIN))
+        .rejects.toThrow('existe déjà')
+      const event = await handler.execute('UpdateVolunteerName', { volunteerId: lea, name: 'LÉA MARTIN' }, ADMIN)
+      expect(event.payload).toEqual({ id: lea, name: 'LÉA MARTIN' })
+    })
+
+    it('LinkAccount without volunteerId refuses a homonym', async () => {
+      await seed('Léa Martin', 'n1')
+      await expect(handler.execute('LinkAccount', { accountId: 'kc-1', accountName: 'lea MARTIN' }, ADMIN))
+        .rejects.toThrow('existe déjà')
+    })
+
+    it('accepts 100 characters, refuses 101, collapses runs of spaces', async () => {
+      const ok = await handler.execute('CreateVolunteer', { name: 'a'.repeat(100) }, ADMIN)
+      expect((ok.payload as { name: string }).name).toHaveLength(100)
+      await expect(handler.execute('CreateVolunteer', { name: 'b'.repeat(101) }, ADMIN)).rejects.toThrow(TOO_LONG)
+      const spaced = await handler.execute('CreateVolunteer', { name: '  Noé    Petit ' }, ADMIN)
+      expect((spaced.payload as { name: string }).name).toBe('Noé Petit')
+    })
+
+    it('an old event with a long name still replays, and that volunteer can be assigned and renamed', async () => {
+      const long = 'x'.repeat(150)
+      store.append({ id: 'old', module: 'crew', type: 'VolunteerCreated', aggregateId: 'v-old', payload: { id: 'v-old', name: long }, occurredAt: '2024-01-01T10:00:00.000Z' })
+      expect(projection.rebuild().volunteers).toEqual([{ id: 'v-old', name: long }])
+
+      const post = await handler.execute('CreatePost', { name: 'Bar', minVolunteers: 1 }, ADMIN)
+      store.append({ ...post, id: 'p' })
+      const postId = (post.payload as { id: string }).id
+      const slotAdded = await handler.execute('AddSlotToPost', { postId, day: 'samedi', startTime: '09:00', endTime: '12:00' }, ADMIN)
+      store.append({ ...slotAdded, id: 's' })
+      const slotId = (slotAdded.payload as { slots: { id: string }[] }).slots[0].id
+      const assigned = await handler.execute('AssignVolunteer', { volunteerId: 'v-old', slotId }, ADMIN)
+      expect(assigned.type).toBe('VolunteerAssigned')
+
+      const renamed = await handler.execute('UpdateVolunteerName', { volunteerId: 'v-old', name: 'Court' }, ADMIN)
+      expect(renamed.payload).toEqual({ id: 'v-old', name: 'Court' })
+    })
+  })
+
   it('CreatePost returns PostCreated', async () => {
     const event = await handler.execute('CreatePost', { name: 'Accueil', minVolunteers: 2 }, ADMIN)
     expect(event.type).toBe('PostCreated')

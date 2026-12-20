@@ -6,6 +6,7 @@ import { volunteersView, type VolunteerRow } from '../../../application/planning
 import { BulkAddVolunteers } from './BulkAddVolunteers'
 import './BulkAddVolunteers'
 import { el, field, shellToast, type Field } from '../../../../shared/ui/dom'
+import { MAX_PERSON_NAME_LENGTH } from '../../../../shared/text/personName'
 import { refusalMessage } from './refusals'
 
 const NO_FILTERS: PlanningFilters = { days: new Set(), todoOnly: false, search: '' }
@@ -118,6 +119,7 @@ export class VolunteersViewList extends HTMLElement {
     input.type = 'text'
     input.dataset.key = 'add-volunteer'
     input.autocomplete = 'off'
+    input.maxLength = MAX_PERSON_NAME_LENGTH
     this.name = field('Nouveau bénévole', input)
     input.addEventListener('keydown', e => {
       if (e.key !== 'Enter') return

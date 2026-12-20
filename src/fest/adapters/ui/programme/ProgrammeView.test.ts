@@ -192,6 +192,72 @@ describe('ProgrammeView', () => {
     expect((document.activeElement as HTMLElement).dataset.key).toBe('cancel:r-tom')
   })
 
+  describe('changes not sent yet', () => {
+    const withoutNoe = {
+      ...fixtureFest,
+      activities: fixtureFest.activities.map(a => a.id !== 'tournoi' ? a : {
+        ...a,
+        slots: a.slots.map(s => s.id !== 'tournoi-sam-15' ? s : { ...s, waitlistCount: 1, registrations: s.registrations.filter(r => r.id !== 'r-noe') }),
+      }),
+    }
+
+    it('a cancellation keeps the person, marked « désinscription à envoyer », with inactive buttons', () => {
+      const { programme, actions } = mount({ changes: [{ kind: 'cancel', registrationId: 'r-noe' }] })
+      const details = peopleOf(programme, 'tournoi-sam-15')
+      expect(details.querySelector('summary')!.textContent).toBe('2 inscrit·es · 2 en attente · 1 à envoyer')
+      expect(personRows(details)).toContainEqual(['Noé', 'en attente (2e)', 'désinscription à envoyer'])
+      for (const label of ['Corriger Noé', 'Désinscrire Noé']) {
+        const b = byLabel(programme, label)
+        expect(b.getAttribute('aria-disabled')).toBe('true')
+        expect(b.disabled).toBe(false) // stays focusable
+        b.click()
+      }
+      expect(actions.cancel).not.toHaveBeenCalled()
+      expect(programme.querySelector('form')).toBeNull()
+      expect(byLabel(programme, 'Désinscrire Léa').hasAttribute('aria-disabled')).toBe(false)
+    })
+
+    it('a correction shows the new name, marked « à envoyer », with inactive buttons', () => {
+      const { programme, actions } = mount({ changes: [{ kind: 'update', registrationId: 'r-tom', personName: 'Marius' }] })
+      const details = peopleOf(programme, 'tournoi-sam-15')
+      expect(personRows(details)).toContainEqual(['Marius', 'inscrit·e', 'à envoyer'])
+      expect(details.textContent).not.toContain('Tom')
+      byLabel(programme, 'Corriger Marius').click()
+      byLabel(programme, 'Désinscrire Marius').click()
+      expect(byLabel(programme, 'Corriger Marius').getAttribute('aria-disabled')).toBe('true')
+      expect(actions.cancel).not.toHaveBeenCalled()
+      expect(programme.querySelector('form')).toBeNull()
+    })
+
+    it('a search finds the corrected name', () => {
+      const { programme } = mount({
+        filters: { days: new Set(), search: 'marius' },
+        changes: [{ kind: 'update', registrationId: 'r-tom', personName: 'Marius' }],
+      })
+      expect(personRows(peopleOf(programme, 'tournoi-sam-15'))).toEqual([['Marius', 'inscrit·e', 'à envoyer']])
+    })
+
+    it('the focus stays on « Désinscrire » while the cancellation waits, then goes to the people summary', () => {
+      const { programme } = mount()
+      const cancel = byLabel(programme, 'Désinscrire Noé')
+      cancel.focus()
+      cancel.click()
+      programme.setState(state({ changes: [{ kind: 'cancel', registrationId: 'r-noe' }] }))
+      expect((document.activeElement as HTMLElement).dataset.key).toBe('cancel:r-noe')
+      programme.setState(state({ changes: [{ kind: 'cancel', registrationId: 'r-noe' }] }))
+      programme.setState(state({ view: withoutNoe }))
+      expect((document.activeElement as HTMLElement).dataset.key).toBe('people:tournoi-sam-15')
+    })
+
+    it('has no axe violation with marked rows', async () => {
+      const { programme } = mount({
+        filters: { days: new Set(), search: 'tournoi' },
+        changes: [{ kind: 'cancel', registrationId: 'r-noe' }, { kind: 'update', registrationId: 'r-tom', personName: 'Marius' }],
+      })
+      expect((await axe.run(programme.parentElement!, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([])
+    }, 20_000)
+  })
+
   it('keeps a disclosure opened by the person across a new state', () => {
     const { programme } = mount()
     const details = peopleOf(programme, 'tournoi-sam-15')

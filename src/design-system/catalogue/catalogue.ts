@@ -274,7 +274,7 @@ function notice(tone: string, icon: string, id: string, title: string, body: str
 /** Inline confirmation of an irreversible action: warning notice, title focused on opening, danger then cancel. */
 function confirmationNotice(): HTMLElement {
   const n = notice('warning', 'warning', 'ds-notice-confirm', 'Réinitialiser Crew\u00a0?',
-    'Toutes les données Crew seront effacées. Cette action est irréversible.', 'Annuler')
+    'Toutes les données Crew seront effacées. Les jours du festival et les liens des comptes seront aussi effacés. Cette action est irréversible.', 'Annuler')
   const title = n.querySelector<HTMLElement>('.ds-notice__title')!
   title.tabIndex = -1
   const body = n.querySelector<HTMLElement>('.ds-notice__body')!

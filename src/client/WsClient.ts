@@ -4,6 +4,8 @@ import type { Role } from '../shared/auth/role'
 
 /** Pre-account queue key: shared by whoever used the browser. Dropped, never replayed, when a per-user key is used. */
 const LEGACY_QUEUE_KEY = 'ludinator:queue'
+/** Prefix of the per-user queue keys (`ludinator:queue:<sub>`). */
+const USER_QUEUE_PREFIX = `${LEGACY_QUEUE_KEY}:`
 const NOT_CONNECTED = 'WebSocket not connected'
 const OFFLINE = 'offline'
 const CONNECTION_LOST = 'connection-lost'
@@ -46,6 +48,8 @@ interface AuthMessage {
   ok: boolean
   user?: AuthenticatedUser
   error?: string
+  /** On auth ok: ms left before the token expires, on the server clock. */
+  expiresIn?: number
 }
 
 type IncomingMessage = StateMessage | AckMessage | AuthMessage
@@ -79,6 +83,14 @@ export interface WsClientOptions {
   queueKey?: string
 }
 
+/** The token is renewed on the socket this long before the server would expire it. */
+const RENEW_BEFORE_EXPIRY_MS = 30_000
+/**
+ * Shortest wait before a renewal: a token already close to expiry (or a failed refresh) is retried
+ * after this, never in a tight loop. getToken refreshes a token with less than 30 s left.
+ */
+const RENEWAL_FLOOR_MS = 5_000
+
 /** Never replayed from the offline queue: irreversible, they go through sendNow only. */
 const NEVER_REPLAYED_MODULES: readonly string[] = ['admin']
 
@@ -93,6 +105,16 @@ function readQueue(key: string): QueueCommand[] {
 
 function writeQueue(key: string, queue: QueueCommand[]): void {
   localStorage.setItem(key, JSON.stringify(queue))
+}
+
+/** Removes the other accounts' empty queues (`[]`): nothing of a signed-out account lingers. Non-empty ones are kept. */
+function dropEmptyQueues(ownKey: string): void {
+  const keys: string[] = []
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i)
+    if (key !== null && key !== ownKey && key.startsWith(USER_QUEUE_PREFIX)) keys.push(key)
+  }
+  for (const key of keys) if (localStorage.getItem(key)?.trim() === '[]') localStorage.removeItem(key)
 }
 
 /**
@@ -117,18 +139,27 @@ export class WsClient {
   #authInFlight: boolean = false
   #reconnect: boolean = true
   #offlineWaiters: Set<(err: Error) => void> = new Set()
+  /** Ids of irreversible commands dropped from the queue, whose offline caller is told `not-replayed`. */
+  #dropped: Set<EventId> = new Set()
   #authenticatedHandlers: ((user: AuthenticatedUser) => void)[] = []
   #authFailedHandlers: ((error: string) => void)[] = []
   #rejectedHandlers: ((rejection: CommandRejection) => void)[] = []
   /** Commands sent with sendNow, awaiting their ack: never in the persisted queue. */
   #direct: Map<EventId, DirectCommand> = new Map()
+  /** Generation of the running queue replay; bumped to stop it. */
+  #flushRun: number = 0
+  #releaseFlush: (() => void) | null = null
+  #renewalTimer: ReturnType<typeof setTimeout> | null = null
 
   constructor(url: string, options: WsClientOptions = {}) {
     this.#url = url
     this.#getToken = options.getToken
     this.#queueKey = options.queueKey ?? LEGACY_QUEUE_KEY
     // Another user's commands (or nobody's) must never be replayed under this identity.
-    if (this.#queueKey !== LEGACY_QUEUE_KEY) localStorage.removeItem(LEGACY_QUEUE_KEY)
+    if (this.#queueKey !== LEGACY_QUEUE_KEY) {
+      localStorage.removeItem(LEGACY_QUEUE_KEY)
+      dropEmptyQueues(this.#queueKey)
+    }
     this.#connectionPromise = new Promise((resolve) => {
       this.#connectionResolve = resolve
     })
@@ -169,7 +200,7 @@ export class WsClient {
   }
 
   /** Single-flight: at most one auth message awaiting its reply at any time. */
-  #authenticate(): void {
+  #authenticate(renewal = false): void {
     const getToken = this.#getToken
     const ws = this.#ws
     if (!getToken || !ws || this.#authInFlight) return
@@ -184,17 +215,43 @@ export class WsClient {
         }
       },
       () => {
-        // Session needs a re-login: send nothing, keep the queue, retry via the reconnect delay.
         if (this.#ws !== ws) return
         this.#authInFlight = false
+        // A renewal ahead of expiry: the identity is still valid, keep the socket and try again shortly.
+        // If the identity expired meanwhile (unauthenticated ack), nothing else would recover: reconnect.
+        if (renewal && this.#connected) {
+          this.#scheduleRenewal(RENEWAL_FLOOR_MS)
+          return
+        }
+        // Session needs a re-login: send nothing, keep the queue, retry via the reconnect delay.
         ws.close()
       }
     )
   }
 
+  /**
+   * Re-identifies on the same socket with a fresh token before the server expires this one,
+   * so the connection never drops to « Hors ligne » at each token expiry.
+   */
+  #scheduleRenewal(delay: number): void {
+    this.#cancelRenewal()
+    const ws = this.#ws
+    this.#renewalTimer = setTimeout(() => {
+      this.#renewalTimer = null
+      if (this.#ws === ws && this.#connected) this.#authenticate(true)
+    }, Math.max(delay, RENEWAL_FLOOR_MS))
+  }
+
+  #cancelRenewal(): void {
+    if (this.#renewalTimer === null) return
+    clearTimeout(this.#renewalTimer)
+    this.#renewalTimer = null
+  }
+
   /** Definitive refusal: no retry loop, nobody keeps waiting. Commands stay in the persisted queue. */
   #stopReconnecting(): void {
     this.#reconnect = false
+    this.#cancelRenewal()
     const error = new Error('auth-refused')
     for (const reject of this.#offlineWaiters) reject(error)
     this.#offlineWaiters.clear()
@@ -207,7 +264,11 @@ export class WsClient {
     if (msg.error === 'expired' && this.#authInFlight) return // the pending reply settles the state
     this.#authInFlight = false
     if (msg.ok && msg.user) {
-      this.#markConnected()
+      if (typeof msg.expiresIn === 'number' && Number.isFinite(msg.expiresIn)) {
+        this.#scheduleRenewal(msg.expiresIn - RENEW_BEFORE_EXPIRY_MS)
+      }
+      // A renewal on a socket still identified changes nothing for the connection: no notification, no replay.
+      if (!this.#connected) this.#markConnected()
       for (const h of this.#authenticatedHandlers) h(msg.user)
       return
     }
@@ -234,8 +295,10 @@ export class WsClient {
 
     this.#ws.onclose = () => {
       this.#authInFlight = false
+      this.#cancelRenewal()
       // In-flight commands are replayed from the queue after the next auth; their callers keep waiting.
       this.#sending.clear()
+      this.#stopFlush()
       // sendNow commands are never replayed: whether the server ran them is unknown, say so.
       this.#rejectDirect(new Error(CONNECTION_LOST))
       this.#markDisconnected()
@@ -366,6 +429,7 @@ export class WsClient {
   #removeFromQueue(id: EventId): void {
     const queue = this.#loadQueue()
     const updated = queue.filter(c => c.id !== id)
+    if (updated.length === queue.length) return // not queued (or the queue was discarded): write nothing
     this.#saveQueue(updated)
   }
 
@@ -396,26 +460,55 @@ export class WsClient {
     })
   }
 
+  /** Sends a queued command on the current socket; false when it is not open. */
+  #transmit(cmd: QueueCommand): boolean {
+    const ws = this.#ws
+    if (!ws || ws.readyState !== WebSocket.OPEN) return false
+    this.#sending.add(cmd.id)
+    ws.send(JSON.stringify(cmd))
+    return true
+  }
+
+  /** Ends the running replay (socket closed, or a newer replay starts): it stops at its current command. */
+  #stopFlush(): void {
+    this.#flushRun++
+    const release = this.#releaseFlush
+    this.#releaseFlush = null
+    release?.()
+  }
+
+  /** Resolves on the command's ack, whatever it says, or when the running replay is stopped. Never rejects. */
+  #ackOrStop(id: EventId): Promise<void> {
+    return new Promise((resolve) => {
+      this.#releaseFlush = resolve
+      this.#awaitAck(id, () => resolve(), () => resolve())
+    })
+  }
+
+  /**
+   * Replays the queue one command at a time, in order. A single replay runs at a time: a newer one
+   * (after re-identification) or a dropped socket stops the previous one, which never settles a caller.
+   * Callers are settled only by acks (or the definitive auth-refused).
+   */
   async #flushQueue(): Promise<void> {
+    this.#stopFlush()
+    const run = this.#flushRun
     const queue = this.#loadQueue()
-    if (queue.length === 0) return
 
     for (const cmd of queue) {
       if (NEVER_REPLAYED_MODULES.includes(cmd.module)) {
         this.#dropUnreplayable(cmd)
         continue
       }
-      if (this.#sending.has(cmd.id)) continue
       if (!this.#loadQueue().some(c => c.id === cmd.id)) continue
-        
-      try {
-        this.#sending.add(cmd.id)
-        await this.#sendNow(cmd)
-      } catch {
-        this.#sending.delete(cmd.id)
+      // Already on the wire (sent by send() or before a re-identification on this socket): wait for its ack.
+      if (!this.#sending.has(cmd.id) && !this.#transmit(cmd)) {
         this.#incrementRetry(cmd.id)
         this.#notifyConnection()
+        return
       }
+      await this.#ackOrStop(cmd.id)
+      if (run !== this.#flushRun) return
     }
   }
 
@@ -423,6 +516,13 @@ export class WsClient {
   #dropUnreplayable(cmd: QueueCommand): void {
     this.#removeFromQueue(cmd.id)
     this.#notifyConnection()
+    const waiting = this.#pendingResponses.get(cmd.id)
+    if (waiting) {
+      this.#pendingResponses.delete(cmd.id)
+      waiting.reject(new Error('not-replayed'))
+    } else {
+      this.#dropped.add(cmd.id) // its offline caller registers after the flush started
+    }
     for (const h of this.#rejectedHandlers) h({ module: cmd.module, action: cmd.action, error: 'not-replayed', id: cmd.id, payload: cmd.payload })
   }
 
@@ -464,6 +564,10 @@ export class WsClient {
       this.#offlineWaiters.add(reject)
       this.#connectionPromise?.then(() => {
         if (!this.#offlineWaiters.delete(reject)) return
+        if (this.#dropped.delete(cmd.id)) {
+          reject(new Error('not-replayed'))
+          return
+        }
         // The flush on (re)connection sends the whole queue in order: just wait for the ack.
         this.#awaitAck(cmd.id, resolve, reject)
       })
@@ -503,6 +607,15 @@ export class WsClient {
   /** Commands persisted and not yet acknowledged (the offline queue), oldest first. Never includes sendNow commands. */
   pendingCommands(): ReadonlyArray<PendingCommand> {
     return this.#loadQueue().map(({ id, module, action, payload, timestamp }) => ({ id, module, action, payload, timestamp }))
+  }
+
+  /**
+   * Forgets the offline queue (sign-out): its key is removed, its commands are never sent.
+   * A command already on the wire may still be applied by the server.
+   */
+  discardQueue(): void {
+    localStorage.removeItem(this.#queueKey)
+    this.#notifyConnection()
   }
 
   onCommandRejected(callback: (rejection: CommandRejection) => void): void {

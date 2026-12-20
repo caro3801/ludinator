@@ -127,6 +127,8 @@ export async function startApp(deps: StartAppDeps = {}): Promise<StartedApp | nu
   if (shell) {
     shell.user = user
     shell.connection = ws
+    // Checked at sign-out: an empty queue is removed, a non-empty one is confirmed then removed.
+    shell.offlineQueue = ws
     shell.addEventListener(LOGOUT_REQUESTED, () => logout(() => session.logout()))
     // Only a refusal on rights: domain errors (overlap, validation) and 'internal' are not about rights.
     ws.onCommandRejected(rejection => { if (rejection.error === 'forbidden') shell.notifyRejected() })

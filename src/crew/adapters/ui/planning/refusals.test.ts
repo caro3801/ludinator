@@ -33,6 +33,7 @@ describe('refusalMessage', () => {
 
   it('keeps the French messages already written by the domain', () => {
     expect(refusalMessage(new Error('Un bénévole avec le nom "Léa" existe déjà.'))).toBe('Un bénévole avec le nom "Léa" existe déjà.')
+    expect(refusalMessage(new Error('Nom trop long (100 caractères maximum).'))).toBe('Nom trop long (100 caractères maximum).')
   })
 
   it.each([

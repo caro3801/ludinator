@@ -21,6 +21,8 @@ const TOKENS: Record<string, Record<string, unknown>> = {
   'u1-staff-token': claims(['staff'], { sub: 'u-1' }),
   'staff-later': claims(['staff'], { exp: LATER_EXP }),
   'admin-later': claims(['admin'], { exp: LATER_EXP }),
+  /** The staff account, promoted admin in Keycloak. */
+  'staff-promoted': claims(['admin'], { sub: 'user-staff' }),
   'norole-token': claims([]),
   'nosub-token': claims(['staff'], { sub: undefined }),
 }
@@ -137,9 +139,60 @@ describe('ConnectionGateway', () => {
   it('valid staff auth answers auth ok then crew and fest state', async () => {
     const ws = await connect()
     await gateway.message(ws, JSON.stringify({ type: 'auth', token: 'staff-token' }))
-    expect(ws.sent[0]).toEqual({ type: 'auth', ok: true, user: { id: 'user-staff', name: 'Name staff', role: 'staff' } })
+    // expiresIn: ms left before the token's exp, on the server clock (the client renews ahead of it).
+    expect(ws.sent[0]).toEqual({ type: 'auth', ok: true, user: { id: 'user-staff', name: 'Name staff', role: 'staff' }, expiresIn: 60_000 })
     expect(ws.sent.slice(1).map(m => [m.type, m.module])).toEqual([['state', 'crew'], ['state', 'fest']])
     expect(ws.data.identity?.role).toBe('staff')
+  })
+
+  describe('renewal: a new token on an identified socket, before exp', () => {
+    it('keeps the identity while the token is verified: commands pass and broadcasts arrive meanwhile', async () => {
+      const admin = await connect('admin-token')
+      const { activityId, slotId } = await createActivityWithSlot(admin)
+      const staff = await connect('staff-token')
+      const renewal = gateway.message(staff, JSON.stringify({ type: 'auth', token: 'deferred-renew' }))
+
+      await gateway.message(staff, cmd('r1', 'fest', 'RegisterToActivity', { activityId, slotId, registrationId: 'reg-1', personName: 'Alice' }))
+      await gateway.message(admin, cmd('c2', 'fest', 'CreateActivity', { name: 'Tournoi', location: null }))
+      expect(staff.sent[0]).toEqual({ id: 'r1', ok: true })
+      expect(staff.sent.slice(1).map(m => [m.type, m.module])).toEqual([['state', 'fest'], ['state', 'fest']])
+      expect(staff.sent.some(m => m.type === 'auth')).toBe(false)
+
+      verifier.deferred.get('deferred-renew')!.resolve(claims(['staff'], { exp: LATER_EXP }))
+      await renewal
+    })
+
+    it('answers auth ok with the new expiresIn and sends the states only once (no snapshot again, no expired notice)', async () => {
+      const staff = await connect('staff-token')
+      await gateway.message(staff, JSON.stringify({ type: 'auth', token: 'staff-later' }))
+      expect(staff.sent).toEqual([
+        { type: 'auth', ok: true, user: { id: 'user-staff', name: 'Name staff', role: 'staff' }, expiresIn: LATER_EXP * 1000 - clock },
+      ])
+    })
+
+    it('extends the identity: past the old exp, commands pass and broadcasts still arrive, never « expired »', async () => {
+      const admin = await connect('admin-later')
+      const staff = await connect('staff-token')
+      await gateway.message(staff, JSON.stringify({ type: 'auth', token: 'staff-later' }))
+      staff.sent.length = 0
+      clock = EXP * 1000 + 1
+
+      await gateway.message(admin, cmd('c1', 'fest', 'CreateActivity', { name: 'Quiz', location: null }))
+      expect(staff.sent).toEqual([expect.objectContaining({ type: 'state', module: 'fest' })])
+      await gateway.message(staff, cmd('c2', 'crew', 'SetVolunteerPresence', { presences: [] }))
+      expect(staff.sent.some(m => m.type === 'auth')).toBe(false)
+      expect(staff.sent.some(m => m.error === 'unauthenticated')).toBe(false)
+    })
+  })
+
+  it('a renewal with the token of another account is refused: the socket loses its identity', async () => {
+    const staff = await connect('staff-token')
+    await gateway.message(staff, JSON.stringify({ type: 'auth', token: 'admin-token' }))
+    expect(staff.sent).toEqual([{ type: 'auth', ok: false, error: 'invalid-token' }])
+    expect(staff.data.identity).toBeNull()
+    staff.sent.length = 0
+    await gateway.message(staff, cmd('c1', 'fest', 'CreateActivity', { name: 'Quiz', location: null }))
+    expect(staff.sent).toEqual([{ id: 'c1', ok: false, error: 'unauthenticated' }])
   })
 
   it('invalid token answers invalid-token and sends no state', async () => {
@@ -273,9 +326,9 @@ describe('ConnectionGateway', () => {
     expect(staff.sent).toHaveLength(1)
   })
 
-  it('a successful re-auth replaces the identity', async () => {
+  it('a successful re-auth of the same account replaces the identity (new role)', async () => {
     const ws = await connect('staff-token')
-    await gateway.message(ws, JSON.stringify({ type: 'auth', token: 'admin-token' }))
+    await gateway.message(ws, JSON.stringify({ type: 'auth', token: 'staff-promoted' }))
     expect(ws.data.identity?.role).toBe('admin')
   })
 

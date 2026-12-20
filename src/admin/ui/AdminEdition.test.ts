@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import axe from 'axe-core'
 import './AdminEdition'
 import type { AdminEdition } from './AdminEdition'
+import { FakeSocket, fakeConnection } from '../../client/testing/fakeSocket'
 
 const flush = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0))
 
@@ -137,5 +138,33 @@ describe('AdminEdition', () => {
     const results = await axe.run(view.parentElement!)
     expect(results.violations).toEqual([])
     expect(view.querySelector('[style]')).toBeNull()
+  })
+
+  it('a day added while the replay of the offline queue is cut shows no error, then « saved » once it passes (real WsClient)', async () => {
+    vi.stubGlobal('WebSocket', FakeSocket)
+    vi.useFakeTimers()
+    try {
+      const { client, reconnect } = fakeConnection()
+      const { view, notify } = mount([], vi.fn())
+      view.ws = client
+      input(view).value = '2026-07-04'
+      button(view, 'Ajouter').click()
+      const ws = await reconnect()
+      expect(ws.commands().map(c => c.action)).toEqual(['SetEditionDays'])
+      ws.drop()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(input(view).getAttribute('aria-invalid')).toBeNull()
+      expect(notify).not.toHaveBeenCalled()
+
+      const ws2 = await reconnect()
+      ws2.receive({ id: ws2.commands()[0].id, ok: true })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(input(view).getAttribute('aria-invalid')).toBeNull()
+      expect(notify).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+      localStorage.clear()
+    }
   })
 })

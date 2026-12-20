@@ -23,7 +23,7 @@ export class Volunteer {
   }
 
   static fromJSON(data: { id: VolunteerId, name: string }): Volunteer {
-    return new Volunteer(data.id, new VolunteerName(data.name))
+    return new Volunteer(data.id, VolunteerName.fromJSON(data.name))
   }
 
   static create(rawName: string): Volunteer {
