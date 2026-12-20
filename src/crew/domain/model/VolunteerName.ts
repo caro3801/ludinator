@@ -3,15 +3,15 @@ import { MAX_PERSON_NAME_LENGTH } from '../../../shared/text/personName'
 
 export const VOLUNTEER_NAME_TOO_LONG = `Nom trop long (${MAX_PERSON_NAME_LENGTH} caractères maximum).`
 
+/** Never exported: only the private factory below can skip validation. */
+const STORED: unique symbol = Symbol('VolunteerName.stored')
+
 export class VolunteerName {
   #value: string
 
-  /** Set only while fromJSON runs: stored names are trusted as they are, so an old log always replays. */
-  static #replaying = false
-
   /** Validates new input: trimmed, runs of spaces collapsed, not empty, at most 100 characters. */
-  constructor(value: string) {
-    if (VolunteerName.#replaying) {
+  constructor(value: string, origin?: typeof STORED) {
+    if (origin === STORED) {
       this.#value = value
       return
     }
@@ -25,13 +25,13 @@ export class VolunteerName {
     return this.#value
   }
 
-  /** Rebuilds a stored name without validating it. */
+  /** Rebuilds a stored name without validating it, so an old log always replays. */
   static fromJSON(value: string): VolunteerName {
-    VolunteerName.#replaying = true
-    try {
-      return new VolunteerName(value)
-    } finally {
-      VolunteerName.#replaying = false
-    }
+    return VolunteerName.#stored(value)
+  }
+
+  /** Stored names are trusted as they are. */
+  static #stored(value: string): VolunteerName {
+    return new VolunteerName(value, STORED)
   }
 }
