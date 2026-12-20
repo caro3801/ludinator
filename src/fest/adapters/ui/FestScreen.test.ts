@@ -102,12 +102,13 @@ describe('FestScreen', () => {
     expect(again.programmePane.hidden).toBe(true)
   })
 
-  it('emits section-change with the section', () => {
+  it('no longer emits section-change (nothing listens to it)', () => {
     const screen = mount()
     const handler = vi.fn()
-    screen.addEventListener('section-change', e => handler((e as CustomEvent).detail))
+    screen.addEventListener('section-change', handler)
     choose(screen, 'Fréquentation')
-    expect(handler).toHaveBeenCalledWith({ section: 'attendance' })
+    expect(handler).not.toHaveBeenCalled()
+    expect(screen.attendancePane.hidden).toBe(false)
   })
 
   it('holds the entry counter in « Entrées », fed with the projected entries', () => {
@@ -135,6 +136,26 @@ describe('FestScreen', () => {
     queue = [{ id: 'c1', module: 'fest', action: 'RecordEntry', timestamp: 0, payload: { entryId: 'q1', adults: 4, children: 0, recordedAt: 1 } }]
     screen.queue = queue
     expect(screen.entryCounter.querySelector('.ds-figures__value')?.textContent).toBe('4')
+  })
+
+  it('holds the attendance view in « Fréquentation », fed with the view and the festival days', () => {
+    const screen = mount()
+    const attendance = screen.attendancePane.querySelector('attendance-view')!
+    expect(attendance).toBe(screen.attendance)
+    const entries = [{ id: 'e-1', adults: 2, children: 1, recordedAt: new Date(2026, 6, 4, 14, 32).getTime() }]
+    screen.view = { ...fixtureFest, entries }
+    expect(screen.attendance.view.entries).toEqual(entries)
+    expect(screen.attendance.editionDays).toEqual(fixtureEditionDays)
+    screen.editionDays = ['2026-07-05']
+    expect(screen.attendance.editionDays).toEqual(['2026-07-05'])
+    expect(attendance.querySelector('caption')?.textContent).toBe('Entrées par heure, Samedi 4 juillet')
+  })
+
+  it('gives the attendance view today as the local date of the screen clock', () => {
+    const screen = mount()
+    expect(screen.attendance.today()).toBe('2026-07-03')
+    screen.now = () => new Date(2026, 6, 5, 0, 30) // just after midnight: already Sunday locally
+    expect(screen.attendance.today()).toBe('2026-07-05')
   })
 
   it('renders no style attribute and has no axe violation', async () => {

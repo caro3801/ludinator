@@ -14,7 +14,7 @@ Each festival edition is managed independently. Data is persisted by a Bun WebSo
 ## Tech stack
 
 - Native Web Components (no JS framework)
-- In-house design system (`src/design-system/`); Bootstrap is being phased out screen by screen
+- In-house design system (`src/design-system/`), used by every page; Bootstrap and Chart.js have been removed
 - TypeScript / ES modules, built with Vite
 - Bun WebSocket server + SQLite event store (`src/server/`)
 

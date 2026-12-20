@@ -111,9 +111,8 @@ describe('fest.html is the design-system Fest screen', () => {
     expect(html).not.toContain('data-requires-role')
   })
 
-  it('keeps the Bootstrap CSS (legacy counter and chart) but no Bootstrap script', () => {
-    expect(html).toMatch(/<link[^>]*bootstrap[^>]*\.css/)
-    expect(html).not.toMatch(/<script[^>]*bootstrap/)
+  it('no longer loads Bootstrap (CSS or JS)', () => {
+    expect(html.toLowerCase()).not.toContain('bootstrap')
   })
 })
 
@@ -171,6 +170,49 @@ describe('the old Bootstrap Crew screens are gone', () => {
     const offenders = all('src')
       .filter(file => file !== 'src/shell/pages.test.ts')
       .flatMap(file => DELETED.filter(name => read(file).includes(name)).map(name => `${file}: ${name}`))
+    expect(offenders).toEqual([])
+  })
+})
+
+describe('no Bootstrap nor Chart.js left in the app', () => {
+  // `src/shell/bootstrap.ts` is the app start-up module: its name is unrelated to the
+  // Bootstrap library, so the checks target pages, dependencies and imports, not the word.
+  const ROOT_PAGES = readdirSync('.').filter(name => name.endsWith('.html'))
+  const allFiles = (dir: string): string[] => readdirSync(dir).flatMap(name => {
+    const path = join(dir, name)
+    return statSync(path).isDirectory() ? allFiles(path) : [path]
+  })
+  const srcFiles = allFiles('src').filter(file => file !== 'src/shell/pages.test.ts')
+
+  it('checks every root page, the design-system catalogue included', () => {
+    expect(ROOT_PAGES).toEqual(expect.arrayContaining(['index.html', 'fest.html', 'admin.html', 'design-system.html']))
+  })
+
+  for (const page of ROOT_PAGES) {
+    it(`${page} references no Bootstrap`, () => {
+      expect(read(page).toLowerCase()).not.toContain('bootstrap')
+    })
+  }
+
+  it('package.json no longer depends on chart.js', () => {
+    expect(read('package.json')).not.toContain('chart.js')
+  })
+
+  it('no file under src imports or mocks chart.js', () => {
+    const offenders = srcFiles.filter(file => /['"]chart\.js(\/[^'"]*)?['"]/.test(read(file)))
+    expect(offenders).toEqual([])
+  })
+
+  it('the legacy attendance chart, its helpers and the unused escapeHtml are deleted', () => {
+    const gone = [
+      'src/fest/adapters/ui/FestAttendanceChart.ts', 'src/fest/adapters/ui/bucketBatches.ts',
+      'src/fest/wireLegacyAttendance.ts', 'src/shared/escapeHtml.ts',
+    ]
+    expect(gone.filter(file => existsSync(file))).toEqual([])
+  })
+
+  it('no file under src points to the Bootstrap CDN or stylesheet', () => {
+    const offenders = srcFiles.filter(file => /npm\/bootstrap@|bootstrap(\.min)?\.css/i.test(read(file)))
     expect(offenders).toEqual([])
   })
 })

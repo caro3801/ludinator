@@ -539,6 +539,67 @@ describe('catalogue', () => {
     expect(root.querySelector('.ds-list__item--past .ds-list__meta')!.textContent).toBe('Terminé')
   })
 
+  it('has a « Histogramme » section: a stacked bar chart of two series with its text legend', () => {
+    const root = mount()
+    const s = root.querySelector('section[aria-labelledby="ds-bar-chart"]')!
+    expect(s.querySelector('h2')?.textContent).toBe('Histogramme')
+    const chart = s.querySelector('ds-bar-chart')!
+    expect(chart.getAttribute('series')).toBe('Adultes|Enfants')
+    expect(chart.querySelectorAll('svg g.ds-bar-chart__bar').length).toBeGreaterThanOrEqual(3)
+    expect(chart.querySelector('svg')?.getAttribute('aria-label')).toMatch(/ : pic de \d+ entrées? à /)
+    expect([...chart.querySelectorAll('.ds-bar-chart__legend > li')].map(li => li.textContent)).toEqual(['Adultes', 'Enfants'])
+  })
+
+  it('bar-chart.css: series filled with the series tokens, axis text sized and coloured by tokens, imported by the index', () => {
+    const css = readFileSync('src/design-system/components/bar-chart.css', 'utf8')
+    expect(css).toMatch(ruleSetting('.ds-bar-chart__segment--1', 'fill:\\s*var\\(--color-series-1\\)'))
+    expect(css).toMatch(ruleSetting('.ds-bar-chart__segment--2', 'fill:\\s*var\\(--color-series-2\\)'))
+    expect(css).toMatch(ruleSetting('.ds-bar-chart__swatch--1', 'background:\\s*var\\(--color-series-1\\)'))
+    expect(css).toMatch(ruleSetting('.ds-bar-chart__swatch--2', 'background:\\s*var\\(--color-series-2\\)'))
+    expect(css).toMatch(ruleSetting('.ds-bar-chart__axis', 'font-size:\\s*var\\(--font-size-xs\\)'))
+    expect(css).toMatch(ruleSetting('.ds-bar-chart__axis', 'fill:\\s*var\\(--color-text-muted\\)'))
+    expect(css).toMatch(ruleSetting('.ds-bar-chart__total', 'fill:\\s*var\\(--color-text\\)'))
+    expect(css).toMatch(ruleSetting('.ds-bar-chart__scroll', 'overflow-x:\\s*auto'))
+    expect(css).not.toMatch(/transition|animation/)
+    expect(readFileSync('src/design-system/index.css', 'utf8')).toContain('./components/bar-chart.css')
+    expect(readFileSync('src/design-system/index.ts', 'utf8')).toContain("import './components/DsBarChart'")
+  })
+
+  it('has a « Tableau » section: a captioned table with column and row headers, numbers and a total row', () => {
+    const root = mount()
+    const s = root.querySelector('section[aria-labelledby="ds-table"]')!
+    expect(s.querySelector('h2')?.textContent).toBe('Tableau')
+    const scroll = s.querySelector('.ds-table-scroll')!
+    const table = scroll.querySelector(':scope > table.ds-table')!
+    const caption = table.querySelector(':scope > caption')!
+    expect(caption.textContent).not.toBe('')
+    // The scroll wrapper is reachable by keyboard and named by the caption.
+    expect(scroll.getAttribute('tabindex')).toBe('0')
+    expect(scroll.getAttribute('role')).toBe('region')
+    expect(scroll.getAttribute('aria-labelledby')).toBe(caption.id)
+    const heads = [...table.querySelectorAll('thead th')]
+    expect(heads.length).toBeGreaterThanOrEqual(2)
+    for (const th of heads) expect(th.getAttribute('scope')).toBe('col')
+    for (const row of table.querySelectorAll('tbody tr, tfoot tr')) {
+      expect(row.firstElementChild?.tagName).toBe('TH')
+      expect(row.firstElementChild?.getAttribute('scope')).toBe('row')
+    }
+    expect(table.querySelector('tfoot tr th')?.textContent).toBe('Total')
+    expect(table.querySelectorAll('td.ds-table__num').length).toBeGreaterThan(0)
+  })
+
+  it('table.css: token-only table, tabular numbers aligned at the end, bold total row, scroll wrapper, imported by the index', () => {
+    const css = readFileSync('src/design-system/components/table.css', 'utf8')
+    expect(css).toMatch(ruleSetting('.ds-table-scroll', 'overflow-x:\\s*auto'))
+    expect(css).toMatch(ruleSetting('.ds-table', 'border-collapse:\\s*collapse'))
+    expect(css).toMatch(ruleSetting('.ds-table', 'font-variant-numeric:\\s*tabular-nums'))
+    expect(css).toMatch(ruleSetting('.ds-table', 'background:\\s*var\\(--color-surface\\)'))
+    expect(css).toMatch(ruleSetting('.ds-table__num', 'text-align:\\s*end'))
+    expect(css).toMatch(/\.ds-table tfoot[^{]*\{[^}]*font-weight:\s*var\(--font-weight-bold\)/)
+    expect(css).toMatch(/\.ds-table caption[^{]*\{[^}]*text-align:\s*start/)
+    expect(readFileSync('src/design-system/index.css', 'utf8')).toContain('./components/table.css')
+  })
+
   it('initTheme applies the stored preference', () => {
     initTheme({ load: () => 'normal', save: () => {} })
     expect(document.documentElement.dataset.theme).toBe('normal')

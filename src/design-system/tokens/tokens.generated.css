@@ -55,6 +55,8 @@
   --color-danger-subtle-text: #991b1b;
   --color-focus: #000000;
   --color-focus-halo: #c7d2fe;
+  --color-series-1: #3730a3;
+  --color-series-2: #d9480f;
   --border-width: 1px;
 }
 
@@ -80,6 +82,8 @@
   --color-danger-subtle-text: #8a0000;
   --color-focus: #000000;
   --color-focus-halo: #ffd400;
+  --color-series-1: #1b1399;
+  --color-series-2: #b45309;
   --border-width: 2px;
 }
 
@@ -106,6 +110,8 @@
     --color-danger-subtle-text: #8a0000;
     --color-focus: #000000;
     --color-focus-halo: #ffd400;
+    --color-series-1: #1b1399;
+    --color-series-2: #b45309;
     --border-width: 2px;
   }
 }
