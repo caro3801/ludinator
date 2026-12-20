@@ -21,6 +21,8 @@ const TOKENS: Record<string, Record<string, unknown>> = {
   'u1-staff-token': claims(['staff'], { sub: 'u-1' }),
   'staff-later': claims(['staff'], { exp: LATER_EXP }),
   'admin-later': claims(['admin'], { exp: LATER_EXP }),
+  /** The staff account, promoted admin in Keycloak. */
+  'staff-promoted': claims(['admin'], { sub: 'user-staff' }),
   'norole-token': claims([]),
   'nosub-token': claims(['staff'], { sub: undefined }),
 }
@@ -183,6 +185,16 @@ describe('ConnectionGateway', () => {
     })
   })
 
+  it('a renewal with the token of another account is refused: the socket loses its identity', async () => {
+    const staff = await connect('staff-token')
+    await gateway.message(staff, JSON.stringify({ type: 'auth', token: 'admin-token' }))
+    expect(staff.sent).toEqual([{ type: 'auth', ok: false, error: 'invalid-token' }])
+    expect(staff.data.identity).toBeNull()
+    staff.sent.length = 0
+    await gateway.message(staff, cmd('c1', 'fest', 'CreateActivity', { name: 'Quiz', location: null }))
+    expect(staff.sent).toEqual([{ id: 'c1', ok: false, error: 'unauthenticated' }])
+  })
+
   it('invalid token answers invalid-token and sends no state', async () => {
     const ws = await connect()
     await gateway.message(ws, JSON.stringify({ type: 'auth', token: 'forged' }))
@@ -314,9 +326,9 @@ describe('ConnectionGateway', () => {
     expect(staff.sent).toHaveLength(1)
   })
 
-  it('a successful re-auth replaces the identity', async () => {
+  it('a successful re-auth of the same account replaces the identity (new role)', async () => {
     const ws = await connect('staff-token')
-    await gateway.message(ws, JSON.stringify({ type: 'auth', token: 'admin-token' }))
+    await gateway.message(ws, JSON.stringify({ type: 'auth', token: 'staff-promoted' }))
     expect(ws.data.identity?.role).toBe('admin')
   })
 

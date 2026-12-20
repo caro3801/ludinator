@@ -267,6 +267,18 @@ describe('WsClient identified connection', () => {
       expect(rejected).toHaveBeenCalledWith(expect.objectContaining({ module: 'admin', action: 'ResetModule', error: 'not-replayed' }))
     })
 
+    it('an admin command wrongly sent with send() while offline rejects its caller with not-replayed (no caller left waiting)', async () => {
+      const client = new WsClient('ws://localhost:8080/ws', { getToken: tokens(), queueKey: KEY_A })
+      const ws = MockWebSocket.getLast()!
+      const outcome = client.send('admin', 'ResetModule', { module: 'crew' }).then(() => 'resolved', (err: Error) => err.message)
+      open(ws)
+      await flush()
+      receive(ws, { type: 'auth', ok: true, user })
+      await flush()
+      expect(commandsSent(ws)).toEqual([])
+      expect(await outcome).toBe('not-replayed')
+    })
+
     it("removes the other accounts' empty queues on start, and keeps their non-empty ones and any other key", async () => {
       const KEY_C = 'ludinator:queue:user-c'
       localStorage.setItem(KEY_A, '[]')
@@ -819,6 +831,29 @@ describe('WsClient identified connection', () => {
       expect(client.connected).toBe(true)
       await vi.advanceTimersByTimeAsync(5_000)
       expect(authsSent(ws).map(a => a.token)).toEqual(['token-1', 'token-3'])
+    })
+
+    it('a renewal failing after the identity expired meanwhile does not leave the client stuck offline: it reconnects', async () => {
+      let calls = 0
+      let failRenewal: (err: Error) => void = () => {}
+      const getToken = vi.fn(() => {
+        calls++
+        if (calls === 2) return new Promise<string>((_, reject) => { failRenewal = reject })
+        return Promise.resolve(`token-${calls}`)
+      })
+      const client = new WsClient('ws://localhost:8080/ws', { getToken })
+      const ws = MockWebSocket.getLast()!
+      open(ws)
+      await vi.advanceTimersByTimeAsync(0)
+      receive(ws, { type: 'auth', ok: true, user, expiresIn: FIVE_MINUTES })
+      await vi.advanceTimersByTimeAsync(FIVE_MINUTES - 30_000) // renewal asks for a token: still pending
+      const sent = client.send('crew', 'CreatePost', {})
+      sent.catch(() => {})
+      receive(ws, { id: commandsSent(ws)[0].id, ok: false, error: 'unauthenticated' }) // the server expired the identity
+      await vi.advanceTimersByTimeAsync(0)
+      failRenewal(new Error('network'))
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(ws.close).toHaveBeenCalled() // a fresh connection is started instead of waiting forever
     })
 
     it('no renewal once the socket is closed', async () => {

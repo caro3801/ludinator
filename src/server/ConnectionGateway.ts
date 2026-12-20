@@ -153,6 +153,9 @@ export class ConnectionGateway {
     }
     // The connection may have closed while we were verifying.
     if (!this.#open.has(ws)) return
+    // A renewal must keep the same account: a token of another account is refused like an invalid one
+    // (the client's offline queue belongs to the first account).
+    if (typeof result !== 'string' && this.#authenticated.has(ws) && ws.data.identity?.id !== result.id) result = 'invalid-token'
     if (typeof result === 'string') {
       this.#forget(ws)
       send(ws, { type: 'auth', ok: false, error: result })

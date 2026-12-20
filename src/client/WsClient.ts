@@ -139,6 +139,8 @@ export class WsClient {
   #authInFlight: boolean = false
   #reconnect: boolean = true
   #offlineWaiters: Set<(err: Error) => void> = new Set()
+  /** Ids of irreversible commands dropped from the queue, whose offline caller is told `not-replayed`. */
+  #dropped: Set<EventId> = new Set()
   #authenticatedHandlers: ((user: AuthenticatedUser) => void)[] = []
   #authFailedHandlers: ((error: string) => void)[] = []
   #rejectedHandlers: ((rejection: CommandRejection) => void)[] = []
@@ -216,7 +218,8 @@ export class WsClient {
         if (this.#ws !== ws) return
         this.#authInFlight = false
         // A renewal ahead of expiry: the identity is still valid, keep the socket and try again shortly.
-        if (renewal) {
+        // If the identity expired meanwhile (unauthenticated ack), nothing else would recover: reconnect.
+        if (renewal && this.#connected) {
           this.#scheduleRenewal(RENEWAL_FLOOR_MS)
           return
         }
@@ -513,6 +516,13 @@ export class WsClient {
   #dropUnreplayable(cmd: QueueCommand): void {
     this.#removeFromQueue(cmd.id)
     this.#notifyConnection()
+    const waiting = this.#pendingResponses.get(cmd.id)
+    if (waiting) {
+      this.#pendingResponses.delete(cmd.id)
+      waiting.reject(new Error('not-replayed'))
+    } else {
+      this.#dropped.add(cmd.id) // its offline caller registers after the flush started
+    }
     for (const h of this.#rejectedHandlers) h({ module: cmd.module, action: cmd.action, error: 'not-replayed', id: cmd.id, payload: cmd.payload })
   }
 
@@ -554,6 +564,10 @@ export class WsClient {
       this.#offlineWaiters.add(reject)
       this.#connectionPromise?.then(() => {
         if (!this.#offlineWaiters.delete(reject)) return
+        if (this.#dropped.delete(cmd.id)) {
+          reject(new Error('not-replayed'))
+          return
+        }
         // The flush on (re)connection sends the whole queue in order: just wait for the ack.
         this.#awaitAck(cmd.id, resolve, reject)
       })
