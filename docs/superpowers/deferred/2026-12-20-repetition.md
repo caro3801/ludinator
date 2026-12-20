@@ -79,7 +79,10 @@ Copie neuve, `RecordEntry` envoyés un par un via `CommandDispatcher.handle` (ac
 ## Réinitialisation de `edition-2024`
 
 Validée sur la copie : après « Réinitialiser Crew » et « Réinitialiser Fest », `edition-2024` n'apparaît plus dans aucune projection, et le premier créneau pris crée un planning `edition-2026`. Les anciens événements restent dans le journal (ajout seul) mais ne sont plus rejoués.
-Ordre à suivre le jour du déploiement : 1) Réinitialiser Crew, 2) Réinitialiser Fest, 3) saisir les jours du festival, 4) relier les comptes staff (anomalie A). Voir aussi l'anomalie C (base neuve ou non).
+**Tranché le 2026-12-20 (utilisatrice : « oui ») :**
+- Anomalie C : la production démarre sur une **base neuve** (fichier `ludinator.db` absent au premier lancement) ; la base actuelle, qui ne contient que des démos, ne part pas en production. Ça règle aussi `edition-2024`.
+- Anomalie A : la confirmation de « Réinitialiser Crew » dit maintenant « Toutes les données Crew seront effacées. Les jours du festival et les liens des comptes seront aussi effacés. Cette action est irréversible. ».
+- Si une réinitialisation est faite plus tard sur une base en service, l'ordre reste : 1) Réinitialiser Crew, 2) Réinitialiser Fest, 3) saisir les jours du festival, 4) relier les comptes staff.
 
 ## Démo manuelle avec l'utilisatrice (10 étapes)
 
