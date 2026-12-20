@@ -102,6 +102,15 @@ describe('entriesView', () => {
     expect(view).toMatchObject({ total: 14, adults: 8, children: 6 })
   })
 
+  it('also lists the entry being corrected, after the 3 latest, while it still exists', () => {
+    const newer = [...fixtureEntries, { id: 'n-1', adults: 1, children: 0, recordedAt: at(14, 50) }]
+    expect(entriesView(newer, [], NONE, 'e-3').latest.map(e => e.id)).toEqual(['n-1', 'e-5', 'e-4', 'e-3'])
+    expect(entriesView(newer, [], NONE, 'e-5').latest.map(e => e.id)).toEqual(['n-1', 'e-5', 'e-4'])
+    expect(entriesView(newer, [remove('e-3')], NONE, 'e-3').latest.map(e => e.id)).toEqual(['n-1', 'e-5', 'e-4'])
+    expect(entriesView(newer, [], new Set(['e-3']), 'e-3').latest.map(e => e.id)).toEqual(['n-1', 'e-5', 'e-4'])
+    expect(entriesView(newer, [], NONE, 'gone').latest.map(e => e.id)).toEqual(['n-1', 'e-5', 'e-4'])
+  })
+
   it('leaves its inputs untouched', () => {
     const entries = fixtureEntries.map(e => ({ ...e }))
     entriesView(entries, [correct('e-5', 4, 0), remove('e-1')], NONE)

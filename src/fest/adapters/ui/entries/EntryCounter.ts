@@ -11,6 +11,7 @@ import { MAX_ENTRY_COUNT } from '../../../domain/model/Entry'
 import { entriesView, type LatestEntry, type QueuedEntryCommand } from '../../../application/entries/entriesView'
 
 const EMPTY_GROUP = 'Ajoute au moins une personne.'
+const GONE = "Cette saisie n'existe plus."
 
 interface EntryDeletion { kind: 'entry'; id: string }
 
@@ -145,7 +146,7 @@ export class EntryCounter extends HTMLElement {
   }
 
   private update(): void {
-    const view = entriesView(this.currentView.entries, this.pendingCommands(), this.deletions.hidden('entry'))
+    const view = entriesView(this.currentView.entries, this.pendingCommands(), this.deletions.hidden('entry'), this.editing?.id ?? null)
     this.figures.replaceChildren(
       ...([['Total', view.total], ['Adultes', view.adults], ['Enfants', view.children]] as const).map(([label, value]) =>
         el('div', 'ds-figures__item', el('dt', 'ds-figures__label', label), el('dd', 'ds-figures__value', String(value)))))
@@ -153,7 +154,11 @@ export class EntryCounter extends HTMLElement {
   }
 
   private renderLatest(latest: readonly LatestEntry[]): void {
-    if (this.editing && !latest.some(e => e.id === this.editing!.id)) this.editing = null
+    // The entry being corrected stays listed while it exists: closed, and said, only once it is gone.
+    if (this.editing && !latest.some(e => e.id === this.editing!.id)) {
+      this.editing = null
+      this.toast({ message: GONE })
+    }
     const active = document.activeElement
     replaceKeepingFocus(this.latest, latest.length === 0
       ? [el('p', undefined, "Aucune saisie pour l'instant.")]

@@ -179,6 +179,31 @@ describe('<entry-counter>', () => {
     expect(rows(counter)[0]).toBe('14:32 · 2 adultes, 1 enfant')
   })
 
+  it('keeps the row being edited, values and focus, when a newer entry pushes it out of the 3 latest', () => {
+    const { counter, toast } = mount()
+    byLabel(counter, 'Modifier la saisie de 13:15 · 2 adultes, 2 enfants').click()
+    const row = [...counter.querySelectorAll('ul.ds-list > li')].find(li => li.querySelector('ds-stepper'))!
+    press(row, 'Augmenter Adultes (saisie de 13:15)')
+    counter.view = { activities: [], entries: [...fixtureEntries, { id: 'n-1', adults: 1, children: 0, recordedAt: at(14, 50) }] }
+    expect(counter.querySelectorAll('ul.ds-list > li').length).toBe(4)
+    expect(row.isConnected).toBe(true)
+    expect(stepper(row, 'Adultes (saisie de 13:15)').value).toBe(3)
+    expect(document.activeElement).toBe(byLabel(row, 'Augmenter Adultes (saisie de 13:15)'))
+    expect(toast).not.toHaveBeenCalled()
+  })
+
+  it('closes the row being edited, and says so, when its entry is really gone', () => {
+    const { counter, toast } = mount()
+    byLabel(counter, 'Modifier la saisie de 13:15 · 2 adultes, 2 enfants').click()
+    counter.view = { activities: [], entries: fixtureEntries.filter(e => e.id !== 'e-3') }
+    expect(counter.querySelector('ul.ds-list ds-stepper')).toBeNull()
+    expect(toast).toHaveBeenCalledTimes(1)
+    expect(toast).toHaveBeenCalledWith({ message: "Cette saisie n'existe plus." })
+    expect(counter.querySelector('ul.ds-list')!.contains(document.activeElement)).toBe(true)
+    counter.refresh()
+    expect(toast).toHaveBeenCalledTimes(1)
+  })
+
   it('a correction to nobody is aria-disabled', () => {
     const { counter, send } = mount()
     byLabel(counter, 'Modifier la saisie de 14:20 · 3 adultes').click()

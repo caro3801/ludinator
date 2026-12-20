@@ -87,19 +87,23 @@ function overlay(entries: readonly EntryView[], queued: readonly QueuedEntryComm
 /**
  * The entry counter's read model: totals and the 3 latest entries of the whole entrance, with the
  * commands still queued on this device laid over the projected state and the pending deletions
- * (announced by a toast, not sent yet) taken out. Pure.
+ * (announced by a toast, not sent yet) taken out. The entry being corrected (`editing`) stays listed
+ * after them while it exists, even once newer entries push it out of the 3 latest. Pure.
  */
 export function entriesView(
   entries: readonly EntryView[],
   queued: readonly QueuedEntryCommand[],
   pendingDeletions: ReadonlySet<string>,
+  editing: string | null = null,
 ): EntriesView {
   const visible = [...overlay(entries, queued).values()].filter(e => !pendingDeletions.has(e.id))
   const adults = visible.reduce((sum, e) => sum + e.adults, 0)
   const children = visible.reduce((sum, e) => sum + e.children, 0)
-  const latest = [...visible]
-    .sort((a, b) => b.recordedAt - a.recordedAt)
-    .slice(0, LATEST_COUNT)
+  const sorted = [...visible].sort((a, b) => b.recordedAt - a.recordedAt)
+  const shown = sorted.slice(0, LATEST_COUNT)
+  const edited = sorted.slice(LATEST_COUNT).find(e => e.id === editing)
+  if (edited) shown.push(edited)
+  const latest = shown
     .map(e => ({
       id: e.id, time: localTime(e.recordedAt), label: entryLabel(e.adults, e.children),
       adults: e.adults, children: e.children, queued: e.queued,
