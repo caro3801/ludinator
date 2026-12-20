@@ -1007,7 +1007,7 @@ describe('WsClient identified connection', () => {
     })
   })
 
-  describe('a command sent while older ones are still unacknowledged (only appended, sent after them)', () => {
+  describe('a command sent during a queue replay (only appended, sent after the older ones)', () => {
     const settle = (promise: Promise<unknown>) => {
       const outcome = { value: 'pending' }
       promise.then(() => { outcome.value = 'resolved' }, (e: Error) => { outcome.value = `rejected: ${e.message}` })
@@ -1056,18 +1056,42 @@ describe('WsClient identified connection', () => {
       expect(readQueue()).toEqual([])
     })
 
-    it('while an earlier command awaits its ack, the next one waits for that ack before going out', async () => {
+    it('outside a replay, a new command goes out at once even while an earlier one awaits its ack (a lost ack blocks nothing)', async () => {
       const { client, ws } = await identified()
       const first = settle(client.send('fest', 'RecordEntry', { n: 1 }))
       const second = settle(client.send('fest', 'RecordEntry', { n: 2 }))
       await vi.advanceTimersByTimeAsync(0)
-      expect(commandsSent(ws).map(c => c.payload.n)).toEqual([1])
-      await ackLast(ws)
-      expect(first.value).toBe('resolved')
       expect(commandsSent(ws).map(c => c.payload.n)).toEqual([1, 2])
       await ackLast(ws)
-      expect(second.value).toBe('resolved')
-      expect(commandsSent(ws)).toHaveLength(2)
+      expect([first.value, second.value]).toEqual(['pending', 'resolved'])
+    })
+
+    it('a replay whose ack never comes on a socket that stays open closes it after 20 s, so the reconnection replays it', async () => {
+      const client = new WsClient('ws://localhost:8080/ws', { getToken: tokens() })
+      const ws = MockWebSocket.getLast()!
+      client.send('fest', 'RegisterToActivity', { name: 'Léa' }).catch(() => {})
+      open(ws)
+      await vi.advanceTimersByTimeAsync(0)
+      receive(ws, { type: 'auth', ok: true, user })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(commandsSent(ws).map(c => c.payload.name)).toEqual(['Léa'])
+      await vi.advanceTimersByTimeAsync(19_999)
+      expect(ws.close).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(ws.close).toHaveBeenCalled()
+    })
+
+    it('the ack watchdog is cleared by the ack', async () => {
+      const client = new WsClient('ws://localhost:8080/ws', { getToken: tokens() })
+      const ws = MockWebSocket.getLast()!
+      client.send('fest', 'RegisterToActivity', { name: 'Léa' }).catch(() => {})
+      open(ws)
+      await vi.advanceTimersByTimeAsync(0)
+      receive(ws, { type: 'auth', ok: true, user })
+      await vi.advanceTimersByTimeAsync(0)
+      await ackLast(ws)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(ws.close).not.toHaveBeenCalled()
     })
 
     it('an appended command refused by the server rejects its caller only', async () => {
@@ -1075,7 +1099,8 @@ describe('WsClient identified connection', () => {
       const first = settle(client.send('fest', 'RecordEntry', { n: 1 }))
       const second = settle(client.send('fest', 'RecordEntry', { n: 2 }))
       await vi.advanceTimersByTimeAsync(0)
-      await ackLast(ws)
+      receive(ws, { id: commandsSent(ws)[0].id, ok: true })
+      await vi.advanceTimersByTimeAsync(0)
       receive(ws, { id: commandsSent(ws)[1].id, ok: false, error: 'Slot not found: s1' })
       await vi.advanceTimersByTimeAsync(0)
       expect([first.value, second.value]).toEqual(['resolved', 'rejected: Slot not found: s1'])

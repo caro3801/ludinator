@@ -93,6 +93,8 @@ const RENEW_BEFORE_EXPIRY_MS = 35_000
  * after this, never in a tight loop. getToken refreshes a token with less than 30 s left.
  */
 const RENEWAL_FLOOR_MS = 5_000
+/** A replayed command without ack after this delay closes the socket (see `#ackOrStop`). */
+const ACK_TIMEOUT_MS = 20_000
 
 /** Never replayed from the offline queue: irreversible, they go through sendNow only. */
 const NEVER_REPLAYED_MODULES: readonly string[] = ['admin']
@@ -517,10 +519,18 @@ export class WsClient {
   }
 
   /** Resolves on the command's ack, whatever it says, or when the running replay is stopped. Never rejects. */
+  /**
+   * Waits for the ack of a replayed command. Watchdog: no ack after ACK_TIMEOUT_MS on a socket that stays
+   * open (e.g. a send dropped under server backpressure) closes it, so the reconnection replays the queue
+   * (idempotent: the command id is the event id) instead of blocking every later command.
+   */
   #ackOrStop(id: EventId): Promise<void> {
+    const ws = this.#ws
     return new Promise((resolve) => {
-      this.#releaseFlush = resolve
-      this.#awaitAck(id, () => resolve(), () => resolve())
+      const watchdog = setTimeout(() => { if (this.#ws === ws) ws?.close() }, ACK_TIMEOUT_MS)
+      const done = () => { clearTimeout(watchdog); resolve() }
+      this.#releaseFlush = done
+      this.#awaitAck(id, done, done)
     })
   }
 
@@ -584,21 +594,20 @@ export class WsClient {
     
     // Always queue the command for persistence
     const queue = this.#loadQueue()
-    const olderUnacknowledged = queue.length > 0
     queue.push(cmd)
     this.#saveQueue(queue)
     this.#notifyConnection()
 
-    // Older commands still unacknowledged: only appended, the replay sends it after them, in order.
+    // A replay is running: only appended, the replay sends it after the older ones, in order.
     // Its caller waits for the ack, across a dropped connection too (like an offline send).
-    if (this.#connected && (this.#flushing || olderUnacknowledged)) {
+    // Outside a replay it goes out at once, even if an earlier command awaits its ack: a lost ack blocks nothing.
+    if (this.#connected && this.#flushing) {
       return new Promise((resolve, reject) => {
         this.#awaitAck(cmd.id, resolve, reject)
-        if (!this.#flushing) void this.#flushQueue()
       })
     }
 
-    // Nothing older pending: send immediately
+    // No replay running: send immediately
     if (this.#connected) {
       try {
         return await this.#sendNow(cmd)
