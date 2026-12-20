@@ -49,7 +49,6 @@ export interface FestRejection {
  * cancel, correct, « à envoyer » rows of the offline queue, waitlist toasts); the « Entrées » pane holds
  * the shared entry counter (its `pendingCommands` set by the page wiring); the « Fréquentation » pane holds
  * the attendance per hour (chart, table, CSV), today being the local date of `now`.
- * Emits `section-change` ({ section }).
  */
 export class FestScreen extends HTMLElement {
   readonly programmePane: HTMLElement = el('div')
@@ -311,7 +310,6 @@ export class FestScreen extends HTMLElement {
       this.section = section
       this.resolveStore().save(section)
       this.showSection()
-      this.dispatchEvent(new CustomEvent('section-change', { detail: { section } }))
     })
     this.segmentedControl = segmented
     this.replaceChildren(el('h1', 'ds-visually-hidden', 'Fest'), segmented, this.programmePane, this.entriesPane, this.attendancePane)

@@ -102,12 +102,13 @@ describe('FestScreen', () => {
     expect(again.programmePane.hidden).toBe(true)
   })
 
-  it('emits section-change with the section', () => {
+  it('no longer emits section-change (nothing listens to it)', () => {
     const screen = mount()
     const handler = vi.fn()
-    screen.addEventListener('section-change', e => handler((e as CustomEvent).detail))
+    screen.addEventListener('section-change', handler)
     choose(screen, 'Fréquentation')
-    expect(handler).toHaveBeenCalledWith({ section: 'attendance' })
+    expect(handler).not.toHaveBeenCalled()
+    expect(screen.attendancePane.hidden).toBe(false)
   })
 
   it('holds the entry counter in « Entrées », fed with the projected entries', () => {
