@@ -102,10 +102,21 @@ type FestEvent =
   | EntryCorrectedEvent
   | EntryDeletedEvent
 
+/** Index of the first entry clicked strictly later than `recordedAt` (entries.length if none), by binary search. */
+function firstLaterThan(entries: readonly Entry[], recordedAt: number): number {
+  let low = 0
+  let high = entries.length
+  while (low < high) {
+    const mid = (low + high) >>> 1
+    if (entries[mid]!.recordedAt > recordedAt) high = mid
+    else low = mid + 1
+  }
+  return low
+}
+
 /** Inserted after every entry clicked at the same time or earlier: sorted by click time, ties in arrival order. */
 function insertByClickTime(entries: readonly Entry[], entry: Entry): Entry[] {
-  const at = entries.findIndex((e) => e.recordedAt > entry.recordedAt)
-  return at === -1 ? [...entries, entry] : [...entries.slice(0, at), entry, ...entries.slice(at)]
+  return entries.toSpliced(firstLaterThan(entries, entry.recordedAt), 0, entry)
 }
 
 function applyEvent(state: StoredState, event: FestEvent): StoredState {

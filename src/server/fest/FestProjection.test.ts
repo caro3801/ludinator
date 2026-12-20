@@ -85,6 +85,34 @@ describe('FestProjection', () => {
       ])
     })
 
+    it('ties anywhere (first, middle, last place) keep the arrival order', () => {
+      const store = new EventStore(':memory:')
+      recorded(store, 'm1', 1, 0, T)
+      recorded(store, 'l1', 1, 0, T + 2)
+      recorded(store, 'f1', 1, 0, T - 2)
+      recorded(store, 'm2', 1, 0, T)
+      recorded(store, 'f2', 1, 0, T - 2)
+      recorded(store, 'l2', 1, 0, T + 2)
+      recorded(store, 'b', 1, 0, T + 1)
+      recorded(store, 'm3', 1, 0, T)
+      recorded(store, 'a', 1, 0, T - 1)
+      recorded(store, 'f3', 1, 0, T - 2)
+      recorded(store, 'l3', 1, 0, T + 2)
+      expect(new FestProjection(store).rebuild().entries.map((e) => e.id))
+        .toEqual(['f1', 'f2', 'f3', 'a', 'm1', 'm2', 'm3', 'b', 'l1', 'l2', 'l3'])
+    })
+
+    it('matches a stable sort by click time over many shuffled arrivals', () => {
+      const store = new EventStore(':memory:')
+      let seed = 7
+      const next = (): number => (seed = (seed * 1103515245 + 12345) % 2147483648)
+      const arrivals = Array.from({ length: 300 }, (_, i) => ({ id: `r${i}`, recordedAt: T + (next() % 40) * 1000 }))
+      for (const { id, recordedAt } of arrivals) recorded(store, id, 1, 0, recordedAt)
+      const expected = arrivals.map((e, order) => ({ ...e, order }))
+        .sort((x, y) => x.recordedAt - y.recordedAt || x.order - y.order).map((e) => e.id)
+      expect(new FestProjection(store).rebuild().entries.map((e) => e.id)).toEqual(expected)
+    })
+
     it('a correction replaces the counts and keeps the place; a deletion removes the entry', () => {
       const store = new EventStore(':memory:')
       recorded(store, 'a', 2, 1, T)
