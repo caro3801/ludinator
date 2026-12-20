@@ -271,6 +271,93 @@ describe('FestScreen › Programme', () => {
     expect(screen.toast).toHaveBeenCalledWith({ message: "Cet élément n'existe plus." })
   })
 
+  describe('cancellations and corrections not sent yet', () => {
+    const noeRow = (screen: FestScreen) =>
+      [...screen.querySelectorAll('details[data-slot-id="tournoi-sam-15"] li')].find(li => li.textContent?.includes('Noé'))
+    const actionStatus = (screen: FestScreen) => screen.programmePane.querySelectorAll(':scope > [role="status"]')[1]
+    const withoutNoe: FestView = {
+      ...fixtureFest,
+      activities: fixtureFest.activities.map(a => a.id !== 'tournoi' ? a : {
+        ...a,
+        slots: a.slots.map(s => s.id !== 'tournoi-sam-15' ? s : { ...s, waitlistCount: 1, registrations: s.registrations.filter(r => r.id !== 'r-noe') }),
+      }),
+    }
+
+    it('offline « Désinscrire »: the person stays, marked, its buttons inactive, and it is announced', () => {
+      const screen = mount()
+      screen.online = false
+      screen.send = vi.fn(() => new Promise(() => {})) // offline: waits for the reconnection
+      const status = actionStatus(screen)
+      expect(status.textContent).toBe('')
+      byLabel(screen, 'Désinscrire Noé').click()
+      expect(screen.send).toHaveBeenCalledTimes(1)
+      expect(noeRow(screen)!.textContent).toContain('désinscription à envoyer')
+      expect(actionStatus(screen)).toBe(status)
+      expect(status.textContent).toBe('Noé : désinscription à envoyer')
+      expect(byLabel(screen, 'Désinscrire Noé').getAttribute('aria-disabled')).toBe('true')
+      byLabel(screen, 'Désinscrire Noé').click()
+      byLabel(screen, 'Corriger Noé').click()
+      expect(screen.send).toHaveBeenCalledTimes(1)
+      expect(screen.querySelector('fest-programme form')).toBeNull()
+    })
+
+    it('offline « Corriger »: the new name, marked « à envoyer », and it is announced', () => {
+      const screen = mount()
+      screen.online = false
+      screen.send = vi.fn(() => new Promise(() => {}))
+      byLabel(screen, 'Corriger Tom').click()
+      screen.querySelector<HTMLInputElement>('fest-programme form input')!.value = 'Marius'
+      byText(screen, 'Enregistrer')!.click()
+      expect(actionStatus(screen).textContent).toBe('Marius à envoyer')
+      expect(byLabel(screen, 'Corriger Marius').getAttribute('aria-disabled')).toBe('true')
+      expect(screen.querySelector('details[data-slot-id="tournoi-sam-15"]')!.textContent).not.toContain('Tom')
+    })
+
+    it('online, nothing is announced in the status region (the toast says it)', async () => {
+      const screen = mount()
+      byLabel(screen, 'Désinscrire Noé').click()
+      expect(actionStatus(screen).textContent).toBe('')
+    })
+
+    it('acknowledged: marked until the next state, which no longer has the person', async () => {
+      const screen = mount()
+      byLabel(screen, 'Désinscrire Noé').click()
+      expect(noeRow(screen)!.textContent).toContain('désinscription à envoyer')
+      await flush()
+      expect(noeRow(screen)!.textContent).toContain('désinscription à envoyer')
+      screen.view = withoutNoe
+      expect(noeRow(screen)).toBeUndefined()
+    })
+
+    it('refused: the row is back to normal and the refusal is told', async () => {
+      const screen = mount()
+      screen.send = vi.fn().mockRejectedValue(new Error('Registration not found'))
+      byLabel(screen, 'Désinscrire Noé').click()
+      await flush()
+      expect(noeRow(screen)!.textContent).not.toContain('à envoyer')
+      expect(byLabel(screen, 'Désinscrire Noé').hasAttribute('aria-disabled')).toBe(false)
+      expect(screen.toast).toHaveBeenCalledWith({ message: "Cet élément n'existe plus." })
+    })
+
+    it('a cancellation found in the queue (after a reload) is marked until the queue no longer has it', () => {
+      const screen = mount()
+      screen.queue = [{ module: 'fest', action: 'CancelRegistration', payload: { activityId: 'tournoi', slotId: 'tournoi-sam-15', registrationId: 'r-noe' } }]
+      expect(noeRow(screen)!.textContent).toContain('désinscription à envoyer')
+      screen.queue = []
+      expect(noeRow(screen)!.textContent).not.toContain('à envoyer')
+    })
+
+    it('a search finds a corrected name not sent yet', () => {
+      const screen = mount()
+      screen.queue = [{ module: 'fest', action: 'UpdateRegistration', payload: { activityId: 'tournoi', slotId: 'tournoi-sam-15', registrationId: 'r-tom', personName: 'Marius' } }]
+      const input = screen.querySelector<HTMLInputElement>('programme-filters-bar input')!
+      input.value = 'marius'
+      input.dispatchEvent(new Event('input'))
+      expect(screen.programmePane.querySelector('[role="status"]')!.textContent).toBe('1 créneau')
+      expect(screen.querySelector('details[data-slot-id="tournoi-sam-15"]')!.textContent).toContain('Marius')
+    })
+  })
+
   it('offline: a queued registration shows « à envoyer », then one toast when it lands on the waitlist', () => {
     const screen = mount()
     screen.queue = [{ module: 'fest', action: 'RegisterToActivity',

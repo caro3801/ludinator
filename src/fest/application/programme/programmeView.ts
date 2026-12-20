@@ -4,7 +4,13 @@ import type { ActivityView, FestView, RegistrationView, SlotView } from './FestV
 
 export interface ProgrammeFilters { days: ReadonlySet<string>; search: string }
 
-export interface PersonRow { registrationId: string; name: string; state: string }
+/** `toSend`: a cancellation or a correction of this device not sent yet (absent otherwise). */
+export interface PersonRow { registrationId: string; name: string; state: string; toSend?: PendingChange['kind'] }
+
+/** A cancellation or a correction of this device not in the projected state yet (« à envoyer »). */
+export type PendingChange =
+  | { kind: 'cancel'; registrationId: string }
+  | { kind: 'update'; registrationId: string; personName: string }
 
 /** A registration of this device not in the projected state yet (« à envoyer »). */
 export interface PendingName { registrationId: string; slotId: string; personName: string }
@@ -29,7 +35,7 @@ export interface ProgrammeSlot {
 
 export interface DayGroup { day: string; date: string | null; label: string; slots: ProgrammeSlot[] }
 
-const ERASED_NAME = 'Nom effacé'
+export const ERASED_NAME = 'Nom effacé'
 
 const pad = (n: number): string => String(n).padStart(2, '0')
 
@@ -62,7 +68,21 @@ function endOf(date: string | null, endTime: string): Date | null {
   return new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]), Number(time[1]), Number(time[2]))
 }
 
-function toProgrammeSlot(activity: ActivityView, slot: SlotView, date: string | null, people: RegistrationView[], pending: PendingName[], now: Date): ProgrammeSlot {
+/** What a registration looks like once this device's changes not sent yet are applied. */
+interface Shown { registration: RegistrationView; name: string | null; toSend?: PendingChange['kind'] }
+
+/** Latest name per registration, then a cancellation wins (it keeps the latest name shown). */
+function changeIndex(changes: readonly PendingChange[]): Map<string, { name?: string; toSend: PendingChange['kind'] }> {
+  const index = new Map<string, { name?: string; toSend: PendingChange['kind'] }>()
+  for (const c of changes) {
+    const known = index.get(c.registrationId)
+    if (c.kind === 'update') index.set(c.registrationId, { name: c.personName, toSend: known?.toSend === 'cancel' ? 'cancel' : 'update' })
+    else index.set(c.registrationId, { name: known?.name, toSend: 'cancel' })
+  }
+  return index
+}
+
+function toProgrammeSlot(activity: ActivityView, slot: SlotView, date: string | null, people: Shown[], pending: PendingName[], now: Date): ProgrammeSlot {
   const end = endOf(date, slot.endTime)
   return {
     slotId: slot.id,
@@ -75,23 +95,31 @@ function toProgrammeSlot(activity: ActivityView, slot: SlotView, date: string | 
     full: slot.max !== null && slot.registeredCount >= slot.max,
     past: end !== null && end.getTime() <= now.getTime(),
     warning: slot.min !== null && slot.registeredCount < slot.min ? `il manque ${slot.min - slot.registeredCount}` : null,
-    people: people.map(r => ({ registrationId: r.id, name: r.personName ?? ERASED_NAME, state: personState(r) })),
+    people: people.map(({ registration: r, name, toSend }) => ({
+      registrationId: r.id, name: name ?? ERASED_NAME, state: personState(r), ...(toSend ? { toSend } : {}),
+    })),
     pending: pending.map(p => ({ registrationId: p.registrationId, name: p.personName })),
   }
 }
 
 /**
  * The programme grouped by festival day, slots by start time, filtered by day and search. The search
- * matches an activity name, a projected person or a name not sent yet (`pending`).
+ * matches an activity name, a projected person or a name not sent yet (`pending`). `changes` (cancellations
+ * and corrections not sent yet) mark their person; a correction shows (and is searched by) its new name.
  */
 export function programmeView(view: FestView, editionDays: readonly string[], filters: ProgrammeFilters, now: Date,
-  pending: readonly PendingName[] = []): DayGroup[] {
+  pending: readonly PendingName[] = [], changes: readonly PendingChange[] = []): DayGroup[] {
   const slotDays = view.activities.flatMap(a => a.slots.map(s => s.day))
   const known = festivalDays(editionDays, slotDays)
   const extra = [...new Set(slotDays)].filter(d => !known.some(k => k.name === d)).map(name => ({ name, date: null }))
   const days = [...known, ...extra]
   const query = normalizeName(filters.search)
   const matches = (name: string): boolean => normalizeName(name).includes(query)
+  const changed = changeIndex(changes)
+  const shown = (r: RegistrationView): Shown => {
+    const change = changed.get(r.id)
+    return change ? { registration: r, name: change.name ?? r.personName, toSend: change.toSend } : { registration: r, name: r.personName }
+  }
 
   const groups: DayGroup[] = []
   for (const { name, date } of days) {
@@ -102,7 +130,8 @@ export function programmeView(view: FestView, editionDays: readonly string[], fi
       for (const slot of activity.slots) {
         if (slot.day !== name) continue
         const onSlot = pending.filter(p => p.slotId === slot.id)
-        const people = activityMatches ? slot.registrations : slot.registrations.filter(r => r.personName !== null && matches(r.personName))
+        const all = slot.registrations.map(shown)
+        const people = activityMatches ? all : all.filter(p => p.name !== null && matches(p.name))
         const waiting = activityMatches ? onSlot : onSlot.filter(p => matches(p.personName))
         if (!activityMatches && people.length === 0 && waiting.length === 0) continue
         slots.push({ slot: toProgrammeSlot(activity, slot, date ?? dateOfDay(days, name), people, waiting, now) })

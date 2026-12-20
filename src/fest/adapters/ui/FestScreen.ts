@@ -8,7 +8,7 @@ import { generateId } from '../../../shared/generateId'
 import type { FestView } from '../../application/programme/FestView'
 import { festRefusalMessage, registrationRefusalMessage } from '../../application/programme/festRefusals'
 import { withoutPendingFest } from '../../application/programme/withoutPending'
-import { programmeView, type ProgrammeFilters } from '../../application/programme/programmeView'
+import { ERASED_NAME, programmeView, type ProgrammeFilters } from '../../application/programme/programmeView'
 import { parseFestSection, type FestSection } from '../../domain/festSection'
 import type { FestViewStore } from '../../ports/FestViewStore'
 import { LocalStorageFestViewStore } from '../storage/LocalStorageFestViewStore'
@@ -23,6 +23,7 @@ import { HEADING_CHANGE, type ActivityDeletion, type ActivityDrawer } from './pr
 import { FILTERS_CHANGE, type ProgrammeFiltersBar } from './programme/ProgrammeFiltersBar'
 import type { ProgrammeView, SlotRef } from './programme/ProgrammeView'
 import { PendingRegistrations, waitlistMessage, type PendingRegistration, type QueuedCommand } from './programme/pendingRegistrations'
+import { PendingChanges, type PendingChange } from './programme/pendingChanges'
 
 export interface FestScreenUser {
   id: string
@@ -46,7 +47,7 @@ export interface FestRejection {
 /**
  * Fest screen: the « Fest » sections (Programme / Entrées / Fréquentation), the last one chosen being
  * remembered per device. The Programme pane holds the day chips, the search and the programme (register,
- * cancel, correct, « à envoyer » rows of the offline queue, waitlist toasts); the « Entrées » pane holds
+ * cancel, correct, « à envoyer » rows of the offline queue — registrations, cancellations, corrections —, waitlist toasts); the « Entrées » pane holds
  * the shared entry counter (its `pendingCommands` set by the page wiring); the « Fréquentation » pane holds
  * the attendance per hour (chart, table, CSV), today being the local date of `now`.
  */
@@ -63,11 +64,14 @@ export class FestScreen extends HTMLElement {
   private days: readonly string[] = []
   private currentUser: FestScreenUser | null = null
   private readonly pending = new PendingRegistrations()
+  private readonly changes = new PendingChanges()
   private filters: ProgrammeFilters = { days: new Set(), search: '' }
   private readonly filtersBar = el('programme-filters-bar') as ProgrammeFiltersBar
   private readonly programme = el('fest-programme') as ProgrammeView
   /** Announces the number of slots found by a search (WCAG 4.1.3). */
   private readonly searchStatus = el('p', 'ds-visually-hidden')
+  /** Announces a cancellation or a correction made offline: « Noé : désinscription à envoyer » (WCAG 4.1.3). */
+  private readonly actionStatus = el('p', 'ds-visually-hidden')
   private store: FestViewStore | null = null
   private section: FestSection | null = null
   private segmentedControl?: HTMLElement
@@ -106,7 +110,8 @@ export class FestScreen extends HTMLElement {
     }
     this.programme.addEventListener('open-activity', e => this.openActivity((e as CustomEvent<{ activityId: string | null }>).detail.activityId))
     this.searchStatus.setAttribute('role', 'status')
-    this.programmePane.append(this.filtersBar, this.searchStatus, this.programme)
+    this.actionStatus.setAttribute('role', 'status')
+    this.programmePane.append(this.filtersBar, this.searchStatus, this.actionStatus, this.programme)
     this.entryCounter.send = (action, payload) => this.send(action, payload)
     this.entryCounter.toast = o => this.toast(o)
     this.entriesPane.append(this.entryCounter)
@@ -125,6 +130,7 @@ export class FestScreen extends HTMLElement {
   set view(view: FestView) {
     this.currentView = view
     for (const notice of this.pending.setView(view)) this.toast({ message: waitlistMessage(notice) })
+    this.changes.setView()
     this.entryCounter.view = view
     this.attendance.view = view
     this.update()
@@ -146,6 +152,7 @@ export class FestScreen extends HTMLElement {
   /** The offline queue (`ws.pendingCommands()`), read again on every connection change and every state. */
   set queue(commands: ReadonlyArray<QueuedCommand>) {
     this.pending.setQueue(commands)
+    this.changes.setQueue(commands)
     this.entryCounter.refresh()
     this.update()
   }
@@ -188,8 +195,9 @@ export class FestScreen extends HTMLElement {
     const days = programmeView(view, this.days, { days: new Set(), search: '' }, now).map(g => g.day)
     this.filtersBar.setState({ days, filters: this.filters })
     const pending = this.pending.rows()
-    this.programme.setState({ view, editionDays: this.days, filters: this.filters, pending, now, admin: this.isAdmin })
-    this.announceSearch(view, now, pending)
+    const changes = this.changes.rows()
+    this.programme.setState({ view, editionDays: this.days, filters: this.filters, pending, changes, now, admin: this.isAdmin })
+    this.announceSearch(view, now, pending, changes)
     // Only the drawer shown in the ds-drawer: a closed one must not rename it.
     if (this.activityDrawer?.isConnected) {
       this.activityDrawer.editionDays = this.days
@@ -198,10 +206,10 @@ export class FestScreen extends HTMLElement {
   }
 
   /** « 2 créneaux », or the empty result; nothing without a search. Changed only when the text does. */
-  private announceSearch(view: FestView, now: Date, pending: readonly PendingRegistration[]): void {
+  private announceSearch(view: FestView, now: Date, pending: readonly PendingRegistration[], changes: readonly PendingChange[]): void {
     let text = ''
     if (this.filters.search.trim() !== '') {
-      const found = programmeView(view, this.days, this.filters, now, pending).reduce((n, g) => n + g.slots.length, 0)
+      const found = programmeView(view, this.days, this.filters, now, pending, changes).reduce((n, g) => n + g.slots.length, 0)
       text = found === 0 ? 'Aucun créneau ne correspond à ta recherche.' : `${found} ${found < 2 ? 'créneau' : 'créneaux'}`
     }
     if (this.searchStatus.textContent !== text) this.searchStatus.textContent = text
@@ -269,9 +277,26 @@ export class FestScreen extends HTMLElement {
     return this.online ? `${personName} ajouté·e` : `${personName} à envoyer`
   }
 
+  /** Marks the row until the outcome; a refusal is toasted (a queued one refused after a reload is not: no promise). */
+  private sendChange(action: string, payload: unknown, change: PendingChange): void {
+    this.changes.track(change)
+    this.send(action, payload).then(
+      () => { this.changes.acknowledged(change); this.update() },
+      err => { this.changes.rejected(change); this.update(); this.toastRefusal(err) },
+    )
+    this.update()
+  }
+
+  /** Offline, the marked row is told to screen readers; online the toast says what happened. */
+  private announceToSend(text: string): void {
+    if (this.online) return
+    this.actionStatus.textContent = text
+  }
+
   private cancel(slot: SlotRef, registrationId: string): void {
     const personName = this.registration(slot.slotId, registrationId)?.personName ?? null
-    this.send('CancelRegistration', { ...slot, registrationId }).catch(err => this.toastRefusal(err))
+    this.sendChange('CancelRegistration', { ...slot, registrationId }, { kind: 'cancel', registrationId })
+    this.announceToSend(`${personName ?? ERASED_NAME} : désinscription à envoyer`)
     if (personName === null) {
       this.toast({ message: 'Inscription retirée' })
       return
@@ -281,7 +306,8 @@ export class FestScreen extends HTMLElement {
   }
 
   private correct(slot: SlotRef, registrationId: string, personName: string): void {
-    this.send('UpdateRegistration', { ...slot, registrationId, personName }).catch(err => this.toastRefusal(err))
+    this.sendChange('UpdateRegistration', { ...slot, registrationId, personName }, { kind: 'update', registrationId, personName })
+    this.announceToSend(`${personName} à envoyer`)
   }
 
   private registration(slotId: string, registrationId: string) {

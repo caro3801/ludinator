@@ -11,7 +11,7 @@ export type FestWs = Pick<WsClient, 'send' | 'sendNow' | 'onState' | 'onConnecti
  * Wires the Fest screen to the page's connection: the projected `fest` state (programme and entries),
  * the festival days of the `crew` state (either may arrive first; the screen passes both on to its
  * « Fréquentation » view), the offline queue (« à envoyer » registrations and entries, read again on every
- * connection change and every state), and the refused queued registrations and entries.
+ * connection change and every state), and the refused queued registrations, cancellations, corrections and entries.
  *
  * A refused queued `RecordEntry` is told here, and only here (the counter ignores its own promise):
  * identical messages are told once while their toast is shown, so a phone flushing a burst of stale
@@ -43,6 +43,8 @@ export function wireFest(screen: FestScreen, app: { user: FestScreenUser; ws: Fe
     if (rejection.action === 'RegisterToActivity') {
       readQueue()
       screen.registrationRefused(rejection)
+    } else if (rejection.action === 'CancelRegistration' || rejection.action === 'UpdateRegistration') {
+      readQueue() // its « à envoyer » row goes back to normal (the sender's promise toasts the refusal)
     } else if (rejection.action === 'RecordEntry') {
       readQueue()
       tellEntryRefusal(rejection.error)

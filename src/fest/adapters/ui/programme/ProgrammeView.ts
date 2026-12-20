@@ -1,9 +1,10 @@
 import '../../../../design-system/components/DsIcon'
 import '../../../../design-system/components/DsStatus'
 import { el, icon } from '../../../../shared/ui/dom'
+import { guardedButton } from '../../../../shared/ui/guardedButton'
 import { normalizeName } from '../../../../shared/text/normalizeName'
 import type { FestView, SlotView } from '../../../application/programme/FestView'
-import { programmeView, type DayGroup, type PersonRow, type ProgrammeFilters, type ProgrammeSlot } from '../../../application/programme/programmeView'
+import { programmeView, type DayGroup, type PendingChange, type PersonRow, type ProgrammeFilters, type ProgrammeSlot } from '../../../application/programme/programmeView'
 import type { PendingRegistration } from './pendingRegistrations'
 import { nameForm, type NameForm } from './RegisterInline'
 
@@ -26,6 +27,8 @@ export interface ProgrammeState {
   filters: ProgrammeFilters
   /** Registrations of this device not in the state yet: shown « à envoyer ». */
   pending: readonly PendingRegistration[]
+  /** Cancellations and corrections of this device not sent yet: their row is marked, its buttons inactive. */
+  changes?: readonly PendingChange[]
   now: Date
   /** Admins also get « Nouvelle activité » and « Modifier <nom> » (event `open-activity`). */
   admin?: boolean
@@ -40,14 +43,14 @@ const NO_ACTIONS: ProgrammeActions = { register: () => {}, cancel: () => {}, cor
 const capitalize = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 const plural = (n: number, one: string, many: string): string => `${n} ${n < 2 ? one : many}`
 
-function button(label: string, variant: string, key: string, run: () => void, ariaLabel?: string): HTMLButtonElement {
-  const b = el('button', `ds-button ds-button--${variant}`, label)
-  b.type = 'button'
+function button(label: string, variant: string, key: string, run: () => void, ariaLabel?: string, available = true): HTMLButtonElement {
+  const b = guardedButton(label, variant, available, run)
   b.dataset.key = key
   if (ariaLabel) b.setAttribute('aria-label', ariaLabel)
-  b.addEventListener('click', run)
   return b
 }
+
+const TO_SEND: Record<PendingChange['kind'], string> = { cancel: 'désinscription à envoyer', update: 'à envoyer' }
 
 function status(text: string, tone: string | null): HTMLElement {
   const s = el('ds-status', undefined, el('span', undefined, text))
@@ -68,8 +71,8 @@ export class ProgrammeView extends HTMLElement {
   private editing: Editing | null = null
   /** Disclosures the person opened (kept across renders). */
   private readonly openSlots = new Set<string>()
-  /** Where the focus goes when its element disappeared (e.g. the person just removed). */
-  private fallbackKeys: string[] = []
+  /** Where the focus goes when the element of a key disappeared (e.g. the person just removed): kept until used. */
+  private readonly fallbacks = new Map<string, string[]>()
   private slotsById = new Map<string, SlotView>()
 
   setState(state: ProgrammeState): void {
@@ -88,9 +91,9 @@ export class ProgrammeView extends HTMLElement {
 
   private render(): void {
     if (!this.isConnected || !this.state) return
-    const { view, editionDays, filters, now, pending } = this.state
+    const { view, editionDays, filters, now, pending, changes = [] } = this.state
     this.slotsById = new Map(view.activities.flatMap(a => a.slots.map(s => [s.id, s] as const)))
-    const groups = programmeView(view, editionDays, filters, now, pending)
+    const groups = programmeView(view, editionDays, filters, now, pending, changes)
     this.dropStaleEditing()
 
     const active = document.activeElement
@@ -102,11 +105,12 @@ export class ProgrammeView extends HTMLElement {
 
     if (!hadFocus) return
     if (inForm) { inForm.focus(); return }
-    const target = (key ? this.byKey(key) : null) ?? this.fallbackKeys.map(k => this.byKey(k)).find(e => e !== null)
-    if (target) {
-      this.fallbackKeys = []
-      target.focus()
-    }
+    if (!key) return
+    const same = this.byKey(key)
+    if (same) { same.focus(); return }
+    const fallback = (this.fallbacks.get(key) ?? []).map(k => this.byKey(k)).find(e => e !== null)
+    this.fallbacks.delete(key)
+    fallback?.focus()
   }
 
   /** « Nouvelle activité » and one « Modifier <nom> » per activity: only for an admin. */
@@ -179,10 +183,11 @@ export class ProgrammeView extends HTMLElement {
     const raw = this.slotsById.get(slot.slotId)
     const registered = raw?.registeredCount ?? 0
     const waiting = raw?.waitlistCount ?? 0
+    const toSend = pending.length + slot.people.filter(p => p.toSend).length
     const summaryText = [
       plural(registered, 'inscrit·e', 'inscrit·es'),
       ...(waiting > 0 ? [`${waiting} en attente`] : []),
-      ...(pending.length > 0 ? [`${pending.length} à envoyer`] : []),
+      ...(toSend > 0 ? [`${toSend} à envoyer`] : []),
     ].join(' · ')
     const summary = el('summary', 'ds-disclosure__summary', icon('chevron-down'), el('span', undefined, summaryText))
     summary.dataset.key = `people:${slot.slotId}`
@@ -212,14 +217,19 @@ export class ProgrammeView extends HTMLElement {
       return el('li', undefined, el('div', 'ds-list__item', editing.form.root))
     }
     const id = person.registrationId
+    const available = !person.toSend
     return el('li', undefined,
-      el('div', 'ds-list__item', el('span', 'ds-list__title', person.name), el('span', 'ds-list__meta', person.state)),
+      el('div', 'ds-list__item', el('span', 'ds-list__title', person.name), el('span', 'ds-list__meta', person.state),
+        ...(person.toSend ? [el('span', 'ds-list__meta', TO_SEND[person.toSend])] : [])),
       el('div', 'ds-list__actions',
-        button('Corriger', 'ghost', `correct:${id}`, () => this.openCorrect(ref, id), `Corriger ${person.name}`),
+        button('Corriger', 'ghost', `correct:${id}`, () => this.openCorrect(ref, id), `Corriger ${person.name}`, available),
         button('Désinscrire', 'ghost', `cancel:${id}`, () => {
-          this.fallbackKeys = [`people:${ref.slotId}`, `register:${ref.slotId}`]
+          // The row stays while the cancellation is not sent (offline): the focus leaves it only when it goes.
+          const away = [`people:${ref.slotId}`, `register:${ref.slotId}`]
+          this.fallbacks.set(`cancel:${id}`, away)
+          this.fallbacks.set(`correct:${id}`, away)
           this.actions.cancel(ref, id)
-        }, `Désinscrire ${person.name}`)))
+        }, `Désinscrire ${person.name}`, available)))
   }
 
   /** The name already on the slot (registered, waiting or not sent yet) that matches `name`, or null. */
