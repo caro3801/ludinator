@@ -26,7 +26,7 @@ par mot de passe marche ; le bouton « Continuer avec Google » affiche une erre
    avec ton port Keycloak, par exemple `http://localhost:18080/realms/ludinator/broker/google/endpoint`
    si tu lances `KEYCLOAK_PORT=18080 make keycloak` (`8080` par défaut). Si tu changes de port,
    ajoute la nouvelle URI chez Google.
-3. **Lance une fois `make keycloak`** (avec ton `KEYCLOAK_PORT`) pour créer les deux fichiers vides.
+3. **Lance une fois `make keycloak`** (avec ton `KEYCLOAK_PORT`) pour créer les deux fichiers : `.env.keycloak` (copie de `.env.keycloak.example`, valeur vide) et le fichier de secret (vide).
 4. **Identifiant** : dans `.env.keycloak`, remplis `GOOGLE_CLIENT_ID=` avec l'identifiant
    (`….apps.googleusercontent.com`).
 5. **Secret** : écris-le dans le fichier sans retour à la ligne final (Keycloak lit le fichier tel quel) et
@@ -45,12 +45,15 @@ par mot de passe marche ; le bouton « Continuer avec Google » affiche une erre
    ```
 
    Le conteneur Keycloak tourne avec l'uid 1000 : si ton uid n'est pas 1000 (`id -u`), il ne
-   pourra pas lire le fichier en `600`.
+   pourra pas lire le fichier en `600`. Remède sous Linux : `sudo chown 1000 secrets/ludinator_google-client-secret`
+   (Docker Desktop sous macOS n'est pas concerné).
 7. **Réimporte le realm** (l'identifiant n'est lu qu'à l'import) :
 
    ```bash
-   docker compose down -v && KEYCLOAK_PORT=18080 make keycloak
+   docker compose down -v && KEYCLOAK_PORT=<ton port> make keycloak
    ```
+
+   (`8080` par défaut ; sans `KEYCLOAK_PORT`, lance simplement `make keycloak`.)
 
 8. Vérifie : `git status --short` ne doit montrer ni `.env.keycloak` ni le fichier de secret.
 

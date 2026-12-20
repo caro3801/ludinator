@@ -250,7 +250,8 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 |---|---|
 | `tokens/tokens.test.ts` | Chaque thème définit tous les tokens ; chaque paire de contraste déclarée passe (4.5:1 texte, 3:1 interface) dans les deux thèmes. |
 | `tokens/generateCss.test.ts` | `tokens.generated.css` est à jour avec `tokens.ts` (sinon : `npm run tokens`). |
-| `tokensOnly.test.ts` — couleurs | Aucune couleur littérale (`#…`, `rgb()`, `hsl()`) dans `base.css`, `components/**/*.css`, `catalogue/catalogue.css`. |
+| `tokensOnly.test.ts` — couleurs | Aucune couleur littérale (`#…`, `rgb()`, `hsl()`) dans `base.css`, `components/**/*.css`, `catalogue/catalogue.css`, et `keycloak/themes/ludinator/login/resources/css/login.css`. |
+| `keycloakTheme.test.ts` | `ds.css` du thème Keycloak est à jour : échoue si les tokens, `base.css` ou les briques bouton, champ, notice et page changent sans `npm run keycloak-theme`. |
 | `tokensOnly.test.ts` — `var()` | Chaque `var(--nom)` utilisé dans ces fichiers existe dans `tokens.generated.css` (attrape les fautes de frappe, qui échoueraient silencieusement dans le navigateur). |
 | `tokensOnly.test.ts` — `[hidden]` | `base.css` force `display: none` sur `[hidden]`, même sur une brique qui fixe son `display`. |
 | `tokensOnly.test.ts` — `z-index` | Aucun `z-index` numérique en dur : uniquement `--z-raised`, `--z-overlay`, `--z-toast`. |

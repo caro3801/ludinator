@@ -26,6 +26,6 @@ describe('keycloakThemeCss', () => {
   })
 
   it('the committed ds.css is the generator output', () => {
-    expect(readFileSync('keycloak/themes/ludinator/login/resources/css/ds.css', 'utf8')).toBe(css)
+    expect(readFileSync('keycloak/themes/ludinator/login/resources/css/ds.css', 'utf8'), 'ds.css is stale: run npm run keycloak-theme').toBe(css)
   })
 })
