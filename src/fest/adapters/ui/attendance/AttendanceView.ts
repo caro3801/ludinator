@@ -79,9 +79,11 @@ export class AttendanceView extends HTMLElement {
 
   get editionDays(): readonly string[] { return this.days }
   set editionDays(days: readonly string[]) {
+    // Every Crew state sets a new array: only a change of the days themselves may move the day.
+    const changed = days.join('|') !== this.days.join('|')
     this.days = days
     // A day chosen automatically may have been chosen while the festival days were unknown.
-    if (!this.picked) this.selected = null
+    if (changed && !this.picked) this.selected = null
     this.update()
   }
 

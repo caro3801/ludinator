@@ -191,6 +191,16 @@ describe('<attendance-view>', () => {
     expect(pressed(view)).toEqual(['Sam 4'])
   })
 
+  it('keeps the day chosen automatically when the same festival days are set again (unrelated Crew change)', () => {
+    const july4 = fixtureAttendance.filter(e => e.id === 'a-1')
+    const { view } = mount({ entries: july4 })
+    expect(pressed(view)).toEqual(['Sam 4'])
+    view.view = { activities: [], entries: [...july4, { id: 'n-5', adults: 1, children: 0, recordedAt: onJuly(5, 11, 0) }] }
+    expect(pressed(view)).toEqual(['Sam 4'])
+    view.editionDays = [...fixtureEditionDays]
+    expect(pressed(view)).toEqual(['Sam 4'])
+  })
+
   it('keeps the day chosen automatically when new entries arrive', () => {
     const { view } = mount({ today: '2026-08-01' })
     expect(pressed(view)).toEqual(['Dim 5'])
