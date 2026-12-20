@@ -125,6 +125,32 @@ describe('ds-bar-chart', () => {
     expect(svg.getAttribute('height')).toBe(h)
   })
 
+  it('keeps the focused scroll wrapper and its scroll position when the data change (a new entry arrives)', () => {
+    const chart = make()
+    const figure = chart.querySelector('figure')
+    const legend = chart.querySelector('.ds-bar-chart__legend')
+    const scroll = chart.querySelector<HTMLElement>('.ds-bar-chart__scroll')!
+    scroll.focus()
+    scroll.scrollLeft = 120
+    const scrolled = scroll.scrollLeft
+    chart.data = [...SAMPLE, { label: '17 h', values: [1, 0] }]
+    chart.setAttribute('label', 'Dimanche')
+    chart.setAttribute('series', 'Grands|Petits')
+    expect(chart.querySelector('figure')).toBe(figure)
+    expect(chart.querySelector('.ds-bar-chart__legend')).toBe(legend)
+    expect(chart.querySelector('.ds-bar-chart__scroll')).toBe(scroll)
+    expect(document.activeElement).toBe(scroll)
+    expect(scroll.scrollLeft).toBe(scrolled)
+    expect(scroll.getAttribute('aria-label')).toBe('Dimanche')
+    expect(barGroups(chart)).toHaveLength(4)
+  })
+
+  it('drops the wrapper name when the label is removed', () => {
+    const chart = make()
+    chart.removeAttribute('label')
+    expect(chart.querySelector('.ds-bar-chart__scroll')!.hasAttribute('aria-label')).toBe(false)
+  })
+
   it('does not duplicate the figure when reconnected', () => {
     const chart = make()
     document.body.append(chart)

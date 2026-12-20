@@ -65,34 +65,58 @@ export class DsBarChart extends HTMLElement {
     if (this.isConnected) this.render()
   }
 
+  private chartFigure: HTMLElement | null = null
+  private chartLegend: HTMLUListElement | null = null
+  private chartScroll: HTMLDivElement | null = null
+
+  /**
+   * The figure, legend and scroll wrapper are built once and kept: a re-render (a new entry
+   * arriving) replaces only the legend items and the svg, so a focused, scrolled wrapper keeps
+   * its focus and scroll position.
+   */
   private render(): void {
     const label = this.getAttribute('label') ?? ''
+    const { figure, legend, scroll } = this.frame()
+    if (figure.parentElement !== this) this.replaceChildren(figure)
+    legend.replaceChildren(...this.legendItems())
+    if (label === '') scroll.removeAttribute('aria-label')
+    else scroll.setAttribute('aria-label', label)
+    const previous = scroll.querySelector(':scope > svg')
+    const next = this.chart(label)
+    if (previous) previous.replaceWith(next)
+    else scroll.append(next)
+  }
+
+  private frame(): { figure: HTMLElement, legend: HTMLUListElement, scroll: HTMLDivElement } {
+    if (this.chartFigure && this.chartLegend && this.chartScroll) {
+      return { figure: this.chartFigure, legend: this.chartLegend, scroll: this.chartScroll }
+    }
     const figure = document.createElement('figure')
     figure.className = 'ds-bar-chart'
+    const legend = document.createElement('ul')
+    legend.className = 'ds-bar-chart__legend'
     const scroll = document.createElement('div')
     scroll.className = 'ds-bar-chart__scroll'
     // Kept at its natural size (axis text never shrinks): a narrow screen scrolls it, by keyboard too.
     scroll.setAttribute('tabindex', '0')
     scroll.setAttribute('role', 'group')
-    if (label !== '') scroll.setAttribute('aria-label', label)
-    scroll.append(this.chart(label))
-    figure.append(this.legend(), scroll)
-    this.replaceChildren(figure)
+    figure.append(legend, scroll)
+    this.chartFigure = figure
+    this.chartLegend = legend
+    this.chartScroll = scroll
+    return { figure, legend, scroll }
   }
 
-  private legend(): HTMLUListElement {
+  private legendItems(): HTMLLIElement[] {
     const names = (this.getAttribute('series') ?? '').split('|').map(s => s.trim())
-    const list = document.createElement('ul')
-    list.className = 'ds-bar-chart__legend'
-    names.slice(0, 2).forEach((name, i) => {
+    return names.slice(0, 2).map((name, i) => {
       const swatch = document.createElement('span')
       swatch.className = `ds-bar-chart__swatch ds-bar-chart__swatch--${i + 1}`
       swatch.setAttribute('aria-hidden', 'true')
       const item = document.createElement('li')
       item.append(swatch, name)
-      list.append(item)
+      return item
     })
-    return list
   }
 
   private chart(label: string): SVGSVGElement {
