@@ -33,12 +33,15 @@ const sameChange = (a: PendingChange, b: PendingChange): boolean =>
 /**
  * Cancellations and corrections of this device, between the click and the projected state:
  * the queued ones (read again on every connection change and every state, so also found after a reload)
- * plus those sent from this screen until their outcome. An acknowledged one stays until the next state
- * (the ack arrives before the state: no flicker of the old row) — unless the last state already has it
+ * plus those sent from this screen until their outcome. An acknowledged one, or one that left the queue
+ * (also after a reload), stays until the next state (the ack arrives before the state: no flicker of the
+ * old row) — unless the last state already has it
  * (a replay acknowledged as a duplicate after a lost ack: no state follows); a refused one goes at once.
  */
 export class PendingChanges {
   private queued: PendingChange[] = []
+  /** Seen in the queue, then gone from it (acknowledged, or refused: `rejected` drops it) before the next state. */
+  private leftQueue: PendingChange[] = []
   private readonly sent = new Set<PendingChange>()
   private readonly acked = new Set<PendingChange>()
   /** Name of each registration of the last state (null: erased); null before any state. */
@@ -69,10 +72,16 @@ export class PendingChanges {
   rejected(change: PendingChange): void {
     for (const c of [...this.sent]) if (sameChange(c, change)) this.sent.delete(c)
     for (const c of [...this.acked]) if (sameChange(c, change)) this.acked.delete(c)
+    this.leftQueue = this.leftQueue.filter(c => !sameChange(c, change))
   }
 
+  /** The offline queue: a change that leaves it stays until the next state, like an acknowledged one. */
   setQueue(commands: ReadonlyArray<QueuedCommand>): void {
-    this.queued = queuedChanges(commands)
+    const next = queuedChanges(commands)
+    for (const c of this.queued) {
+      if (!next.some(n => sameChange(n, c)) && !this.inLastView(c)) this.leftQueue.push(c)
+    }
+    this.queued = next
   }
 
   /** A new projected state: the acknowledged changes are in it. */
@@ -83,12 +92,13 @@ export class PendingChanges {
     }
     this.names = names
     this.acked.clear()
+    this.leftQueue = []
   }
 
   /** The changes to show, oldest first, each kind once per registration (the latest one). */
   rows(): PendingChange[] {
     const rows = new Map<string, PendingChange>()
-    for (const c of [...this.queued, ...this.acked, ...this.sent]) {
+    for (const c of [...this.leftQueue, ...this.queued, ...this.acked, ...this.sent]) {
       const key = `${c.kind}:${c.registrationId}`
       rows.delete(key)
       rows.set(key, c)

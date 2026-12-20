@@ -374,12 +374,14 @@ describe('FestScreen › Programme', () => {
       expect(screen.toast).toHaveBeenCalledWith({ message: "Cet élément n'existe plus." })
     })
 
-    it('a cancellation found in the queue (after a reload) is marked until the queue no longer has it', () => {
+    it('a cancellation found in the queue (after a reload) stays marked until the next state, even once the queue no longer has it', () => {
       const screen = mount()
       screen.queue = [{ module: 'fest', action: 'CancelRegistration', payload: { activityId: 'tournoi', slotId: 'tournoi-sam-15', registrationId: 'r-noe' } }]
       expect(noeRow(screen)!.textContent).toContain('désinscription à envoyer')
       screen.queue = []
-      expect(noeRow(screen)!.textContent).not.toContain('à envoyer')
+      expect(noeRow(screen)!.textContent).toContain('désinscription à envoyer') // no brief return of the old row
+      screen.view = withoutNoe
+      expect(noeRow(screen)).toBeUndefined()
     })
 
     it('a queued cancellation refused after a reload (no promise): its row back to normal, « Noé non désinscrit·e : … »', () => {
