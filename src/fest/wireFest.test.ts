@@ -273,9 +273,10 @@ describe('wireFest › entry counter', () => {
 
 describe('wireFest › connection lost while the offline queue is replayed (real WsClient)', () => {
   const NOE = { id: 'r-noe', personName: 'Noé' }
+  const LEA = { id: 'r-lea', personName: 'Léa' }
   const state = {
     activities: [{ id: 'a1', name: 'Tournoi', location: null, slots: [
-      { id: 's1', day: '2026-07-04', startTime: '15:00', endTime: '17:00', max: 10, registrations: [NOE] },
+      { id: 's1', day: '2026-07-04', startTime: '15:00', endTime: '17:00', max: 10, registrations: [NOE, LEA] },
     ] }],
     entries: [],
   }
@@ -293,7 +294,7 @@ describe('wireFest › connection lost while the offline queue is replayed (real
     localStorage.clear()
   })
 
-  /** Noé's « Corriger » and « Désinscrire » made offline; the network comes back, then drops in the middle of the replay. */
+  /** Léa's « Corriger » and Noé's « Désinscrire » made offline (a corrected row is locked until sent); the network comes back, then drops in the middle of the replay. */
   async function offlineThenDropMidReplay() {
     const { client, identify, reconnect } = fakeConnection()
     const { screen } = mount(client as unknown as FakeWs)
@@ -303,8 +304,8 @@ describe('wireFest › connection lost while the offline queue is replayed (real
     ws.drop()
     await vi.advanceTimersByTimeAsync(0)
 
-    byLabel(screen, 'Corriger Noé').click()
-    screen.querySelector<HTMLInputElement>('form input')!.value = 'Noémie'
+    byLabel(screen, 'Corriger Léa').click()
+    screen.querySelector<HTMLInputElement>('form input')!.value = 'Léane'
     ;[...screen.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Enregistrer')!.click()
     byLabel(screen, 'Désinscrire Noé').click()
     ;(screen.toast as ReturnType<typeof vi.fn>).mockClear()
