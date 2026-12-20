@@ -22,26 +22,19 @@ vi.mock('chart.js/auto', () => ({ default: MockChartClass }))
 
 import { FestAttendanceChart } from './FestAttendanceChart'
 import './FestAttendanceChart'
-import { EntryLog } from '../../domain/model/EntryLog'
 
 interface EntryBatch {
-  id: string
   timestamp: number
   adults: number
   children: number
-  families: number
 }
 
 interface LogLike {
   allBatches: EntryBatch[]
 }
 
-const logWithBatch = (adults: number, children: number, families: number = 0): LogLike => {
-  const log = EntryLog.create('edition-2024')
-  const sc = log.addSubCounter('test')
-  sc.addBatch({ adults, children, families })
-  return { allBatches: log.allBatches as unknown as EntryBatch[] }
-}
+const logWithBatch = (adults: number, children: number): LogLike =>
+  ({ allBatches: [{ timestamp: Date.now(), adults, children }] })
 
 describe('FestAttendanceChart', () => {
   let el: FestAttendanceChart

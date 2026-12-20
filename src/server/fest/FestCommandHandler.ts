@@ -9,20 +9,16 @@ import { AddSlotToActivity } from '../../fest/application/usecases/AddSlotToActi
 import { RegisterToActivity } from '../../fest/application/usecases/RegisterToActivity'
 import { CancelRegistration } from '../../fest/application/usecases/CancelRegistration'
 import { UpdateRegistration } from '../../fest/application/usecases/UpdateRegistration'
-import { AddSubCounter } from '../../fest/application/usecases/AddSubCounter'
-import { RemoveSubCounter } from '../../fest/application/usecases/RemoveSubCounter'
-import { RecordSubCounterEntries } from '../../fest/application/usecases/RecordSubCounterEntries'
-import { UpdateSubCounterBatch } from '../../fest/application/usecases/UpdateSubCounterBatch'
-import { DeleteSubCounterBatch } from '../../fest/application/usecases/DeleteSubCounterBatch'
+import { RecordEntry } from '../../fest/application/usecases/RecordEntry'
+import { CorrectEntry } from '../../fest/application/usecases/CorrectEntry'
+import { DeleteEntry } from '../../fest/application/usecases/DeleteEntry'
+import type { Entry } from '../../fest/domain/model/Entry'
 import { FestProjection } from './FestProjection'
 import { validateFestPayload } from './festPayloads'
-import { CURRENT_EDITION } from '../../shared/edition'
-import { ActivityId, FestSlotId, EntryId, RegistrationId, EditionId } from '../../shared/types'
+import { ActivityId, FestSlotId, EntryId, RegistrationId } from '../../shared/types'
 import type { Actor } from '../auth/domain/Actor'
 import type { EventEffects } from '../EventStore'
 import { ValidationError } from '../../fest/domain/errors/ValidationError'
-
-const EDITION_ID: EditionId = CURRENT_EDITION.id
 
 interface TimeWindow {
   day: string
@@ -50,29 +46,16 @@ interface Registration {
   id: RegistrationId
 }
 
-interface Batch {
-  id: string
-  adults: number
-  children: number
-  families: number
-  timestamp: number
-}
-
-interface SubCounter {
-  id: string
-  label: string
-  batches: Batch[]
-}
-
-interface EntryLog {
-  id: EntryId
-  editionId: string
-  subCounters: SubCounter[]
-}
-
 interface FestState {
   activities: Activity[]
-  entryLog: EntryLog | null
+  entries: Entry[]
+}
+
+/** Reads the handler needs from outside the Fest projection; built by CommandDispatcher. */
+interface FestPorts {
+  editionDays(): readonly string[]
+  /** Time of the last Fest reset (ms since the epoch), null if never reset. */
+  lastFestResetAt(): number | null
 }
 
 type FestDomainEvent = {
@@ -95,11 +78,9 @@ type AddSlotToActivityPayload = { activityId: ActivityId; day: string; startTime
 type RegisterToActivityPayload = { activityId: ActivityId; slotId: FestSlotId; registrationId: RegistrationId; personName: string }
 type CancelRegistrationPayload = { activityId: ActivityId; slotId: FestSlotId; registrationId: RegistrationId }
 type UpdateRegistrationPayload = { activityId: ActivityId; slotId: FestSlotId; registrationId: RegistrationId; personName: string }
-type AddSubCounterPayload = { label: string }
-type RemoveSubCounterPayload = { subCounterId: string }
-type RecordSubCounterEntriesPayload = { subCounterId: string; adults: number; children: number; families: number }
-type UpdateSubCounterBatchPayload = { subCounterId: string; batchId: string; adults: number; children: number; families: number }
-type DeleteSubCounterBatchPayload = { subCounterId: string; batchId: string }
+type RecordEntryPayload = { entryId: EntryId; adults: number; children: number; recordedAt: number }
+type CorrectEntryPayload = { entryId: EntryId; adults: number; children: number }
+type DeleteEntryPayload = { entryId: EntryId }
 
 /**
  * Handles commands for the Fest module
@@ -117,24 +98,22 @@ export const FEST_ACTIONS = [
   'RegisterToActivity',
   'CancelRegistration',
   'UpdateRegistration',
-  'AddSubCounter',
-  'RemoveSubCounter',
-  'RecordSubCounterEntries',
-  'UpdateSubCounterBatch',
-  'DeleteSubCounterBatch',
+  'RecordEntry',
+  'CorrectEntry',
+  'DeleteEntry',
 ] as const
 
 export class FestCommandHandler {
   readonly #projection: FestProjection
 
-  readonly #crew: { editionDays(): readonly string[] }
+  readonly #ports: FestPorts
 
-  /** Time of the command (promotions are stamped with it); injected for tests. */
+  /** Server time of the command (promotions are stamped with it, click times bounded by it); injected for tests. */
   readonly #now: () => string
 
-  constructor(projection: FestProjection, crew: { editionDays(): readonly string[] }, now: () => string = () => new Date().toISOString()) {
+  constructor(projection: FestProjection, ports: FestPorts, now: () => string = () => new Date().toISOString()) {
     this.#projection = projection
-    this.#crew = crew
+    this.#ports = ports
     this.#now = now
   }
 
@@ -162,7 +141,7 @@ export class FestCommandHandler {
         if (!activity) throw new Error(`Activity not found: ${p.activityId}`)
         return new UpdateSlotInActivity().execute({
           activity, slotId: p.slotId, day: p.day, startTime: p.startTime, endTime: p.endTime,
-          min: p.min, max: p.max, editionDays: this.#crew.editionDays(), now: this.#now(),
+          min: p.min, max: p.max, editionDays: this.#ports.editionDays(), now: this.#now(),
         })
       }
 
@@ -196,7 +175,7 @@ export class FestCommandHandler {
         const p = payload as AddSlotToActivityPayload
         const activity = state.activities.find((a) => a.id === p.activityId)
         if (!activity) throw new Error(`Activity not found: ${p.activityId}`)
-        return new AddSlotToActivity().execute({ activity, day: p.day, startTime: p.startTime, endTime: p.endTime, min: p.min ?? null, max: p.max ?? null, editionDays: this.#crew.editionDays() })
+        return new AddSlotToActivity().execute({ activity, day: p.day, startTime: p.startTime, endTime: p.endTime, min: p.min ?? null, max: p.max ?? null, editionDays: this.#ports.editionDays() })
       }
 
       case 'RegisterToActivity': {
@@ -227,31 +206,21 @@ export class FestCommandHandler {
         return { ...event, effects: { setNames: [{ registrationId: p.registrationId, name: p.personName.trim() }] } }
       }
 
-      case 'AddSubCounter':
-        return new AddSubCounter().execute({ entryLog: state.entryLog, label: (payload as AddSubCounterPayload).label, editionId: EDITION_ID })
-
-      case 'RemoveSubCounter': {
-        if (!state.entryLog) throw new Error('No entry log found')
-        return new RemoveSubCounter().execute({ entryLog: state.entryLog, subCounterId: (payload as RemoveSubCounterPayload).subCounterId })
+      case 'RecordEntry': {
+        const p = payload as RecordEntryPayload
+        return new RecordEntry().execute({
+          entries: state.entries, entryId: p.entryId, adults: p.adults, children: p.children, recordedAt: p.recordedAt,
+          now: Date.parse(this.#now()), lastResetAt: this.#ports.lastFestResetAt(),
+        })
       }
 
-      case 'RecordSubCounterEntries': {
-        if (!state.entryLog) throw new Error('No entry log found')
-        const p = payload as RecordSubCounterEntriesPayload
-        return new RecordSubCounterEntries().execute({ entryLog: state.entryLog, subCounterId: p.subCounterId, adults: p.adults, children: p.children, families: p.families })
+      case 'CorrectEntry': {
+        const p = payload as CorrectEntryPayload
+        return new CorrectEntry().execute({ entries: state.entries, entryId: p.entryId, adults: p.adults, children: p.children })
       }
 
-      case 'UpdateSubCounterBatch': {
-        if (!state.entryLog) throw new Error('No entry log found')
-        const p = payload as UpdateSubCounterBatchPayload
-        return new UpdateSubCounterBatch().execute({ entryLog: state.entryLog, subCounterId: p.subCounterId, batchId: p.batchId, adults: p.adults, children: p.children, families: p.families })
-      }
-
-      case 'DeleteSubCounterBatch': {
-        if (!state.entryLog) throw new Error('No entry log found')
-        const p = payload as DeleteSubCounterBatchPayload
-        return new DeleteSubCounterBatch().execute({ entryLog: state.entryLog, subCounterId: p.subCounterId, batchId: p.batchId })
-      }
+      case 'DeleteEntry':
+        return new DeleteEntry().execute({ entries: state.entries, entryId: (payload as DeleteEntryPayload).entryId })
 
       default:
         throw new Error(`Unknown action: ${action}`)

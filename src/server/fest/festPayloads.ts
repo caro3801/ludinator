@@ -35,9 +35,10 @@ const SHAPES: Readonly<Record<string, Readonly<Record<string, Rule>>>> = {
   RegisterToActivity: { activityId: id, slotId: id, registrationId: clientId, personName },
   CancelRegistration: { activityId: id, slotId: id, registrationId: id },
   UpdateRegistration: { activityId: id, slotId: id, registrationId: id, personName },
-  RecordSubCounterEntries: { subCounterId: id, adults: count, children: count, families: count },
-  UpdateSubCounterBatch: { subCounterId: id, batchId: id, adults: count, children: count, families: count },
-  DeleteSubCounterBatch: { subCounterId: id, batchId: id },
+  /** `recordedAt`: time of the click on the phone, ms since the epoch (the range is the domain's rule). */
+  RecordEntry: { entryId: clientId, adults: count, children: count, recordedAt: count },
+  CorrectEntry: { entryId: clientId, adults: count, children: count },
+  DeleteEntry: { entryId: clientId },
 }
 
 /** Throws BadRequestError when the payload of a staff-runnable action is malformed. */

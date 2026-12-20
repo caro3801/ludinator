@@ -128,6 +128,17 @@ export class EventStore {
   }
 
   /**
+   * When the last reset of a module happened (ISO), null if never: the same reset row
+   * `replayModuleSinceLastReset` starts after (append order, not the clock).
+   */
+  lastResetAt(module: string): string | null {
+    const row = this.#db
+      .query(`SELECT occurred_at FROM events WHERE rowid = (SELECT MAX(rowid) FROM events WHERE module = 'admin' AND type = 'ModuleResetInitiated' AND json_extract(payload, '$.module') = ?)`)
+      .get(module) as { occurred_at: string } | null
+    return row?.occurred_at ?? null
+  }
+
+  /**
    * The events of a module appended after its last reset, in append order (rowid): snapshot events must
    * replay in the order they were computed, whatever the server clock did. "After" is append order too.
    */

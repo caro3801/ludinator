@@ -22,7 +22,7 @@ const slot = (id: string, activityId: string, day: string, startTime: string, en
 }
 
 export const fixtureFest: FestView = {
-  entryLog: null,
+  entries: [],
   activities: [
     {
       id: 'tournoi', name: 'Tournoi', location: 'Grande tente',

@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { FestCommandHandler } from './FestCommandHandler'
 import { FestProjection } from './FestProjection'
 import { EventStore } from '../EventStore'
-import { CURRENT_EDITION } from '../../shared/edition'
 import { BadRequestError } from '../BadRequestError'
 import type { Actor } from '../auth/domain/Actor'
 import { CommandDispatcher } from '../CommandDispatcher'
@@ -23,7 +22,7 @@ describe('FestCommandHandler', () => {
     store = new EventStore(':memory:')
     projection = new FestProjection(store)
     editionDays = ['2026-07-04'] // a samedi
-    handler = new FestCommandHandler(projection, { editionDays: () => editionDays })
+    handler = new FestCommandHandler(projection, { editionDays: () => editionDays, lastFestResetAt: () => null })
   })
 
   it('CreateActivity returns ActivityCreated', () => {
@@ -94,23 +93,6 @@ describe('FestCommandHandler', () => {
     })
   })
 
-  it('AddSubCounter on an empty state creates the entry log for the current edition', () => {
-    expect(projection.rebuild().entryLog).toBeNull()
-    const event = handler.execute('AddSubCounter', { label: 'Samedi' }, ADMIN)
-    expect((event.payload as { editionId: string }).editionId).toBe(CURRENT_EDITION.id)
-  })
-
-  it('AddSubCounter creates a new log when none exists', () => {
-    const event = handler.execute('AddSubCounter', { label: 'Samedi' }, ADMIN)
-    expect(event.type).toBe('SubCounterAdded')
-    expect((event.payload as { subCounters: { label: string }[] }).subCounters[0].label).toBe('Samedi')
-  })
-
-  it('RecordSubCounterEntries throws when no entry log', () => {
-    expect(() => handler.execute('RecordSubCounterEntries', { subCounterId: 'x', adults: 1, children: 0, families: 0 }, ADMIN))
-      .toThrow('No entry log found')
-  })
-
   it('full activity flow: create, add slot, register', () => {
     const actEvent = handler.execute('CreateActivity', { name: 'Quiz' }, ADMIN)
     store.append({ ...actEvent, id: '1', occurredAt: new Date().toISOString() })
@@ -132,17 +114,6 @@ describe('FestCommandHandler', () => {
     expect(regEvent.effects).toEqual({ setNames: [{ registrationId: 'r-1', name: 'Alice' }] })
   })
 
-  it('full entry log flow: add sub-counter, record entries', () => {
-    const addEvent = handler.execute('AddSubCounter', { label: 'Samedi' }, ADMIN)
-    store.append({ ...addEvent, id: '1', occurredAt: new Date().toISOString() })
-
-    const state1 = projection.rebuild()
-    const subCounterId = state1.entryLog!.subCounters[0].id
-    const recordEvent = handler.execute('RecordSubCounterEntries', { subCounterId, adults: 5, children: 2, families: 0 }, ADMIN)
-    expect(recordEvent.type).toBe('EntriesRecorded')
-    expect((recordEvent.payload as { subCounters: { batches: { adults: number }[] }[] }).subCounters[0].batches[0].adults).toBe(5)
-  })
-
   it('throws on unknown action', () => {
     expect(() => handler.execute('UnknownAction', {}, ADMIN)).toThrow('Unknown action')
   })
@@ -150,8 +121,79 @@ describe('FestCommandHandler', () => {
   it('a malformed staff payload throws BadRequestError before reaching the domain', () => {
     expect(() => handler.execute('RegisterToActivity', { activityId: 'a', slotId: 's', registrationId: 'r', personName: 'x'.repeat(101) }, ADMIN))
       .toThrow(BadRequestError)
-    expect(() => handler.execute('RecordSubCounterEntries', { subCounterId: 'sc', adults: -1, children: 0, families: 0 }, ADMIN))
+    expect(() => handler.execute('RecordEntry', { entryId: 'e-1', adults: -1, children: 0, recordedAt: 0 }, ADMIN))
       .toThrow(BadRequestError)
+  })
+
+  describe('entry counter: one group per click, click time bounded by the server', () => {
+    const T = Date.UTC(2026, 6, 4, 14, 32)
+    const MINUTE = 60_000
+    let resetAt: number | null
+    let seq: number
+
+    beforeEach(() => {
+      resetAt = null
+      seq = 0
+      handler = new FestCommandHandler(projection, { editionDays: () => editionDays, lastFestResetAt: () => resetAt }, () => new Date(T).toISOString())
+    })
+
+    const run = (action: string, payload: unknown): void => {
+      const { effects, ...event } = handler.execute(action, payload, ADMIN)
+      seq++
+      store.append({ ...event, id: `cmd-${seq}` }, effects)
+    }
+    const record = (entryId: string, recordedAt: number, adults = 2, children = 1): void =>
+      run('RecordEntry', { entryId, adults, children, recordedAt })
+    const entries = () => projection.rebuild().entries
+
+    it('RecordEntry adds the group to the projected entries', () => {
+      record('e-1', T)
+      expect(entries()).toEqual([{ id: 'e-1', adults: 2, children: 1, recordedAt: T }])
+    })
+
+    it('refuses an empty group and counts out of range; a non-integer count is a bad request', () => {
+      expect(() => record('e-1', T, 0, 0)).toThrow('An entry counts at least one person')
+      expect(() => record('e-1', T, 100, 0)).toThrow('Counts must be integers from 0 to 99')
+      expect(() => record('e-1', T, 1.5, 0)).toThrow(BadRequestError)
+      expect(() => record('e-1', T, 1.5, 0)).toThrow('bad-request')
+      expect(entries()).toEqual([])
+    })
+
+    it('a phone 2 hours ahead: the entry counts at the server time; 4 minutes ahead is kept', () => {
+      record('ahead', T + 120 * MINUTE)
+      record('close', T + 4 * MINUTE)
+      expect(entries().map(e => [e.id, e.recordedAt])).toEqual([['ahead', T], ['close', T + 4 * MINUTE]])
+    })
+
+    it('a click before the last fest reset is refused and nothing is stored', () => {
+      const R = T - 30 * MINUTE
+      resetAt = R
+      expect(() => record('stale', R - 1)).toThrow('Entry recorded before the last reset')
+      expect(store.replayModule('fest')).toEqual([])
+      record('fresh', R)
+      expect(entries().map(e => e.id)).toEqual(['fresh'])
+    })
+
+    it('another command carrying a known entryId is refused', () => {
+      record('e-1', T)
+      expect(() => record('e-1', T + MINUTE, 1, 0)).toThrow('Entry already exists')
+      expect(entries()).toHaveLength(1)
+    })
+
+    it('two successive corrections: the last one arrived wins', () => {
+      record('e-1', T)
+      run('CorrectEntry', { entryId: 'e-1', adults: 3, children: 0 })
+      run('CorrectEntry', { entryId: 'e-1', adults: 1, children: 4 })
+      expect(entries()).toEqual([{ id: 'e-1', adults: 1, children: 4, recordedAt: T }])
+    })
+
+    it('a deleted entry can no longer be corrected nor deleted', () => {
+      record('e-1', T)
+      run('DeleteEntry', { entryId: 'e-1' })
+      expect(entries()).toEqual([])
+      expect(() => run('CorrectEntry', { entryId: 'e-1', adults: 1, children: 0 })).toThrow('Entry not found')
+      expect(() => run('DeleteEntry', { entryId: 'e-1' })).toThrow('Entry not found')
+    })
   })
 
   describe('registrations: names outside the journal, waitlist, automatic promotion', () => {
@@ -163,7 +205,7 @@ describe('FestCommandHandler', () => {
       dbPath = join(tmpdir(), `ludinator-fest-${crypto.randomUUID()}.db`)
       store = new EventStore(dbPath)
       projection = new FestProjection(store)
-      handler = new FestCommandHandler(projection, { editionDays: () => editionDays }, () => NOW)
+      handler = new FestCommandHandler(projection, { editionDays: () => editionDays, lastFestResetAt: () => null }, () => NOW)
       seq = 0
     })
 
@@ -338,7 +380,7 @@ describe('FestCommandHandler', () => {
     let seq: number
 
     beforeEach(() => {
-      handler = new FestCommandHandler(projection, { editionDays: () => editionDays }, () => NOW)
+      handler = new FestCommandHandler(projection, { editionDays: () => editionDays, lastFestResetAt: () => null }, () => NOW)
       seq = 0
     })
 

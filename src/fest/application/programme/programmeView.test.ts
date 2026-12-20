@@ -112,11 +112,10 @@ describe('programmeView', () => {
 
 describe('toFestView', () => {
   it('tolerates old snapshots and missing fields', () => {
-    expect(toFestView(undefined)).toEqual({ activities: [], entryLog: undefined })
-    const view = toFestView({ entryLog: { x: 1 }, activities: [{ id: 'a', name: 'A', slots: [
+    expect(toFestView(undefined)).toEqual({ activities: [], entries: [] })
+    const view = toFestView({ activities: [{ id: 'a', name: 'A', slots: [
       { id: 's', window: { day: 'samedi', startTime: '10:00', endTime: '11:00' }, minParticipants: 2, maxParticipants: 5 },
     ] }] })
-    expect(view.entryLog).toEqual({ x: 1 })
     expect(view.activities[0].location).toBeNull()
     expect(view.activities[0].slots[0]).toMatchObject({
       activityId: 'a', day: 'samedi', startTime: '10:00', endTime: '11:00', min: 2, max: 5,

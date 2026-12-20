@@ -24,7 +24,7 @@
 - **Jamais hors du design system** pour le nouveau code ; l'ancien graphique (`fest-attendance-chart`) reste tel quel jusqu'au plan 3, avec le `<link>` CSS Bootstrap de `fest.html`.
 - Compteur **hors ligne** : `RecordEntry`, `CorrectEntry`, `DeleteEntry` partent par `ws.send` (file). Les totaux affichés incluent les saisies en file.
 - Une saisie : `adults` et `children` entiers de 0 à 99, **au moins 1 personne** ; défaut 1 adulte, 0 enfant.
-- Heure du clic : `recordedAt` en millisecondes depuis l'époque, choisie au clic. Plus de **5 minutes** dans le futur par rapport au serveur → remplacée par l'heure du serveur. Antérieure à la dernière réinitialisation de Fest → refusée.
+- Heure du clic : `recordedAt` en millisecondes depuis l'époque, choisie au clic. D'abord, sur l'heure du téléphone : antérieure à la dernière réinitialisation de Fest → refusée. Ensuite seulement : plus de **5 minutes** dans le futur ou plus de **12 heures** dans le passé par rapport au serveur → remplacée par l'heure du serveur (décision du 2026-12-20).
 - Les 3 dernières saisies sont **celles de toute l'accueil** (tous comptes) ; n'importe qui peut les corriger ou les supprimer.
 - Boutons −/+ : `<ds-stepper>` (cibles `--target-large`, ≥ 52 px). WCAG 2.2 AA, deux thèmes, axe sans violation ; boutons indisponibles en `aria-disabled`.
 - Textes français exacts tels que fixés ici ; tutoiement.
@@ -50,8 +50,8 @@
 - `EventStore.lastResetAt(module: string): string | null` (ISO de la dernière `ModuleResetInitiated` du module).
 - `FestCommandHandler` reçoit un troisième port `clock: { now(): number; lastFestResetAt(): number | null }` (construit par `CommandDispatcher` ; tests : horloge fixe).
 - `RecordEntry { entryId, adults, children, recordedAt }` → `EntryRecorded { entryId, adults, children, recordedAt }` (`aggregateId: 'entries'`) :
-  - `recordedAt > now + 300 000` → `recordedAt = now` ;
-  - `recordedAt < lastFestResetAt` → `ValidationError('Entry recorded before the last reset')` ;
+  - d'abord, sur l'heure du téléphone (non bornée) : `recordedAt < lastFestResetAt` → `ValidationError('Entry recorded before the last reset')` ;
+  - puis `recordedAt > now + 300 000` (`MAX_CLOCK_AHEAD_MS`) ou `recordedAt < now − 43 200 000` (`MAX_CLOCK_BEHIND_MS`, 12 h ; décision du 2026-12-20) → `recordedAt = now` ;
   - `entryId` déjà connu → `ValidationError('Entry already exists')`.
 - `CorrectEntry { entryId, adults, children }` → `EntryCorrected` ; inconnue → `ValidationError('Entry not found')`.
 - `DeleteEntry { entryId }` → `EntryDeleted` ; inconnue → `ValidationError('Entry not found')`.
@@ -62,7 +62,7 @@
 - [ ] **Step 1: Tests**
   - `RecordEntry { entryId:'e-1', adults:2, children:1, recordedAt: T }` → projection `entries[0]` = `{ id:'e-1', adults:2, children:1, recordedAt:T }` ;
   - `adults:0, children:0` → refus ; `adults:100` → refus ; `adults:1.5` → `bad-request` ;
-  - horloge `now = T`, `recordedAt = T + 2 h` → enregistrée à `T` ; `T + 4 min` → gardée ;
+  - horloge `now = T`, `recordedAt = T + 2 h` → enregistrée à `T` ; `T + 4 min` → gardée ; `T − 12 h` → gardée ; `T − 12 h − 1 ms` ou `0` sans réinitialisation → enregistrée à `T` ; réinitialisation à `T − 10 h`, `recordedAt = T − 20 h` (ou `0`) → refus ; réinitialisation à `T − 30 h`, `recordedAt = T − 20 h` → enregistrée à `T` ;
   - réinitialisation de Fest à `R`, `recordedAt = R − 1` → refus « Entry recorded before the last reset », journal inchangé ;
   - même commande rejouée (même id d'événement) → refus, une seule saisie ; autre commande avec le même `entryId` → « Entry already exists » ;
   - deux `CorrectEntry` successifs → la projection garde le second ;
@@ -121,7 +121,7 @@
   - deux `<ds-stepper>` « Adultes » (value 1) et « Enfants » (value 0), min 0, max 99 ;
   - bouton primaire « Valider l'entrée · N pers. » (N = adultes + enfants) ; N = 0 → `aria-disabled` et texte « Ajoute au moins une personne. » sous les steppers ;
   - validation : `entryId = generateId()`, `send('RecordEntry', { entryId, adults, children, recordedAt: now() })`, steppers remis à 1 / 0, focus sur « Adultes » ; toast « Entrée enregistrée · 3 pers. » avec « Annuler » → `send('DeleteEntry', { entryId })` ;
-  - `h2` « Dernières saisies » ; liste des 3 `latest` « 14:32 · 2 adultes, 1 enfant » (+ « à envoyer » si `queued`), boutons « Modifier » (`aria-label` « Modifier la saisie de 14:32 ») et « Supprimer » ; « Modifier » ouvre sur la ligne deux steppers préremplis + « Enregistrer » / « Annuler » → `CorrectEntry` ; « Supprimer » = suppression différée (`PendingDeletions`, toast « Saisie supprimée » + « Annuler ») ;
+  - `h2` « Dernières saisies » ; liste des 3 `latest` « 14:32 · 2 adultes, 1 enfant » (+ « à envoyer » si `queued`), boutons « Modifier » (`aria-label` « Modifier la saisie de 14:32 · 2 adultes, 1 enfant ») et « Supprimer » (`aria-label` « Supprimer la saisie de 14:32 · 2 adultes, 1 enfant ») : l'heure et le groupe, car plusieurs groupes peuvent entrer dans la même minute (WCAG 2.4.6) ; « Modifier » ouvre sur la ligne (titre « Saisie de 14:32 · 2 adultes, 1 enfant ») deux steppers préremplis nommés à part de ceux du formulaire (« Adultes (saisie de 14:32) », « Enfants (saisie de 14:32) » : jamais deux « Augmenter Adultes » sur la page) + « Enregistrer » / « Annuler » → `CorrectEntry` ; « Supprimer » = suppression différée (`PendingDeletions`, toast « Saisie supprimée » + « Annuler ») ;
   - liste vide → « Aucune saisie pour l'instant. ».
 - `wireFest` : `counter.send = (a, p) => ws.send('fest', a, p)` ; relit `pendingCommands` à chaque `onConnectionChange` et à chaque état ; un refus de `RecordEntry` en file → toast `festRefusalMessage` (une seule fois par refus).
 

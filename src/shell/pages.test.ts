@@ -68,14 +68,7 @@ describe('page modules', () => {
       expect(source).not.toContain('new WsClient')
       expect(source).not.toMatch(/\.connection = ws/)
     })
-
   }
-
-  // crew.ts only wires the planning screen: the edition comes from the shell and the server state.
-  // fest.ts only wires the Fest screen: the legacy counter takes the edition from the single constant.
-  it('src/fest/wireLegacyEntries.ts uses the single edition constant', () => {
-    expect(read('src/fest/wireLegacyEntries.ts')).toMatch(/import \{ CURRENT_EDITION \} from '[./]+shared\/edition'/)
-  })
 })
 
 describe('single edition constant', () => {

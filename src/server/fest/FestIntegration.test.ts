@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
 import { EventStore } from '../EventStore'
 import { CommandDispatcher } from '../CommandDispatcher'
 import { ServerWebSocket, Server } from 'bun'
@@ -51,14 +51,15 @@ describe('Fest integration', () => {
 
   it('sends initial fest snapshot on connection', async () => {
     const ws3 = new WebSocket(`ws://localhost:${server.port}`)
-    const snapshot = await new Promise<{ activities: unknown[], entryLog: unknown }>(resolve => {
+    const snapshot = await new Promise<{ activities: unknown[], entries: unknown[] }>(resolve => {
       ws3.onmessage = ({ data }) => {
         const msg = JSON.parse(data as string)
         if (msg.type === 'state' && msg.module === 'fest') resolve(msg.data)
       }
     })
     expect(snapshot.activities).toEqual([])
-    expect(snapshot.entryLog).toBeNull()
+    expect(snapshot.entries).toEqual([])
+    expect(snapshot).not.toHaveProperty('entryLog')
     ws3.close()
   })
 
@@ -142,31 +143,6 @@ describe('Fest integration', () => {
     ])
   })
 
-  it('entry log flow: add sub-counter and record entries', async () => {
-    const subCounterStatePromise = new Promise<{ entryLog: { subCounters: { id: string }[] } | null }>(resolve => {
-      ws1.addEventListener('message', ({ data }) => {
-        const msg = JSON.parse(data as string)
-        if (msg.type === 'state' && msg.module === 'fest' && msg.data.entryLog?.subCounters?.length > 0) resolve(msg.data)
-      })
-    })
-    ws1.send(JSON.stringify({ id: 'cmd-4', module: 'fest', action: 'AddSubCounter', payload: { label: 'Samedi' } }))
-    await subCounterStatePromise
-
-    const state = dispatcher.snapshots().find(s => s.module === 'fest')!.data as { entryLog: { subCounters: { id: string }[] } }
-    const subCounterId = state.entryLog.subCounters[0].id
-
-    const entriesStatePromise = new Promise<{ entryLog: { subCounters: { batches: { adults: number }[] }[] } }>(resolve => {
-      ws1.addEventListener('message', ({ data }) => {
-        const msg = JSON.parse(data as string)
-        if (msg.type === 'state' && msg.module === 'fest' && msg.data.entryLog?.subCounters[0]?.batches?.length > 0) resolve(msg.data)
-      })
-    })
-    ws1.send(JSON.stringify({ id: 'cmd-5', module: 'fest', action: 'RecordSubCounterEntries', payload: { subCounterId, adults: 5, children: 2, families: 0 } }))
-    const finalState = await entriesStatePromise
-
-    expect(finalState.entryLog.subCounters[0].batches[0].adults).toBe(5)
-  })
-
   it('validation error returns ok:false ack', async () => {
     const ackPromise = new Promise<{ ok: boolean, error?: string }>(resolve => {
       ws1.addEventListener('message', ({ data }) => {
@@ -179,5 +155,81 @@ describe('Fest integration', () => {
 
     expect(ack.ok).toBe(false)
     expect(ack.error).toBeDefined()
+  })
+})
+
+describe('Fest integration: entry counter through the dispatcher', () => {
+  const STAFF = { id: 'staff-1', role: 'staff' } as const
+  let store: EventStore
+  let dispatcher: CommandDispatcher
+  let sent: { id: string; ok: boolean; duplicate?: boolean; error?: string }[]
+  const ws = { send: (m: string) => { sent.push(JSON.parse(m)) } }
+  const entries = () => (dispatcher.snapshots().find(s => s.module === 'fest')!.data as { entries: { id: string }[] }).entries
+  const recordEntry = (id: string, entryId: string, recordedAt: number) =>
+    dispatcher.handle(ws, { id, module: 'fest', action: 'RecordEntry', payload: { entryId, adults: 2, children: 1, recordedAt } }, [], STAFF)
+
+  beforeEach(() => {
+    store = new EventStore(':memory:')
+    dispatcher = new CommandDispatcher(store)
+    sent = []
+  })
+
+  it('an old sub-counter command still waiting in a queue is refused, nothing is recorded', async () => {
+    const journal = store.replayModule('fest').length
+    await dispatcher.handle(ws, { id: 'old-1', module: 'fest', action: 'RecordSubCounterEntries', payload: { subCounterId: 's', adults: 1, children: 0, families: 0 } }, [], STAFF)
+    expect(sent).toEqual([{ id: 'old-1', ok: false, error: 'Unknown action: RecordSubCounterEntries' }])
+    expect(store.replayModule('fest')).toHaveLength(journal)
+  })
+
+  it('the same command replayed (same id) is an idempotent success: one entry', async () => {
+    const at = Date.now()
+    await recordEntry('queued-1', 'e-1', at)
+    await recordEntry('queued-1', 'e-1', at)
+    expect(sent).toEqual([{ id: 'queued-1', ok: true }, { id: 'queued-1', ok: true, duplicate: true }])
+    expect(entries()).toEqual([{ id: 'e-1', adults: 2, children: 1, recordedAt: at }])
+  })
+
+  it('another command with the same entryId is refused: Entry already exists', async () => {
+    const at = Date.now()
+    await recordEntry('cmd-a', 'e-1', at)
+    await recordEntry('cmd-b', 'e-1', at)
+    expect(sent[1]).toEqual({ id: 'cmd-b', ok: false, error: 'Entry already exists' })
+    expect(entries()).toHaveLength(1)
+  })
+
+  it('a phone offline since the rehearsal: its entries clicked before the fest reset are refused, the journal is unchanged', async () => {
+    const rehearsal = Date.now() - 3_600_000
+    await recordEntry('rehearsal-1', 'r-1', rehearsal)
+    const resetAt = new Date(Date.now() - 60_000)
+    store.resetModule('fest', { id: 'reset-1', module: 'admin', type: 'ModuleResetInitiated', aggregateId: null, payload: { module: 'fest' }, occurredAt: resetAt.toISOString() })
+    const journal = store.replayModule('fest').length
+
+    await recordEntry('stale-1', 'r-2', resetAt.getTime() - 1)
+    expect(sent.at(-1)).toEqual({ id: 'stale-1', ok: false, error: 'Entry recorded before the last reset' })
+    expect(store.replayModule('fest')).toHaveLength(journal)
+    expect(entries()).toEqual([])
+
+    await recordEntry('fresh-1', 'f-1', resetAt.getTime())
+    expect(entries().map(e => e.id)).toEqual(['f-1'])
+  })
+
+  it('a click time more than 12 hours behind the server is recorded at the server time', async () => {
+    const before = Date.now()
+    await recordEntry('old-clock-1', 'e-1', before - 13 * 3_600_000)
+    expect(sent.at(-1)).toEqual({ id: 'old-clock-1', ok: true })
+    const [entry] = entries() as unknown as { recordedAt: number }[]
+    expect(entry.recordedAt).toBeGreaterThanOrEqual(before)
+    expect(entry.recordedAt).toBeLessThanOrEqual(Date.now())
+  })
+
+  it('a rehearsal entry queued more than 12 hours before a fest reset is refused, not counted at the server time', async () => {
+    const resetAt = new Date(Date.now() - 10 * 3_600_000)
+    store.resetModule('fest', { id: 'reset-1', module: 'admin', type: 'ModuleResetInitiated', aggregateId: null, payload: { module: 'fest' }, occurredAt: resetAt.toISOString() })
+    const journal = store.replayModule('fest').length
+
+    await recordEntry('rehearsal-1', 'r-1', Date.now() - 20 * 3_600_000)
+    expect(sent.at(-1)).toEqual({ id: 'rehearsal-1', ok: false, error: 'Entry recorded before the last reset' })
+    expect(store.replayModule('fest')).toHaveLength(journal)
+    expect(entries()).toEqual([])
   })
 })

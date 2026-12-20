@@ -7,12 +7,6 @@ interface ActivityPayload {
   slots: unknown[]
 }
 
-interface EntryLogPayload {
-  id: EntryId
-  editionId: string
-  subCounters: unknown[]
-}
-
 export class ActivityCreated {
   readonly type = 'ActivityCreated'
   readonly module = 'fest'
@@ -111,76 +105,6 @@ export class RegistrationCancelled {
   }
 }
 
-export class SubCounterAdded {
-  readonly type = 'SubCounterAdded'
-  readonly module = 'fest'
-  readonly aggregateId: EntryId
-  readonly payload: EntryLogPayload
-  readonly occurredAt: string
-
-  constructor({ entryLog, occurredAt = new Date().toISOString() }: { entryLog: EntryLogPayload; occurredAt?: string }) {
-    this.aggregateId = entryLog.id
-    this.payload = entryLog
-    this.occurredAt = occurredAt
-  }
-}
-
-export class SubCounterRemoved {
-  readonly type = 'SubCounterRemoved'
-  readonly module = 'fest'
-  readonly aggregateId: EntryId
-  readonly payload: EntryLogPayload
-  readonly occurredAt: string
-
-  constructor({ entryLog, occurredAt = new Date().toISOString() }: { entryLog: EntryLogPayload; occurredAt?: string }) {
-    this.aggregateId = entryLog.id
-    this.payload = entryLog
-    this.occurredAt = occurredAt
-  }
-}
-
-export class EntriesRecorded {
-  readonly type = 'EntriesRecorded'
-  readonly module = 'fest'
-  readonly aggregateId: EntryId
-  readonly payload: EntryLogPayload
-  readonly occurredAt: string
-
-  constructor({ entryLog, occurredAt = new Date().toISOString() }: { entryLog: EntryLogPayload; occurredAt?: string }) {
-    this.aggregateId = entryLog.id
-    this.payload = entryLog
-    this.occurredAt = occurredAt
-  }
-}
-
-export class SubCounterBatchUpdated {
-  readonly type = 'SubCounterBatchUpdated'
-  readonly module = 'fest'
-  readonly aggregateId: EntryId
-  readonly payload: EntryLogPayload
-  readonly occurredAt: string
-
-  constructor({ entryLog, occurredAt = new Date().toISOString() }: { entryLog: EntryLogPayload; occurredAt?: string }) {
-    this.aggregateId = entryLog.id
-    this.payload = entryLog
-    this.occurredAt = occurredAt
-  }
-}
-
-export class SubCounterBatchDeleted {
-  readonly type = 'SubCounterBatchDeleted'
-  readonly module = 'fest'
-  readonly aggregateId: EntryId
-  readonly payload: EntryLogPayload
-  readonly occurredAt: string
-
-  constructor({ entryLog, occurredAt = new Date().toISOString() }: { entryLog: EntryLogPayload; occurredAt?: string }) {
-    this.aggregateId = entryLog.id
-    this.payload = entryLog
-    this.occurredAt = occurredAt
-  }
-}
-
 export class ActivityLocationUpdated {
   readonly type = 'ActivityLocationUpdated'
   readonly module = 'fest'
@@ -232,6 +156,48 @@ export class PersonNamesErased {
   readonly occurredAt: string
 
   constructor({ occurredAt = new Date().toISOString() }: { occurredAt?: string } = {}) {
+    this.occurredAt = occurredAt
+  }
+}
+
+/** Every entry event belongs to the single entrance counter. */
+export const ENTRIES_AGGREGATE = 'entries'
+
+export class EntryRecorded {
+  readonly type = 'EntryRecorded'
+  readonly module = 'fest'
+  readonly aggregateId = ENTRIES_AGGREGATE
+  readonly payload: { entryId: EntryId; adults: number; children: number; recordedAt: number }
+  readonly occurredAt: string
+
+  constructor({ entryId, adults, children, recordedAt, occurredAt = new Date().toISOString() }: { entryId: EntryId; adults: number; children: number; recordedAt: number; occurredAt?: string }) {
+    this.payload = { entryId, adults, children, recordedAt }
+    this.occurredAt = occurredAt
+  }
+}
+
+export class EntryCorrected {
+  readonly type = 'EntryCorrected'
+  readonly module = 'fest'
+  readonly aggregateId = ENTRIES_AGGREGATE
+  readonly payload: { entryId: EntryId; adults: number; children: number }
+  readonly occurredAt: string
+
+  constructor({ entryId, adults, children, occurredAt = new Date().toISOString() }: { entryId: EntryId; adults: number; children: number; occurredAt?: string }) {
+    this.payload = { entryId, adults, children }
+    this.occurredAt = occurredAt
+  }
+}
+
+export class EntryDeleted {
+  readonly type = 'EntryDeleted'
+  readonly module = 'fest'
+  readonly aggregateId = ENTRIES_AGGREGATE
+  readonly payload: { entryId: EntryId }
+  readonly occurredAt: string
+
+  constructor({ entryId, occurredAt = new Date().toISOString() }: { entryId: EntryId; occurredAt?: string }) {
+    this.payload = { entryId }
     this.occurredAt = occurredAt
   }
 }

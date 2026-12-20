@@ -7,6 +7,10 @@ const FRENCH: readonly RegExp[] = [
 ]
 
 const MESSAGES: ReadonlyArray<readonly [RegExp, string]> = [
+  // Entry rules first: the generic « not found » rule below would catch « Entry not found ».
+  [/^Entry recorded before the last reset/, "Saisie d'avant la réinitialisation, ignorée."],
+  [/^Entry not found/, "Cette saisie n'existe plus."],
+  [/^An entry counts at least one person/, 'Ajoute au moins une personne.'],
   [/^Registrations changed/i, "Les inscriptions ont changé entre-temps : rien n'a été supprimé."],
   [/max below registered count/i, 'Le maximum ne peut pas être inférieur au nombre d\'inscrit·es.'],
   [/ not found(: |$)|^not found/i, 'Cet élément n\'existe plus.'],
@@ -19,6 +23,7 @@ export function festRefusalMessage(err: unknown): string | null {
   const raw = err instanceof Error ? err.message : String(err)
   if (raw === 'forbidden') return null
   if (/^Registration already exists/i.test(raw)) return null
+  if (/^Entry already exists/.test(raw)) return null
   if (FRENCH.some(pattern => pattern.test(raw))) return raw
   return MESSAGES.find(([pattern]) => pattern.test(raw))?.[1] ?? 'Action impossible.'
 }

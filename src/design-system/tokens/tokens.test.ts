@@ -99,6 +99,14 @@ describe('tokens', () => {
     ]))
   })
 
+  it('declares the key figures pairs (label and number on the surface), checked in both themes above', () => {
+    const ids = contrastPairs.map(p => `${p.fg}/${p.bg}/${p.kind}`)
+    expect(ids).toEqual(expect.arrayContaining([
+      'color-text-muted/color-surface/text', // .ds-figures__label
+      'color-text/color-surface/text', // .ds-figures__value
+    ]))
+  })
+
   it('declares the pairs of buttons placed on a warning notice (inline confirmation), checked in both themes above', () => {
     const ids = contrastPairs.map(p => `${p.fg}/${p.bg}/${p.kind}`)
     expect(ids).toEqual(expect.arrayContaining([
