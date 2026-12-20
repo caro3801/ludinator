@@ -122,6 +122,9 @@ export class WsClient {
   #rejectedHandlers: ((rejection: CommandRejection) => void)[] = []
   /** Commands sent with sendNow, awaiting their ack: never in the persisted queue. */
   #direct: Map<EventId, DirectCommand> = new Map()
+  /** Generation of the running queue replay; bumped to stop it. */
+  #flushRun: number = 0
+  #releaseFlush: (() => void) | null = null
 
   constructor(url: string, options: WsClientOptions = {}) {
     this.#url = url
@@ -236,6 +239,7 @@ export class WsClient {
       this.#authInFlight = false
       // In-flight commands are replayed from the queue after the next auth; their callers keep waiting.
       this.#sending.clear()
+      this.#stopFlush()
       // sendNow commands are never replayed: whether the server ran them is unknown, say so.
       this.#rejectDirect(new Error(CONNECTION_LOST))
       this.#markDisconnected()
@@ -396,26 +400,55 @@ export class WsClient {
     })
   }
 
+  /** Sends a queued command on the current socket; false when it is not open. */
+  #transmit(cmd: QueueCommand): boolean {
+    const ws = this.#ws
+    if (!ws || ws.readyState !== WebSocket.OPEN) return false
+    this.#sending.add(cmd.id)
+    ws.send(JSON.stringify(cmd))
+    return true
+  }
+
+  /** Ends the running replay (socket closed, or a newer replay starts): it stops at its current command. */
+  #stopFlush(): void {
+    this.#flushRun++
+    const release = this.#releaseFlush
+    this.#releaseFlush = null
+    release?.()
+  }
+
+  /** Resolves on the command's ack, whatever it says, or when the running replay is stopped. Never rejects. */
+  #ackOrStop(id: EventId): Promise<void> {
+    return new Promise((resolve) => {
+      this.#releaseFlush = resolve
+      this.#awaitAck(id, () => resolve(), () => resolve())
+    })
+  }
+
+  /**
+   * Replays the queue one command at a time, in order. A single replay runs at a time: a newer one
+   * (after re-identification) or a dropped socket stops the previous one, which never settles a caller.
+   * Callers are settled only by acks (or the definitive auth-refused).
+   */
   async #flushQueue(): Promise<void> {
+    this.#stopFlush()
+    const run = this.#flushRun
     const queue = this.#loadQueue()
-    if (queue.length === 0) return
 
     for (const cmd of queue) {
       if (NEVER_REPLAYED_MODULES.includes(cmd.module)) {
         this.#dropUnreplayable(cmd)
         continue
       }
-      if (this.#sending.has(cmd.id)) continue
       if (!this.#loadQueue().some(c => c.id === cmd.id)) continue
-        
-      try {
-        this.#sending.add(cmd.id)
-        await this.#sendNow(cmd)
-      } catch {
-        this.#sending.delete(cmd.id)
+      // Already on the wire (sent by send() or before a re-identification on this socket): wait for its ack.
+      if (!this.#sending.has(cmd.id) && !this.#transmit(cmd)) {
         this.#incrementRetry(cmd.id)
         this.#notifyConnection()
+        return
       }
+      await this.#ackOrStop(cmd.id)
+      if (run !== this.#flushRun) return
     }
   }
 

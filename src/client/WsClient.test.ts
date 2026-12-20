@@ -709,6 +709,139 @@ describe('WsClient identified connection', () => {
     expect(commandsSent(ws).map(c => c.action)).toEqual(['A', 'B', 'C'])
   })
 
+  describe('connection lost in the middle of a queue replay (send callers keep waiting)', () => {
+    const settle = (promise: Promise<unknown>) => {
+      const outcome = { value: 'pending' }
+      promise.then(() => { outcome.value = 'resolved' }, (e: Error) => { outcome.value = `rejected: ${e.message}` })
+      return outcome
+    }
+    async function drop(ws: MockWebSocket) {
+      ws.readyState = WebSocket.CLOSED
+      ws.onclose?.()
+      await vi.advanceTimersByTimeAsync(0)
+    }
+    async function reconnect(): Promise<MockWebSocket> {
+      await vi.advanceTimersByTimeAsync(60000)
+      const next = MockWebSocket.getLast()!
+      open(next)
+      await vi.advanceTimersByTimeAsync(0)
+      receive(next, { type: 'auth', ok: true, user })
+      await vi.advanceTimersByTimeAsync(0)
+      return next
+    }
+    /** Three registrations made offline, then the network comes back: the replay starts. */
+    async function replaying() {
+      const client = new WsClient('ws://localhost:8080/ws', { getToken: tokens() })
+      const ws = MockWebSocket.getLast()!
+      const callers = ['Léa', 'Noé', 'Zoé'].map(name => settle(client.send('fest', 'RegisterToActivity', { name })))
+      open(ws)
+      await vi.advanceTimersByTimeAsync(0)
+      receive(ws, { type: 'auth', ok: true, user })
+      await vi.advanceTimersByTimeAsync(0)
+      return { client, ws, callers }
+    }
+
+    beforeEach(() => { vi.useFakeTimers() })
+    afterEach(() => { vi.useRealTimers() })
+
+    it('no caller is rejected when the socket drops before the first ack; all resolve on the acks after reconnection', async () => {
+      const { ws, callers } = await replaying()
+      expect(commandsSent(ws).map(c => c.payload.name)).toEqual(['Léa'])
+      await drop(ws)
+      expect(callers.map(c => c.value)).toEqual(['pending', 'pending', 'pending'])
+      expect(readQueue()).toHaveLength(3)
+
+      const ws2 = await reconnect()
+      for (let i = 0; i < 3; i++) {
+        const sent = commandsSent(ws2)
+        receive(ws2, { id: sent[sent.length - 1].id, ok: true })
+        await vi.advanceTimersByTimeAsync(0)
+      }
+      expect(callers.map(c => c.value)).toEqual(['resolved', 'resolved', 'resolved'])
+      expect(readQueue()).toEqual([])
+    })
+
+    it('no caller is rejected when the socket closes right after an ack, before the next command could be sent', async () => {
+      const { ws, callers } = await replaying()
+      ws.readyState = WebSocket.CLOSING
+      receive(ws, { id: commandsSent(ws)[0].id, ok: true })
+      await vi.advanceTimersByTimeAsync(0)
+      await drop(ws)
+      expect(callers.map(c => c.value)).toEqual(['resolved', 'pending', 'pending'])
+
+      const ws2 = await reconnect()
+      receive(ws2, { id: commandsSent(ws2)[0].id, ok: true })
+      await vi.advanceTimersByTimeAsync(0)
+      receive(ws2, { id: commandsSent(ws2)[1].id, ok: true })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(callers.map(c => c.value)).toEqual(['resolved', 'resolved', 'resolved'])
+    })
+
+    it('no caller is rejected across two drops in a row', async () => {
+      const { ws, callers } = await replaying()
+      await drop(ws)
+      await drop(await reconnect())
+      expect(callers.map(c => c.value)).toEqual(['pending', 'pending', 'pending'])
+      const ws3 = await reconnect()
+      for (let i = 0; i < 3; i++) {
+        const sent = commandsSent(ws3)
+        receive(ws3, { id: sent[sent.length - 1].id, ok: true })
+        await vi.advanceTimersByTimeAsync(0)
+      }
+      expect(callers.map(c => c.value)).toEqual(['resolved', 'resolved', 'resolved'])
+    })
+
+    it('a command sent while connected keeps its caller waiting across the drop', async () => {
+      const client = new WsClient('ws://localhost:8080/ws', { getToken: tokens() })
+      const ws = MockWebSocket.getLast()!
+      open(ws)
+      await vi.advanceTimersByTimeAsync(0)
+      receive(ws, { type: 'auth', ok: true, user })
+      const caller = settle(client.send('fest', 'CancelRegistration', { registrationId: 'r1' }))
+      await vi.advanceTimersByTimeAsync(0)
+      await drop(ws)
+      expect(caller.value).toBe('pending')
+      const ws2 = await reconnect()
+      receive(ws2, { id: commandsSent(ws2)[0].id, ok: true })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(caller.value).toBe('resolved')
+    })
+
+    it('after the drop, the replay is sent again one command at a time, in order (no second replay running alongside)', async () => {
+      const { ws } = await replaying()
+      await drop(ws)
+      const ws2 = await reconnect()
+      expect(commandsSent(ws2).map(c => c.payload.name)).toEqual(['Léa'])
+      receive(ws2, { id: commandsSent(ws2)[0].id, ok: true })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(commandsSent(ws2).map(c => c.payload.name)).toEqual(['Léa', 'Noé'])
+      receive(ws2, { id: commandsSent(ws2)[1].id, ok: true })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(commandsSent(ws2).map(c => c.payload.name)).toEqual(['Léa', 'Noé', 'Zoé'])
+    })
+
+    it('a real refusal of the replayed command still rejects its caller (and only that one)', async () => {
+      const { ws, callers } = await replaying()
+      await drop(ws)
+      const ws2 = await reconnect()
+      receive(ws2, { id: commandsSent(ws2)[0].id, ok: false, error: 'Slot not found: s1' })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(callers.map(c => c.value)).toEqual(['rejected: Slot not found: s1', 'pending', 'pending'])
+    })
+
+    it('the definitive no-role refusal after the drop rejects the waiting callers with auth-refused', async () => {
+      const { ws, callers } = await replaying()
+      await drop(ws)
+      await vi.advanceTimersByTimeAsync(60000)
+      const ws2 = MockWebSocket.getLast()!
+      open(ws2)
+      await vi.advanceTimersByTimeAsync(0)
+      receive(ws2, { type: 'auth', ok: false, error: 'no-role' })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(callers.map(c => c.value)).toEqual(['rejected: auth-refused', 'rejected: auth-refused', 'rejected: auth-refused'])
+    })
+  })
+
   describe('pending commands', () => {
     it('lists the queued commands, oldest first, with their payload', async () => {
       const { client } = await connected()
