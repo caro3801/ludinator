@@ -8,8 +8,9 @@ Plan : `docs/superpowers/plans/2026-12-13-fest-entries.md` (branche `fest-entrie
 - Une saisie en file à 0 personne ou au-delà de 99 n'est pas comptée ; la règle 0..99 n'existe plus qu'à un endroit (`isValidEntryGroup`).
 - Design system : `DsToaster.show({ …, waitForAction: true })` fait attendre un message derrière un toast « Annuler » ouvert. Seuls les refus tardifs de saisies l'utilisent ; partout ailleurs un nouveau toast remplace l'ancien, comme avant.
 
-## À trancher par l'utilisatrice
-- Une saisie dont l'heure est très ancienne (téléphone mal réglé) est acceptée tant qu'elle est après la dernière réinitialisation ; si Fest n'a jamais été réinitialisé, même une heure de 1970 passe. Elle ne peut plus être corrigée (hors des 3 dernières) et peut fausser le graphique. Piste : refuser ou ramener à l'heure du serveur au-delà de N heures dans le passé.
+## Tranché le 2026-12-20
+- **Heure très ancienne** (téléphone mal réglé, jusqu'à 1970 si Fest n'a jamais été réinitialisé) : une heure de clic de plus de **12 heures** dans le passé par rapport au serveur est remplacée par l'heure du serveur, comme une heure de plus de 5 minutes dans le futur (`MAX_CLOCK_BEHIND_MS` à côté de `MAX_CLOCK_AHEAD_MS` dans `RecordEntry`). Le contrôle « antérieure à la dernière réinitialisation → refusée » s'applique ensuite, sur l'heure ainsi bornée. Commit d01065e.
+- **Noms des boutons** des 3 dernières saisies (« Modifier la saisie de 14:32 · 2 adultes, 1 enfant », « Supprimer… », « Adultes (saisie de 14:32) ») : validés par l'utilisatrice.
 
 ## Comportement et accessibilité
 - Après une remise à zéro, un téléphone resté hors ligne avec d'anciennes commandes de sous-compteurs reçoit une fois « Action refusée : vous n'avez pas les droits nécessaires. » (l'action a été retirée, pas refusée pour droits).
