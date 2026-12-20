@@ -107,6 +107,50 @@ describe('BulkAddVolunteers', () => {
     expect(status(panel).textContent).toBe('2 nouveaux')
   })
 
+  describe('names over 100 characters', () => {
+    const LONG = 'a'.repeat(101)
+    const TOO_LONG = 'Nom trop long (100 caractères maximum).'
+    const lines = (p: ParentNode) => [...status(p).childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent)
+
+    it('the preview flags each line over 100 characters, on its own line', () => {
+      const { panel } = mount()
+      const live = status(panel)
+      paste(panel, `Léa\n${LONG}\nTom\n${LONG}b`)
+      expect(status(panel)).toBe(live)
+      expect(lines(panel)).toEqual(['2 nouveaux, 2 noms trop longs', `Ligne 2 : ${TOO_LONG}`, `Ligne 4 : ${TOO_LONG}`])
+      expect(live.querySelectorAll('br')).toHaveLength(2)
+      expect(submit(panel).textContent).toBe('Ajouter 2 bénévoles')
+    })
+
+    it('a list of only too-long names has nothing to send', () => {
+      const { panel } = mount()
+      paste(panel, LONG)
+      expect(lines(panel)).toEqual(['1 nom trop long', `Ligne 1 : ${TOO_LONG}`])
+      expect((submit(panel) as HTMLButtonElement).disabled).toBe(true)
+    })
+
+    it('never sends them and keeps them in the textarea to be shortened', async () => {
+      const { panel, send, toast } = mount()
+      paste(panel, `Léa\n${LONG}\nTom`)
+      ;(submit(panel) as HTMLButtonElement).click()
+      await flush()
+      expect(send.mock.calls).toEqual([['CreateVolunteer', { name: 'Léa' }], ['CreateVolunteer', { name: 'Tom' }]])
+      expect(area(panel).value).toBe(LONG)
+      expect(toast).toHaveBeenCalledWith({ message: '2 bénévoles ajoutés' })
+      expect(lines(panel)).toEqual(['1 nom trop long', `Ligne 1 : ${TOO_LONG}`])
+    })
+
+    it('after a refusal, the unsent names and the too-long ones stay', async () => {
+      const send = vi.fn().mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('Un bénévole avec le nom "B" existe déjà.'))
+      const { panel } = mount(send)
+      paste(panel, `A\n${LONG}\nB\nC`)
+      ;(submit(panel) as HTMLButtonElement).click()
+      await flush()
+      expect(send).toHaveBeenCalledTimes(2)
+      expect(area(panel).value).toBe(`B\nC\n${LONG}`)
+    })
+  })
+
   it('does not show forbidden in the field', async () => {
     const { panel } = mount(vi.fn().mockRejectedValue(new Error('forbidden')))
     paste(panel, 'A')

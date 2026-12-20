@@ -154,7 +154,7 @@ describe('pickerGroups', () => {
 describe('parseVolunteerList', () => {
   it('spec example', () => {
     expect(parseVolunteerList('Léa\n\n  léa \nTom', [])).toEqual({
-      toCreate: ['Léa', 'Tom'], duplicates: 1, blankLines: 1, summary: '2 nouveaux, 1 déjà présent, 1 ligne vide',
+      toCreate: ['Léa', 'Tom'], duplicates: 1, blankLines: 1, tooLong: [], summary: '2 nouveaux, 1 déjà présent, 1 ligne vide',
     })
   })
   it('existing name is a duplicate (accent-insensitive)', () => {
@@ -170,11 +170,20 @@ describe('parseVolunteerList', () => {
     expect(parseVolunteerList('A', ['a']).summary).toBe('1 déjà présent')
   })
   it('R15: empty text has nothing to add, a trailing newline is not a blank line', () => {
-    expect(parseVolunteerList('', [])).toEqual({ toCreate: [], duplicates: 0, blankLines: 0, summary: 'Rien à ajouter' })
+    expect(parseVolunteerList('', [])).toEqual({ toCreate: [], duplicates: 0, blankLines: 0, tooLong: [], summary: 'Rien à ajouter' })
     expect(parseVolunteerList('Léa\nTom\n', [])).toEqual({
-      toCreate: ['Léa', 'Tom'], duplicates: 0, blankLines: 0, summary: '2 nouveaux',
+      toCreate: ['Léa', 'Tom'], duplicates: 0, blankLines: 0, tooLong: [], summary: '2 nouveaux',
     })
     expect(parseVolunteerList('Léa\n\nTom\n', []).blankLines).toBe(1)
+  })
+  it('flags each line over 100 characters (after trimming and collapsing spaces) and does not create it', () => {
+    const long = 'a'.repeat(101)
+    const r = parseVolunteerList(`Léa\n${long}\n  ${'b'.repeat(100)}  \n${'c'.repeat(50)}   ${'d'.repeat(49)}\n${long}`, [])
+    expect(r.toCreate).toEqual(['Léa', 'b'.repeat(100), `${'c'.repeat(50)}   ${'d'.repeat(49)}`])
+    expect(r.tooLong).toEqual([{ line: 2, name: long }, { line: 5, name: long }])
+    expect(r.summary).toBe('3 nouveaux, 2 noms trop longs')
+    expect(parseVolunteerList(` ${long} `, []).summary).toBe('1 nom trop long')
+    expect(parseVolunteerList(` ${long} `, []).tooLong).toEqual([{ line: 1, name: long }])
   })
 })
 
