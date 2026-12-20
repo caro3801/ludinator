@@ -22,7 +22,10 @@ dev:
 	npx vite ; \
 	kill $$BUN_PID 2>/dev/null
 
+# Crée vides les fichiers Google manquants (voir secrets/README.md) : Keycloak démarre sans Google.
 keycloak:
+	@[ -f secrets/ludinator_google-client-secret ] || { touch secrets/ludinator_google-client-secret && chmod 600 secrets/ludinator_google-client-secret; }
+	@[ -f .env.keycloak ] || { cp .env.keycloak.example .env.keycloak && chmod 600 .env.keycloak; }
 	docker compose up -d keycloak
 
 test:

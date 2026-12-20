@@ -2,15 +2,27 @@
 # (fixed dev accounts and passwords, admin/admin console).
 # Host port: KEYCLOAK_PORT (default 8080). The Ludinator server's KEYCLOAK_URL must be the
 # public URL the browser reaches, e.g. http://localhost:${KEYCLOAK_PORT}.
+# Google sign-in: GOOGLE_CLIENT_ID in .env.keycloak, client secret in
+# secrets/ludinator_google-client-secret (Keycloak file vault). Both git-ignored, see secrets/README.md.
+# `make keycloak` creates them empty when missing, so Keycloak starts without Google.
 services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.4
-    command: start-dev --import-realm
+    command: start-dev --import-realm --vault=file --vault-dir=/run/secrets
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    env_file:
+      - path: .env.keycloak
+        required: false
+    secrets:
+      - ludinator_google-client-secret
     ports:
       - "${KEYCLOAK_PORT:-8080}:8080"
     volumes:
       - ./keycloak/realm-ludinator.json:/opt/keycloak/data/import/realm-ludinator.json:ro
       - ./keycloak/themes:/opt/keycloak/themes:ro
+
+secrets:
+  ludinator_google-client-secret:
+    file: ./secrets/ludinator_google-client-secret

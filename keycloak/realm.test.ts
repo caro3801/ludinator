@@ -27,6 +27,15 @@ interface RealmClient {
   secret?: string
 }
 
+interface RealmIdentityProvider {
+  alias: string
+  providerId: string
+  enabled: boolean
+  trustEmail: boolean
+  firstBrokerLoginFlowAlias?: string
+  config: Record<string, string>
+}
+
 interface Realm {
   realm: string
   enabled: boolean
@@ -43,10 +52,12 @@ interface Realm {
   duplicateEmailsAllowed: boolean
   clients: RealmClient[]
   users: RealmUser[]
+  identityProviders?: RealmIdentityProvider[]
 }
 
 const root = resolve(__dirname, '..')
-const realm: Realm = JSON.parse(readFileSync(resolve(__dirname, 'realm-ludinator.json'), 'utf8'))
+const realmText = readFileSync(resolve(__dirname, 'realm-ludinator.json'), 'utf8')
+const realm: Realm = JSON.parse(realmText)
 const user = (name: string): RealmUser => {
   const found = realm.users.find((u) => u.username === name)
   if (!found) throw new Error(`missing user ${name}`)
@@ -122,6 +133,24 @@ describe('Keycloak dev realm', () => {
       expect(u.firstName).not.toBe('')
       expect(u.lastName).not.toBe('')
       expect(u.credentials).toEqual([{ type: 'password', value: name, temporary: false }])
+    }
+  })
+
+  it('declares Google with the client id from the environment and the secret from the vault', () => {
+    const google = realm.identityProviders?.find((p) => p.alias === 'google')
+    expect(google).toBeDefined()
+    expect(google?.providerId).toBe('google')
+    expect(google?.enabled).toBe(true)
+    expect(google?.trustEmail).toBe(true)
+    expect(google?.config.clientId).toBe('${GOOGLE_CLIENT_ID}')
+    expect(google?.config.clientSecret).toBe('${vault.google-client-secret}')
+    expect([undefined, 'first broker login']).toContain(google?.firstBrokerLoginFlowAlias)
+  })
+
+  it('no Google secret value anywhere in the realm', () => {
+    expect(realmText).not.toMatch(/GOCSPX-/)
+    for (const provider of realm.identityProviders ?? []) {
+      if (provider.config.clientSecret !== undefined) expect(provider.config.clientSecret).toMatch(/^\$\{vault\./)
     }
   })
 

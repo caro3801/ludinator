@@ -12,3 +12,8 @@ dist/**
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
+
+# Keycloak Google sign-in: client id and secret stay local (see secrets/README.md)
+.env.keycloak
+secrets/*
+!secrets/README.md
