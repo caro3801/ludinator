@@ -1,33 +1,20 @@
 import { Volunteer } from '../../domain/model/Volunteer'
 import { VolunteerCreated } from '../../domain/events'
-import { VolunteerRepository } from '../../ports/VolunteerRepository'
+import { assertNoHomonym } from '../../domain/model/homonym'
+import type { VolunteerId } from '../../../shared/types'
+
+export { VolunteerAlreadyExistsError } from '../../domain/errors/VolunteerAlreadyExistsError'
 
 interface CreateVolunteerParams {
   name: string
-}
-
-export class VolunteerAlreadyExistsError extends Error {
-  constructor(name: string) {
-    super(`Un bénévole avec le nom "${name}" existe déjà.`)
-    this.name = 'VolunteerAlreadyExistsError'
-  }
+  /** The projected volunteers (plain `{ id, name }`), for the homonym check. */
+  volunteers: readonly { id: VolunteerId; name: string }[]
 }
 
 export class CreateVolunteer {
-  #volunteerRepo: VolunteerRepository
-
-  constructor(volunteerRepo: VolunteerRepository) {
-    this.#volunteerRepo = volunteerRepo
-  }
-
-  async execute({ name }: CreateVolunteerParams): Promise<VolunteerCreated> {
-    const existingVolunteers = await this.#volunteerRepo.findAll()
-    const nameLower = name.toLowerCase()
-    const exists = existingVolunteers.some(v => v?.name?.value?.toLowerCase() === nameLower)
-    if (exists) {
-      throw new VolunteerAlreadyExistsError(name)
-    }
+  execute({ name, volunteers }: CreateVolunteerParams): VolunteerCreated {
     const volunteer = Volunteer.create(name)
+    assertNoHomonym(volunteers, volunteer.name.value)
     return new VolunteerCreated({ volunteer: volunteer.toJSON() })
   }
 }

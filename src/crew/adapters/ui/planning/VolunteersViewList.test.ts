@@ -100,6 +100,11 @@ describe('VolunteersViewList', () => {
       expect(addButton(list)).toBeTruthy()
     })
 
+    it('limits the name to 100 characters', () => {
+      const { list } = mount()
+      expect(field(list).getAttribute('maxlength')).toBe('100')
+    })
+
     it('Enter then the button send Léa then Tom, clear and keep the focus', () => {
       const { list, send } = mount()
       field(list).focus()

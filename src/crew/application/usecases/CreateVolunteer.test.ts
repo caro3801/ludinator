@@ -1,42 +1,40 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { CreateVolunteer, VolunteerAlreadyExistsError } from './CreateVolunteer'
 import { VolunteerCreated } from '../../domain/events'
-import { Volunteer } from '../../domain/model/Volunteer'
 
-const mockRepo = {
-  findAll: vi.fn(),
-  save: vi.fn(),
-  findById: vi.fn(),
-  delete: vi.fn()
-}
+/** Plain `{ id, name }` objects, as the Crew projection holds them. */
+const VOLUNTEERS = [{ id: 'v1', name: 'Léa Martin' }, { id: 'v2', name: 'Alice' }]
 
 describe('CreateVolunteer', () => {
-  it('emits VolunteerCreated with correct name', async () => {
-    mockRepo.findAll.mockResolvedValue([])
-    const useCase = new CreateVolunteer(mockRepo)
-    const event = await useCase.execute({ name: 'Alice' })
-    expect(event).toBeInstanceOf(VolunteerCreated)
-    expect(event.payload.name).toBe('Alice')
-  })
-
-  it('throws on empty name', async () => {
-    mockRepo.findAll.mockResolvedValue([])
-    const useCase = new CreateVolunteer(mockRepo)
-    await expect(useCase.execute({ name: '' })).rejects.toThrow()
-  })
-
-  it('throws VolunteerAlreadyExistsError when name already exists (case insensitive)', async () => {
-    mockRepo.findAll.mockResolvedValue([Volunteer.create('Alice')])
-    const useCase = new CreateVolunteer(mockRepo)
-    await expect(useCase.execute({ name: 'alice' })).rejects.toThrow(VolunteerAlreadyExistsError)
-    await expect(useCase.execute({ name: 'ALICE' })).rejects.toThrow(VolunteerAlreadyExistsError)
-  })
-
-  it('allows different names', async () => {
-    mockRepo.findAll.mockResolvedValue([Volunteer.create('Alice')])
-    const useCase = new CreateVolunteer(mockRepo)
-    const event = await useCase.execute({ name: 'Bob' })
+  it('emits VolunteerCreated with correct name', () => {
+    const event = new CreateVolunteer().execute({ name: 'Bob', volunteers: [] })
     expect(event).toBeInstanceOf(VolunteerCreated)
     expect(event.payload.name).toBe('Bob')
+  })
+
+  it('throws on empty name', () => {
+    expect(() => new CreateVolunteer().execute({ name: '', volunteers: [] })).toThrow()
+  })
+
+  it.each(['alice', 'ALICE', 'lea martin', 'LÉA   MARTIN', '  Léa Martin '])(
+    'refuses %j: homonym of an existing volunteer (case, accents and spaces ignored)',
+    (name) => {
+      expect(() => new CreateVolunteer().execute({ name, volunteers: VOLUNTEERS })).toThrow(VolunteerAlreadyExistsError)
+    },
+  )
+
+  it('the refusal names the cleaned input', () => {
+    expect(() => new CreateVolunteer().execute({ name: '  lea   martin ', volunteers: VOLUNTEERS }))
+      .toThrow('Un bénévole avec le nom "lea martin" existe déjà.')
+  })
+
+  it('allows different names', () => {
+    const event = new CreateVolunteer().execute({ name: 'Bob', volunteers: VOLUNTEERS })
+    expect(event.payload.name).toBe('Bob')
+  })
+
+  it('stores the name with its runs of spaces collapsed', () => {
+    const event = new CreateVolunteer().execute({ name: '  Paul   Durand ', volunteers: VOLUNTEERS })
+    expect(event.payload.name).toBe('Paul Durand')
   })
 })

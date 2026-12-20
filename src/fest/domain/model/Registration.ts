@@ -1,8 +1,9 @@
 import { ValidationError } from '../errors/ValidationError'
 import { RegistrationId, FestSlotId } from '../../../shared/types'
+import { MAX_PERSON_NAME_LENGTH } from '../../../shared/text/personName'
 
-/** Same limit as the server's payload check (src/server/fest/festPayloads.ts). */
-export const MAX_REGISTRATION_NAME_LENGTH = 100
+/** Same limit as the server's payload check (src/server/fest/festPayloads.ts) and a Crew volunteer's name. */
+export const MAX_REGISTRATION_NAME_LENGTH = MAX_PERSON_NAME_LENGTH
 
 /** Snapshot written into the events: never the participant's name. */
 export interface RegistrationJSON {

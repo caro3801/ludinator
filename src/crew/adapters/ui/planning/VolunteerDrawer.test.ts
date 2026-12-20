@@ -52,6 +52,11 @@ describe('VolunteerDrawer', () => {
     expect(input(drawer, 'Nom').value).toBe('Karim')
   })
 
+  it('limits the name to 100 characters', () => {
+    const { drawer } = mount('karim')
+    expect(input(drawer, 'Nom').getAttribute('maxlength')).toBe('100')
+  })
+
   it('sends UpdateVolunteerName on blur when changed, nothing when unchanged', () => {
     const { drawer, send } = mount('karim')
     const nom = input(drawer, 'Nom')

@@ -177,25 +177,17 @@ export class CrewCommandHandler {
     validateCrewPayload(action, payload)
     const state = this.#projection.rebuild() as CrewState
 
-    // Simple in-memory repository implementations based on current state
-    const volunteerRepo = {
-      findAll: async (): Promise<{ id: VolunteerId; name: string }[]> => state.volunteers,
-      findById: async (id: VolunteerId): Promise<{ id: VolunteerId; name: string } | null> => {
-        return state.volunteers.find(v => v.id === id) ?? null
-      },
-      save: async (_volunteer: unknown): Promise<void> => {},
-      delete: async (_id: VolunteerId): Promise<void> => {},
-    }
-
     switch (action) {
-      case 'CreateVolunteer':
-        return await new CreateVolunteer(volunteerRepo as any).execute(payload as CreateVolunteerPayload)
+      case 'CreateVolunteer': {
+        const p = payload as CreateVolunteerPayload
+        return new CreateVolunteer().execute({ name: p.name, volunteers: state.volunteers })
+      }
 
       case 'UpdateVolunteerName': {
         const p = payload as UpdateVolunteerNamePayload
         const volunteer = state.volunteers.find((v) => v.id === p.volunteerId)
         if (!volunteer) throw new Error(`Volunteer not found: ${p.volunteerId}`)
-        return new UpdateVolunteerName().execute({ volunteer, name: p.name })
+        return new UpdateVolunteerName().execute({ volunteer, name: p.name, volunteers: state.volunteers })
       }
 
       case 'DeleteVolunteer':

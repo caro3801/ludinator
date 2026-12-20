@@ -5,6 +5,7 @@ import { hoursByVolunteer } from '../../../application/planning/volunteersView'
 import { festivalDays } from '../../../../shared/edition/editionDays'
 import { compareDays } from '../../../../shared/edition/dayOrder'
 import { el, field, neighbourRow, shellToast, type Field } from '../../../../shared/ui/dom'
+import { MAX_PERSON_NAME_LENGTH } from '../../../../shared/text/personName'
 import { refusalMessage } from './refusals'
 import { unassignWithUndo, type AssignmentDeps } from './assignmentCommands'
 import type { DeletionRequester } from './pendingDeletions'
@@ -73,6 +74,7 @@ export class VolunteerDrawer extends HTMLElement {
     if (this.content) return
     const input = el('input')
     input.type = 'text'
+    input.maxLength = MAX_PERSON_NAME_LENGTH
     this.name = field('Nom', input)
     input.addEventListener('blur', () => this.saveName())
     this.account = el('p')
