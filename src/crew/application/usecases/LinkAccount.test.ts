@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { LinkAccount } from './LinkAccount'
 import { AccountLinked } from '../../domain/events'
 import { ValidationError } from '../../domain/errors/ValidationError'
+import { VolunteerAlreadyExistsError } from './CreateVolunteer'
 
 const VOLUNTEERS = [{ id: 'v1', name: 'Léa Martin' }, { id: 'v2', name: 'Paul Durand' }]
 
@@ -19,9 +20,9 @@ describe('LinkAccount', () => {
 
   it('without volunteerId, creates a volunteer named after the account and links it in the same event', () => {
     const event = new LinkAccount().execute({
-      accountId: 'kc-1', accountName: '  Léa Martin ', volunteers: VOLUNTEERS, accountLinks: [],
+      accountId: 'kc-1', accountName: '  Noé   Petit ', volunteers: VOLUNTEERS, accountLinks: [],
     })
-    expect(event.payload.newVolunteer?.name).toBe('Léa Martin')
+    expect(event.payload.newVolunteer?.name).toBe('Noé Petit')
     expect(event.payload.newVolunteer?.id).toBeTruthy()
     expect(event.payload.volunteerId).toBe(event.payload.newVolunteer?.id)
     expect(VOLUNTEERS.map(v => v.id)).not.toContain(event.payload.volunteerId)
@@ -63,5 +64,24 @@ describe('LinkAccount', () => {
         accountId: 'kc-1', accountName, volunteers: VOLUNTEERS, accountLinks: [],
       })).toThrow(ValidationError)
     }
+  })
+
+  it('without volunteerId, refuses a homonym of an existing volunteer (case and accents ignored)', () => {
+    expect(() => new LinkAccount().execute({
+      accountId: 'kc-1', accountName: 'lea MARTIN', volunteers: VOLUNTEERS, accountLinks: [],
+    })).toThrow(VolunteerAlreadyExistsError)
+  })
+
+  it('with volunteerId, the account name may match the volunteer', () => {
+    const event = new LinkAccount().execute({
+      accountId: 'kc-1', accountName: 'Léa Martin', volunteerId: 'v1', volunteers: VOLUNTEERS, accountLinks: [],
+    })
+    expect(event.payload).toEqual({ accountId: 'kc-1', volunteerId: 'v1' })
+  })
+
+  it('without volunteerId, refuses an account name longer than 100 characters', () => {
+    expect(() => new LinkAccount().execute({
+      accountId: 'kc-1', accountName: 'a'.repeat(101), volunteers: VOLUNTEERS, accountLinks: [],
+    })).toThrow('Nom trop long (100 caractères maximum).')
   })
 })

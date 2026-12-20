@@ -1,4 +1,5 @@
 import { conflictingVolunteerId } from '../../../domain/errors/ConflictError'
+import { isVolunteerNameRefusal } from '../../../domain/errors/volunteerNameRefusal'
 
 const NOT_FOUND = "Cet élément n'existe plus."
 const FALLBACK = 'Action impossible.'
@@ -19,9 +20,8 @@ const MESSAGES: ReadonlyArray<readonly [RegExp, string]> = [
   [/^connection-lost$/, 'Connexion perdue, réessaie.'],
 ]
 
-/** Messages the domain already writes in French: shown as they are. */
+/** Messages the domain already writes in French: shown as they are (volunteer-name refusals included). */
 const FRENCH: readonly RegExp[] = [
-  /^Un bénévole avec le nom .* existe déjà\.$/,
   /^Date invalide$/,
   /^Deux jours portent le même nom$/,
   /^Ce jour ne fait pas partie du festival\.$/,
@@ -42,6 +42,6 @@ export function refusalMessage(err: unknown): string | null {
   const raw = rawRefusal(err)
   if (raw === 'forbidden') return null
   if (conflictingVolunteerId(raw) !== null) return 'Ce bénévole serait sur deux créneaux en même temps.'
-  if (FRENCH.some(pattern => pattern.test(raw))) return raw
+  if (isVolunteerNameRefusal(raw) || FRENCH.some(pattern => pattern.test(raw))) return raw
   return MESSAGES.find(([pattern]) => pattern.test(raw))?.[1] ?? FALLBACK
 }

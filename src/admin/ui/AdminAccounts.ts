@@ -1,6 +1,7 @@
 import type { AccountLink } from '../../crew/domain/accounts/AccountLink'
 import { linkedVolunteerId, suggestVolunteerForAccount } from '../../crew/domain/accounts/suggestVolunteer'
 import { ROLE_LABELS } from '../../shared/auth/role'
+import { isVolunteerNameRefusal } from '../../crew/domain/errors/volunteerNameRefusal'
 import type { WsClient } from '../../client/WsClient'
 import { AccountsApiError, type Account, type AccountsApi } from '../ports/AccountsApi'
 
@@ -31,6 +32,12 @@ function el<K extends keyof HTMLElementTagNameMap>(
 /** The page's single toaster lives in the shell. */
 function shellNotify(message: string, action?: { label: string; run: () => void }): void {
   document.querySelector('app-shell')?.notify(message, action)
+}
+
+/** A LinkAccount refused for the volunteer's name (homonym, too long) says why after the generic message. */
+function withNameRefusal(message: string, error: unknown): string {
+  const raw = error instanceof Error ? error.message : ''
+  return isVolunteerNameRefusal(raw) ? `${message} ${raw}` : message
 }
 
 /**
@@ -267,8 +274,8 @@ export class AdminAccounts extends HTMLElement {
       try {
         await this.ws!.send('crew', 'LinkAccount', payload)
         this.notify(`Accès staff donné à ${account.name}`)
-      } catch {
-        this.notify('Accès donné, mais le lien au bénévole a échoué.')
+      } catch (error) {
+        this.notify(withNameRefusal('Accès donné, mais le lien au bénévole a échoué.', error))
       }
       this.choices.delete(account.id)
       await this.load()
@@ -297,8 +304,8 @@ export class AdminAccounts extends HTMLElement {
         await this.ws!.send('crew', 'LinkAccount', payload)
         this.editing.delete(account.id)
         this.choices.delete(account.id)
-      } catch {
-        this.notify("Le lien n'a pas pu être modifié.")
+      } catch (error) {
+        this.notify(withNameRefusal("Le lien n'a pas pu être modifié.", error))
       }
     })
     this.render()

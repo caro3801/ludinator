@@ -169,6 +169,26 @@ describe('Crew integration', () => {
     expect(ack.ok).toBe(false)
     expect(ack.error).toBeDefined()
   })
+  it('name refusals reach the client as their French text', async () => {
+    const ack = (id: string) => new Promise<{ ok: boolean, error?: string }>(resolve => {
+      const listener = ({ data }: MessageEvent) => {
+        const msg = JSON.parse(data as string)
+        if (msg.id === id) { ws1.removeEventListener('message', listener); resolve(msg) }
+      }
+      ws1.addEventListener('message', listener)
+    })
+    const tooLong = ack('cmd-long')
+    ws1.send(JSON.stringify({ id: 'cmd-long', module: 'crew', action: 'CreateVolunteer', payload: { name: 'a'.repeat(101) } }))
+    expect(await tooLong).toEqual({ id: 'cmd-long', ok: false, error: 'Nom trop long (100 caractères maximum).' })
+
+    const created = ack('cmd-zoe')
+    ws1.send(JSON.stringify({ id: 'cmd-zoe', module: 'crew', action: 'CreateVolunteer', payload: { name: 'Zoé Lenoir' } }))
+    expect((await created).ok).toBe(true)
+    const homonym = ack('cmd-zoe-2')
+    ws1.send(JSON.stringify({ id: 'cmd-zoe-2', module: 'crew', action: 'CreateVolunteer', payload: { name: 'zoe  LENOIR' } }))
+    expect(await homonym).toEqual({ id: 'cmd-zoe-2', ok: false, error: 'Un bénévole avec le nom "zoe LENOIR" existe déjà.' })
+  })
+
   it('LinkAccount then UnlinkAccount go through the handler and are broadcast', async () => {
     const waitForLinks = (predicate: (links: { accountId: string; volunteerId: string }[]) => boolean) =>
       new Promise<{ accountLinks: { accountId: string; volunteerId: string }[]; volunteers: { id: string; name: string }[] }>(resolve => {

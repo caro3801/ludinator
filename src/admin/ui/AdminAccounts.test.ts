@@ -147,6 +147,16 @@ describe('AdminAccounts — pending accounts', () => {
     expect(list).toHaveBeenCalledTimes(2)
   })
 
+  it.each([
+    'Un bénévole avec le nom "Léa Martin" existe déjà.',
+    'Nom trop long (100 caractères maximum).',
+  ])('after a successful grant, a link refused for its name says why: %j', async (refusal) => {
+    const { view, notify } = await mount({ send: vi.fn().mockRejectedValue(new Error(refusal)) })
+    button(view, "Donner l'accès staff").click()
+    await flush()
+    expect(notify).toHaveBeenCalledWith(`Accès donné, mais le lien au bénévole a échoué. ${refusal}`)
+  })
+
   it('disables the button while sending and ignores a second click', async () => {
     let release!: () => void
     const grantStaff = vi.fn(() => new Promise<void>(resolve => { release = resolve }))
@@ -322,6 +332,18 @@ describe('AdminAccounts — accounts', () => {
     await flush()
     expect(notify).toHaveBeenCalledWith("Le lien n'a pas pu être modifié.")
     expect(view.querySelector('select')).not.toBeNull()
+  })
+
+  it('a « Confirmer » refused for its name says why', async () => {
+    const refusal = 'Un bénévole avec le nom "Sam Staff" existe déjà.'
+    const { view, notify } = await mount({ accounts: [SAM], ...crewLinked, send: vi.fn().mockRejectedValue(new Error(refusal)) })
+    button(view, 'Relier…').click()
+    const s = select(view, 'Bénévole pour Sam Staff')
+    s.value = ''
+    s.dispatchEvent(new Event('change', { bubbles: true }))
+    button(view, 'Confirmer').click()
+    await flush()
+    expect(notify).toHaveBeenCalledWith(`Le lien n'a pas pu être modifié. ${refusal}`)
   })
 
   it('announces a failed undo', async () => {
