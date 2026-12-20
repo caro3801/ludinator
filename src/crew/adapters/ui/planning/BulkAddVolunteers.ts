@@ -2,12 +2,14 @@ import type { ToastOptions } from '../../../../design-system/components/DsToaste
 import { parseVolunteerList } from '../../../application/planning/bulkAdd'
 import { el, field, shellToast, type Field } from '../../../../shared/ui/dom'
 import { refusalMessage } from './refusals'
+import { VOLUNTEER_NAME_TOO_LONG } from '../../../domain/model/VolunteerName'
 
 const addLabel = (n: number): string => `Ajouter ${n} ${n <= 1 ? 'bénévole' : 'bénévoles'}`
 
 /**
  * « Coller une liste »: one name per line, a live preview, then one CreateVolunteer per name, in order.
- * It stops at the first refusal: the failed and unsent names stay in the textarea.
+ * It stops at the first refusal: the failed and unsent names stay in the textarea. Names over 100
+ * characters are flagged line by line in the preview, never sent, and stay in the textarea to be shortened.
  */
 export class BulkAddVolunteers extends HTMLElement {
   send: (action: string, payload: unknown) => Promise<unknown> = () => Promise.reject(new Error('not connected'))
@@ -52,14 +54,17 @@ export class BulkAddVolunteers extends HTMLElement {
   private refresh(): void {
     if (!this.area) return
     const parsed = parseVolunteerList(this.area.control.value, this.names)
-    this.preview!.textContent = parsed.summary
+    // Each line ends with a full stop so screen readers pause between them (the <br> alone gives no pause).
+    this.preview!.replaceChildren(parsed.tooLong.length > 0 ? `${parsed.summary}.` : parsed.summary,
+      ...parsed.tooLong.flatMap(({ line }) => [el('br'), `Ligne ${line} : ${VOLUNTEER_NAME_TOO_LONG}`]))
     this.submitButton!.textContent = addLabel(parsed.toCreate.length)
     this.submitButton!.disabled = this.sending || parsed.toCreate.length === 0
   }
 
   private async submit(): Promise<void> {
     const area = this.area!
-    const toCreate = parseVolunteerList(area.control.value, this.names).toCreate
+    const { toCreate, tooLong } = parseVolunteerList(area.control.value, this.names)
+    const kept = tooLong.map(({ name }) => name)
     if (this.sending || toCreate.length === 0) return
     this.sending = true
     this.refresh()
@@ -76,11 +81,11 @@ export class BulkAddVolunteers extends HTMLElement {
     }
     this.sending = false
     if (added === toCreate.length) {
-      area.control.value = ''
+      area.control.value = kept.join('\n')
       area.setError(null)
       this.toast({ message: `${added} ${added === 1 ? 'bénévole ajouté' : 'bénévoles ajoutés'}` })
     } else {
-      area.control.value = toCreate.slice(added).join('\n')
+      area.control.value = [...toCreate.slice(added), ...kept].join('\n')
       area.setError(refusalMessage(failure))
       this.toast({ message: `${added} sur ${toCreate.length} ajoutés` })
     }

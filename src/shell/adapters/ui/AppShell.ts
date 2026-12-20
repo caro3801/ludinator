@@ -109,8 +109,10 @@ export class AppShell extends HTMLElement {
   private currentProblem: ShellProblem | null = null
   private readonly noticeTitleId = `app-shell-notice-title-${++noticeIds}`
   private readonly logoutTitleId = `app-shell-logout-title-${noticeIds}`
+  /** Gives « Se déconnecter » back in place of the shown confirmation; null when none is shown. */
+  private dismissLogoutConfirmation: (() => void) | null = null
 
-  /** The account's offline queue (the page's WsClient), checked at sign-out; none on a no-role page. */
+  /** The account's offline queue (the page's WsClient, or its stored queue on a no-role page), checked at sign-out. */
   offlineQueue: OfflineQueue | null = null
 
   /** What « Réessayer » does on the notices; injectable for tests. */
@@ -332,8 +334,13 @@ export class AppShell extends HTMLElement {
     iconEl.classList.add('ds-notice__icon')
     const notice = el('section', 'ds-notice ds-notice--warning', iconEl, title, el('div', 'ds-notice__actions', confirm, cancel))
     notice.setAttribute('aria-labelledby', title.id)
+    const dismiss = (): void => {
+      if (this.dismissLogoutConfirmation === dismiss) this.dismissLogoutConfirmation = null
+      if (notice.isConnected) notice.replaceWith(logout)
+    }
+    this.dismissLogoutConfirmation = dismiss
     cancel.addEventListener('click', () => {
-      notice.replaceWith(logout)
+      dismiss()
       logout.focus()
     })
     logout.replaceWith(notice)
@@ -412,6 +419,11 @@ export class AppShell extends HTMLElement {
     const drawer = el('ds-drawer')
     drawer.setAttribute('heading', 'Moi')
     drawer.body.append(segmented)
+    // The count of unsent actions is only true when asked: closing « Moi » drops the confirmation,
+    // so each opening starts from « Se déconnecter » and asks again.
+    drawer.addEventListener('close', e => {
+      if (e.target === drawer) this.dismissLogoutConfirmation?.()
+    })
     return drawer
   }
 }

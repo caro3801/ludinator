@@ -34,7 +34,7 @@ function visibleButtons(root: ParentNode): string[] {
   return [...root.querySelectorAll('button')].filter(b => !b.closest('[hidden]')).map(b => b.textContent?.trim() ?? '')
 }
 
-const CONFIRM_TEXT = 'Toutes les données Crew seront effacées. Les jours du festival et les liens des comptes seront aussi effacés. Cette action est irréversible.'
+const CONFIRM_TEXT = 'Toutes les données Crew seront effacées. Les jours du festival, utilisés par Fest, et les liens des comptes seront aussi effacés. Cette action est irréversible.'
 const NBSP = '\u00a0'
 
 /** Focusable elements of the panel, in tab order (no positive tabindex is used). */

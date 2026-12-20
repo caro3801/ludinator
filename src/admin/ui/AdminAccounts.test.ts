@@ -147,14 +147,33 @@ describe('AdminAccounts — pending accounts', () => {
     expect(list).toHaveBeenCalledTimes(2)
   })
 
-  it.each([
-    'Un bénévole avec le nom "Léa Martin" existe déjà.',
-    'Nom trop long (100 caractères maximum).',
-  ])('after a successful grant, a link refused for its name says why: %j', async (refusal) => {
+  it('after a successful grant, a link refused for a too-long name says why', async () => {
+    const refusal = 'Nom trop long (100 caractères maximum).'
     const { view, notify } = await mount({ send: vi.fn().mockRejectedValue(new Error(refusal)) })
     button(view, "Donner l'accès staff").click()
     await flush()
     expect(notify).toHaveBeenCalledWith(`Accès donné, mais le lien au bénévole a échoué. ${refusal}`)
+  })
+
+  it('after a successful grant, a link refused for a homonym says to pick the volunteer with « Relier… »', async () => {
+    const refusal = 'Un bénévole avec le nom "Léa Martin" existe déjà.'
+    const { view, notify } = await mount({ volunteers: [{ id: 'v9', name: 'lea  MARTIN' }], send: vi.fn().mockRejectedValue(new Error(refusal)) })
+    button(view, "Donner l'accès staff").click()
+    await flush()
+    expect(notify).toHaveBeenCalledWith(
+      'Accès donné, mais le lien au bénévole a échoué. Un bénévole avec le nom "Léa Martin" existe déjà : choisis-le dans la liste avec « Relier… ».')
+  })
+
+  it('a homonym already linked to another account is not in the list: the message says so instead of « choisis-le »', async () => {
+    const refusal = 'Un bénévole avec le nom "Léa Martin" existe déjà.'
+    const { view, notify } = await mount({
+      volunteers: [{ id: 'v9', name: 'Léa Martin' }], accountLinks: [{ accountId: 'kc-other', volunteerId: 'v9' }],
+      send: vi.fn().mockRejectedValue(new Error(refusal)),
+    })
+    button(view, "Donner l'accès staff").click()
+    await flush()
+    expect(notify).toHaveBeenCalledWith(
+      'Accès donné, mais le lien au bénévole a échoué. Un bénévole avec le nom "Léa Martin" existe déjà, relié à un autre compte.')
   })
 
   it('disables the button while sending and ignores a second click', async () => {
@@ -334,16 +353,18 @@ describe('AdminAccounts — accounts', () => {
     expect(view.querySelector('select')).not.toBeNull()
   })
 
-  it('a « Confirmer » refused for its name says why', async () => {
+  it('a « Confirmer » refused for a homonym says to pick the volunteer in the open list', async () => {
     const refusal = 'Un bénévole avec le nom "Sam Staff" existe déjà.'
-    const { view, notify } = await mount({ accounts: [SAM], ...crewLinked, send: vi.fn().mockRejectedValue(new Error(refusal)) })
+    const volunteers = [...crewLinked.volunteers, { id: 'v3', name: 'Sam Staff' }]
+    const { view, notify } = await mount({ accounts: [SAM], ...crewLinked, volunteers, send: vi.fn().mockRejectedValue(new Error(refusal)) })
     button(view, 'Relier…').click()
     const s = select(view, 'Bénévole pour Sam Staff')
     s.value = ''
     s.dispatchEvent(new Event('change', { bubbles: true }))
     button(view, 'Confirmer').click()
     await flush()
-    expect(notify).toHaveBeenCalledWith(`Le lien n'a pas pu être modifié. ${refusal}`)
+    expect(notify).toHaveBeenCalledWith(
+      'Le lien n\'a pas pu être modifié. Un bénévole avec le nom "Sam Staff" existe déjà : choisis-le dans la liste « Bénévole pour Sam Staff ».')
   })
 
   it('announces a failed undo', async () => {

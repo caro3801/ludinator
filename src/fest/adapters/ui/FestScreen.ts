@@ -6,7 +6,7 @@ import { PendingDeletions } from '../../../shared/ui/pendingDeletions'
 import { el, shellToast } from '../../../shared/ui/dom'
 import { generateId } from '../../../shared/generateId'
 import type { FestView } from '../../application/programme/FestView'
-import { festRefusalMessage, registrationRefusalMessage } from '../../application/programme/festRefusals'
+import { changeRefusalMessage, festRefusalMessage, registrationRefusalMessage } from '../../application/programme/festRefusals'
 import { withoutPendingFest } from '../../application/programme/withoutPending'
 import { ERASED_NAME, programmeView, type ProgrammeFilters } from '../../application/programme/programmeView'
 import { parseFestSection, type FestSection } from '../../domain/festSection'
@@ -23,7 +23,7 @@ import { HEADING_CHANGE, type ActivityDeletion, type ActivityDrawer } from './pr
 import { FILTERS_CHANGE, type ProgrammeFiltersBar } from './programme/ProgrammeFiltersBar'
 import type { ProgrammeView, SlotRef } from './programme/ProgrammeView'
 import { PendingRegistrations, waitlistMessage, type PendingRegistration, type QueuedCommand } from './programme/pendingRegistrations'
-import { PendingChanges, type PendingChange } from './programme/pendingChanges'
+import { PendingChanges, asChange, type PendingChange } from './programme/pendingChanges'
 
 export interface FestScreenUser {
   id: string
@@ -70,8 +70,9 @@ export class FestScreen extends HTMLElement {
   private readonly programme = el('fest-programme') as ProgrammeView
   /** Announces the number of slots found by a search (WCAG 4.1.3). */
   private readonly searchStatus = el('p', 'ds-visually-hidden')
-  /** Announces a cancellation or a correction made offline: « Noé : désinscription à envoyer » (WCAG 4.1.3). */
+  /** Announces a correction made offline: « Marius à envoyer » (WCAG 4.1.3); a cancellation has its toast. */
   private readonly actionStatus = el('p', 'ds-visually-hidden')
+  private announceTimer?: ReturnType<typeof setTimeout>
   private store: FestViewStore | null = null
   private section: FestSection | null = null
   private segmentedControl?: HTMLElement
@@ -163,6 +164,22 @@ export class FestScreen extends HTMLElement {
     if (typeof registrationId === 'string') this.pending.rejected(registrationId)
     this.update()
     const message = registrationRefusalMessage(typeof personName === 'string' ? personName : null, new Error(rejection.error))
+    if (message !== null) this.toast({ message })
+  }
+
+  /**
+   * A queued cancellation or correction the server refused: its row is back to normal. Told here only
+   * when no promise of this screen waits for it (sent before a reload); otherwise the promise tells it, once.
+   * The name is the one the row shows again (for a correction whose registration is gone: the new name).
+   */
+  changeRefused(rejection: FestRejection & { action: string }): void {
+    const change = asChange(rejection.action, rejection.payload)
+    if (change === null || this.changes.isSent(change)) return
+    this.changes.rejected(change)
+    this.update()
+    const shown = this.registrationById(change.registrationId)
+    const personName = shown ? shown.personName : change.kind === 'update' ? change.personName : null
+    const message = changeRefusalMessage(change.kind, personName, new Error(rejection.error))
     if (message !== null) this.toast({ message })
   }
 
@@ -277,7 +294,7 @@ export class FestScreen extends HTMLElement {
     return this.online ? `${personName} ajouté·e` : `${personName} à envoyer`
   }
 
-  /** Marks the row until the outcome; a refusal is toasted (a queued one refused after a reload is not: no promise). */
+  /** Marks the row until the outcome; a refusal is toasted here (one refused after a reload: by `changeRefused`). */
   private sendChange(action: string, payload: unknown, change: PendingChange): void {
     this.changes.track(change)
     this.send(action, payload).then(
@@ -287,22 +304,28 @@ export class FestScreen extends HTMLElement {
     this.update()
   }
 
-  /** Offline, the marked row is told to screen readers; online the toast says what happened. */
+  /**
+   * Offline, a correction's marked row is told to screen readers (online, nothing to say: the row shows it).
+   * The region is emptied first and filled on the next turn, so the same text twice is announced twice.
+   */
   private announceToSend(text: string): void {
     if (this.online) return
-    this.actionStatus.textContent = text
+    clearTimeout(this.announceTimer)
+    this.actionStatus.textContent = ''
+    this.announceTimer = setTimeout(() => { this.actionStatus.textContent = text }, 0)
   }
 
+  /** One toast says it: « Noé désinscrit·e » online, « Noé : désinscription à envoyer » offline. */
   private cancel(slot: SlotRef, registrationId: string): void {
-    const personName = this.registration(slot.slotId, registrationId)?.personName ?? null
+    const personName = this.registrationById(registrationId)?.personName ?? null
     this.sendChange('CancelRegistration', { ...slot, registrationId }, { kind: 'cancel', registrationId })
-    this.announceToSend(`${personName ?? ERASED_NAME} : désinscription à envoyer`)
     if (personName === null) {
-      this.toast({ message: 'Inscription retirée' })
+      this.toast({ message: this.online ? 'Inscription retirée' : `${ERASED_NAME} : désinscription à envoyer` })
       return
     }
+    const message = this.online ? `${personName} désinscrit·e` : `${personName} : désinscription à envoyer`
     // « Annuler » registers the person again, with the same checks: she may land on the waitlist.
-    this.toast({ message: `${personName} désinscrit·e`, actionLabel: 'Annuler', onAction: () => this.register(slot, personName) })
+    this.toast({ message, actionLabel: 'Annuler', onAction: () => this.register(slot, personName) })
   }
 
   private correct(slot: SlotRef, registrationId: string, personName: string): void {
@@ -310,10 +333,12 @@ export class FestScreen extends HTMLElement {
     this.announceToSend(`${personName} à envoyer`)
   }
 
-  private registration(slotId: string, registrationId: string) {
+  private registrationById(registrationId: string) {
     for (const activity of this.currentView.activities) {
-      const slot = activity.slots.find(s => s.id === slotId)
-      if (slot) return slot.registrations.find(r => r.id === registrationId) ?? null
+      for (const slot of activity.slots) {
+        const found = slot.registrations.find(r => r.id === registrationId)
+        if (found) return found
+      }
     }
     return null
   }

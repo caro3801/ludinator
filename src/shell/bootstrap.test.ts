@@ -302,7 +302,7 @@ describe('startApp', () => {
       const logout = vi.fn(async () => {})
       const { created, createWs } = fakeWsFactory()
       const root = page()
-      const result = await startApp({ start: async () => ({ kind: 'no-role', name: 'Visiteur', logout }), createWs, shell, root })
+      const result = await startApp({ start: async () => ({ kind: 'no-role', id: 'u-visitor', name: 'Visiteur', logout }), createWs, shell, root })
       expect(result).toBeNull()
       expect(shell.problem).toBe('no-role')
       expect(shell.user).toBeNull()
@@ -312,13 +312,57 @@ describe('startApp', () => {
       expect(logout).toHaveBeenCalledTimes(1)
     })
 
+    describe("sign-out applies the queue rule to that account's queue", () => {
+      const KEY = 'ludinator:queue:u-visitor'
+      const entry = (id: string) => ({ id, module: 'fest', action: 'RegisterToActivity', payload: {}, timestamp: 0, retries: 0 })
+      afterEach(() => { localStorage.clear() })
+
+      async function noRole() {
+        const shell = mountShell()
+        const logout = vi.fn(async () => {})
+        await startApp({ start: async () => ({ kind: 'no-role', id: 'u-visitor', name: 'Visiteur', logout }), shell })
+        const noticeLogout = () => shell.querySelector<HTMLButtonElement>('section.ds-notice .ds-notice__actions button:last-child')!
+        const body = shell.querySelector('ds-drawer')!.body
+        const byText = (text: string) => [...body.querySelectorAll('button')].find(b => b.textContent === text)!
+        return { shell, logout, noticeLogout, body, byText }
+      }
+
+      it('an empty queue: its key is removed, then the sign-out goes on', async () => {
+        localStorage.setItem(KEY, '[]')
+        const { logout, noticeLogout } = await noRole()
+        noticeLogout().click()
+        expect(localStorage.getItem(KEY)).toBeNull()
+        expect(logout).toHaveBeenCalledTimes(1)
+      })
+
+      it('unsent actions: the same confirmation in « Moi »; « Se déconnecter quand même » removes the queue, then signs out', async () => {
+        localStorage.setItem(KEY, JSON.stringify([entry('c1'), entry('c2')]))
+        const { logout, noticeLogout, body, byText } = await noRole()
+        noticeLogout().click()
+        expect(logout).not.toHaveBeenCalled()
+        expect(body.querySelector('.ds-notice__title')!.textContent).toBe('2 actions pas encore envoyées seront perdues.')
+        expect(localStorage.getItem(KEY)).not.toBeNull()
+        byText('Se déconnecter quand même').click()
+        expect(localStorage.getItem(KEY)).toBeNull()
+        expect(logout).toHaveBeenCalledTimes(1)
+      })
+
+      it("only that account's queue counts: another account's unsent actions are kept and ask nothing", async () => {
+        localStorage.setItem('ludinator:queue:u-other', JSON.stringify([entry('x')]))
+        const { logout, byText } = await noRole()
+        byText('Se déconnecter').click()
+        expect(logout).toHaveBeenCalledTimes(1)
+        expect(localStorage.getItem('ludinator:queue:u-other')).not.toBeNull()
+      })
+    })
+
     it('catches a failed sign-out from the notice too', async () => {
       const shell = mountShell()
       const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
       const unhandled = vi.fn()
       process.on('unhandledRejection', unhandled)
       try {
-        await startApp({ start: async () => ({ kind: 'no-role', name: 'Visiteur', logout: () => Promise.reject(new Error('x')) }), shell })
+        await startApp({ start: async () => ({ kind: 'no-role', id: 'u-visitor', name: 'Visiteur', logout: () => Promise.reject(new Error('x')) }), shell })
         shell.querySelector<HTMLButtonElement>('section.ds-notice .ds-notice__actions button:last-child')!.click()
         await new Promise(resolve => setTimeout(resolve, 0))
         expect(unhandled).not.toHaveBeenCalled()
@@ -344,7 +388,7 @@ describe('startApp', () => {
     }
 
     for (const start of [
-      async (): Promise<AuthStart> => ({ kind: 'no-role', name: 'Visiteur', logout: async () => {} }),
+      async (): Promise<AuthStart> => ({ kind: 'no-role', id: 'u-visitor', name: 'Visiteur', logout: async () => {} }),
       async (): Promise<AuthStart> => ({ kind: 'unreachable' }),
     ]) {
       it(`hides everything but the shell, whose notice stays visible (${start.toString().includes('no-role') ? 'no-role' : 'unreachable'})`, async () => {

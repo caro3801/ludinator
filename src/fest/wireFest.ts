@@ -44,7 +44,8 @@ export function wireFest(screen: FestScreen, app: { user: FestScreenUser; ws: Fe
       readQueue()
       screen.registrationRefused(rejection)
     } else if (rejection.action === 'CancelRegistration' || rejection.action === 'UpdateRegistration') {
-      readQueue() // its « à envoyer » row goes back to normal (the sender's promise toasts the refusal)
+      readQueue()
+      screen.changeRefused(rejection) // told here only without a live promise (sent before a reload)
     } else if (rejection.action === 'RecordEntry') {
       readQueue()
       tellEntryRefusal(rejection.error)
