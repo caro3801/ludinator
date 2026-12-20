@@ -79,18 +79,30 @@ describe('catalogue', () => {
     expect((document.querySelector('select') as HTMLSelectElement).value).toBe('contrast')
   })
 
-  it('shows that a message without action waits for the « Annuler » toast instead of replacing it', () => {
+  it('shows that a message replaces the « Annuler » toast at once by default', () => {
     const main = mount()
     const toastSection = main.querySelector('[aria-labelledby="ds-toasts"]')!
     const trigger = (label: string) => [...toastSection.querySelectorAll('button')].find(b => b.textContent === label)!
     trigger('Supprimer le poste (démo)').click()
     trigger('Afficher un message (démo)').click()
     const region = toastSection.querySelector('.ds-toaster__region')!
+    expect(region.textContent).toContain('Action refusée')
+    expect(region.textContent).not.toContain('Poste « Bar » supprimé')
+    expect(toastSection.textContent).toContain('Suppression confirmée')
+  })
+
+  it('shows that a late refusal (waitForAction) waits for the « Annuler » toast instead of replacing it', () => {
+    const main = mount()
+    const toastSection = main.querySelector('[aria-labelledby="ds-toasts"]')!
+    const trigger = (label: string) => [...toastSection.querySelectorAll('button')].find(b => b.textContent === label)!
+    trigger('Supprimer le poste (démo)').click()
+    trigger('Refus arrivé plus tard (démo)').click()
+    const region = toastSection.querySelector('.ds-toaster__region')!
     expect(region.textContent).toContain('Poste « Bar » supprimé')
-    expect(region.textContent).not.toContain('Action refusée')
+    expect(region.textContent).not.toContain('Saisie refusée')
     expect(toastSection.textContent).not.toContain('Suppression confirmée')
     region.querySelector<HTMLButtonElement>('.ds-toast__action')!.click()
-    expect(region.textContent).toContain('Action refusée')
+    expect(region.textContent).toContain('Saisie refusée')
     expect(toastSection.textContent).toContain('Suppression annulée')
   })
 

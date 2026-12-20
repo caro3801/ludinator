@@ -423,10 +423,13 @@ function toastSection(): HTMLElement {
       onClose: reason => { if (reason !== 'action') status.textContent = 'Suppression confirmée' },
     })
   })
-  // A message without action waits for the « Annuler » toast instead of replacing it (the delete is not committed).
+  // By default a message replaces the current toast at once (immediate feedback; the delete is committed).
   const message = button('secondary', 'Afficher un message (démo)')
   message.addEventListener('click', () => toaster.show({ message: 'Action refusée' }))
-  const row = el('div', {}, trigger, message)
+  // Opt-in for a late asynchronous refusal: it waits for the « Annuler » toast (the delete is not committed).
+  const late = button('secondary', 'Refus arrivé plus tard (démo)')
+  late.addEventListener('click', () => toaster.show({ message: 'Saisie refusée', waitForAction: true }))
+  const row = el('div', {}, trigger, message, late)
   row.className = 'ds-cat-row'
   return section('ds-toasts', 'Toast', row, status, toaster)
 }

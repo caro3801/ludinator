@@ -629,6 +629,14 @@ describe('app-shell', () => {
       .toBe('Action refusée : vous n\'avez pas les droits nécessaires.')
   })
 
+  it('announces a refused action at once, even over an open « Annuler » toast', () => {
+    const shell = mount()
+    shell.toast({ message: 'A affecté·e', actionLabel: 'Annuler', onAction: vi.fn() })
+    shell.notifyRejected()
+    const messages = [...shell.querySelectorAll('ds-toaster .ds-toast__message')].map(m => m.textContent)
+    expect(messages).toEqual(['Action refusée : vous n\'avez pas les droits nécessaires.'])
+  })
+
   it('raises a screen message on its single toaster', () => {
     const shell = mount()
     shell.notify('Crew réinitialisé')

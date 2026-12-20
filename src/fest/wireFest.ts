@@ -18,9 +18,9 @@ export type FestWs = Pick<WsClient, 'send' | 'sendNow' | 'onState' | 'onConnecti
  *
  * A refused queued `RecordEntry` is told here, and only here (the counter ignores its own promise):
  * identical messages are told once while their toast is shown, so a phone flushing a burst of stale
- * entries after a reset gets one toast, not ten (each would replace the previous one). The toaster makes
- * such a message wait while the counter's « Annuler » toast is open: the undo is kept and a pending
- * deletion is not sent by a late refusal.
+ * entries after a reset gets one toast, not ten (each would replace the previous one). Such a late
+ * message opts in to `waitForAction`: it waits while the counter's « Annuler » toast is open, so the undo
+ * is kept and a pending deletion is not sent by a late refusal.
  */
 export function wireFest(screen: FestScreen, app: { user: FestScreenUser; ws: FestWs }): void {
   const { ws, user } = app
@@ -49,7 +49,7 @@ export function wireFest(screen: FestScreen, app: { user: FestScreenUser; ws: Fe
     const message = festRefusalMessage(new Error(error))
     if (message === null || shownRefusals.has(message)) return
     shownRefusals.add(message)
-    screen.toast({ message, onClose: () => shownRefusals.delete(message) })
+    screen.toast({ message, waitForAction: true, onClose: () => shownRefusals.delete(message) })
   }
   ws.onCommandRejected(rejection => {
     if (rejection.module !== 'fest') return

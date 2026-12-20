@@ -197,13 +197,24 @@ describe('ds-toaster', () => {
     expect(firstClose).toHaveBeenCalledTimes(1)
   })
 
-  it('a message without action never replaces an open action toast: it waits, then shows', () => {
+  it('by default, a message without action replaces an open action toast at once (immediate feedback)', () => {
+    const t = make()
+    const actionClose = vi.fn()
+    t.show({ message: 'A affecté·e', actionLabel: 'Annuler', onAction: vi.fn(), onClose: actionClose })
+    t.show({ message: 'B est déjà pris sur un créneau qui chevauche.' })
+    expect(actionClose).toHaveBeenCalledWith('replaced')
+    expect(toasts(t).length).toBe(1)
+    expect(region(t).textContent).toContain('B est déjà pris')
+    expect(region(t).textContent).not.toContain('A affecté·e')
+  })
+
+  it('waitForAction: the message never replaces an open action toast, it waits, then shows', () => {
     const t = make()
     const onAction = vi.fn()
     const actionClose = vi.fn()
     const infoClose = vi.fn()
     t.show({ message: 'Saisie supprimée', actionLabel: 'Annuler', onAction, onClose: actionClose })
-    t.show({ message: 'Refusé', onClose: infoClose })
+    t.show({ message: 'Refusé', waitForAction: true, onClose: infoClose })
     expect(actionClose).not.toHaveBeenCalled()
     expect(toasts(t).length).toBe(1)
     expect(region(t).textContent).toContain('Saisie supprimée')
@@ -220,11 +231,20 @@ describe('ds-toaster', () => {
     expect(toasts(t).length).toBe(0)
   })
 
-  it('waiting messages show one after another, in order, once the action toast is closed', () => {
+  it('waitForAction: shows at once when no action toast is open', () => {
+    const t = make()
+    const infoClose = vi.fn()
+    t.show({ message: 'info', onClose: infoClose })
+    t.show({ message: 'Refusé', waitForAction: true })
+    expect(infoClose).toHaveBeenCalledWith('replaced')
+    expect(region(t).textContent).toContain('Refusé')
+  })
+
+  it('waitForAction: waiting messages show one after another, in order, once the action toast is closed', () => {
     const t = make()
     t.show({ message: 'Entrée enregistrée', actionLabel: 'Annuler', onAction: vi.fn() })
-    t.show({ message: 'un' })
-    t.show({ message: 'deux' })
+    t.show({ message: 'un', waitForAction: true })
+    t.show({ message: 'deux', waitForAction: true })
     closeButton(t).click()
     expect(region(t).textContent).toContain('un')
     expect(toasts(t).length).toBe(1)
@@ -234,17 +254,28 @@ describe('ds-toaster', () => {
     expect(toasts(t).length).toBe(0)
   })
 
-  it('an action toast still replaces an action toast; a waiting message waits for the new one', () => {
+  it('waitForAction: an action toast still replaces an action toast; a waiting message waits for the new one', () => {
     const t = make()
     const firstClose = vi.fn()
     t.show({ message: 'un', actionLabel: 'Annuler', onAction: vi.fn(), onClose: firstClose })
-    t.show({ message: 'info' })
+    t.show({ message: 'info', waitForAction: true })
     t.show({ message: 'deux', actionLabel: 'Annuler', onAction: vi.fn() })
     expect(firstClose).toHaveBeenCalledWith('replaced')
     expect(region(t).textContent).toContain('deux')
     expect(region(t).textContent).not.toContain('info')
     closeButton(t).click()
     expect(region(t).textContent).toContain('info')
+  })
+
+  it('waitForAction: a plain message shown meanwhile replaces the action toast; the waiting one follows it', () => {
+    const t = make()
+    t.show({ message: 'Annulable', actionLabel: 'Annuler', onAction: vi.fn() })
+    t.show({ message: 'en attente', waitForAction: true })
+    t.show({ message: 'tout de suite' })
+    expect(region(t).textContent).toContain('tout de suite')
+    expect(region(t).textContent).not.toContain('en attente')
+    vi.advanceTimersByTime(5000)
+    expect(region(t).textContent).toContain('en attente')
   })
 
   it('an action toast replaces a message without action at once', () => {
@@ -256,11 +287,11 @@ describe('ds-toaster', () => {
     expect(region(t).textContent).toContain('Annulable')
   })
 
-  it('reports disconnect for the waiting messages, which never show', () => {
+  it('waitForAction: reports disconnect for the waiting messages, which never show', () => {
     const t = make()
     const infoClose = vi.fn()
     t.show({ message: 'Annulable', actionLabel: 'Annuler', onAction: vi.fn() })
-    t.show({ message: 'info', onClose: infoClose })
+    t.show({ message: 'info', waitForAction: true, onClose: infoClose })
     t.remove()
     expect(infoClose).toHaveBeenCalledTimes(1)
     expect(infoClose).toHaveBeenCalledWith('disconnect')

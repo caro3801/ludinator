@@ -11,6 +11,12 @@ export interface ToastOptions {
   durationMs?: number
   /** Called once when the toast goes away, whatever the reason (after onAction for 'action'). */
   onClose?: (reason: ToastCloseReason) => void
+  /**
+   * Opt-in, for a message without action that arrives late (asynchronous refusal): instead of replacing
+   * an open action toast (its « Annuler » would be lost), it waits for that toast to close, then shows.
+   * By default a new toast replaces the current one at once (immediate feedback).
+   */
+  waitForAction?: boolean
 }
 
 const DEFAULT_DURATION_MS = 5000
@@ -33,9 +39,9 @@ export class DsToaster extends HTMLElement {
   private region?: HTMLElement
   private current?: HTMLElement
   private onClose?: (reason: ToastCloseReason) => void
-  /** The current toast has an action (« Annuler »): a message without action waits instead of replacing it. */
+  /** The current toast has an action (« Annuler »): a `waitForAction` message waits instead of replacing it. */
   private currentHasAction = false
-  /** Messages without action waiting for the current action toast to close, in order. */
+  /** `waitForAction` messages waiting for the current action toast to close, in order. */
   private readonly waiting: ToastOptions[] = []
   private timed = false
   private timer?: ReturnType<typeof setTimeout>
@@ -72,9 +78,9 @@ export class DsToaster extends HTMLElement {
 
   show(options: ToastOptions): void {
     if (!this.region) this.build()
-    // A passing message never takes the place of an open action: its « Annuler » (and the deletion
-    // committed on 'replaced') would be lost. It shows once that toast is closed.
-    if (this.current && this.currentHasAction && !options.actionLabel) {
+    // Opt-in: a late message does not take the place of an open action, whose « Annuler » (and the
+    // deletion committed on 'replaced') would be lost. It shows once that toast is closed.
+    if (options.waitForAction && !options.actionLabel && this.current && this.currentHasAction) {
       this.waiting.push(options)
       return
     }
