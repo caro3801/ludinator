@@ -85,6 +85,32 @@ describe('programmeView', () => {
     expect(slotOf(groups, 'quiz-dim-14').pending).toEqual([])
   })
 
+  it('keeps a person whose cancellation is not sent yet, marked « cancel »', () => {
+    const groups = programmeView(fixtureFest, fixtureEditionDays, none, before, [], [{ kind: 'cancel', registrationId: 'r-noe' }])
+    const noe = slotOf(groups, 'tournoi-sam-15').people.find(p => p.registrationId === 'r-noe')
+    expect(noe).toEqual({ registrationId: 'r-noe', name: 'Noé', state: 'en attente (2e)', toSend: 'cancel' })
+    expect(slotOf(groups, 'tournoi-sam-15').people.find(p => p.registrationId === 'r-lea')!.toSend).toBeUndefined()
+  })
+
+  it('shows the new name of a correction not sent yet, marked « update », and the search finds it', () => {
+    const changes = [{ kind: 'update' as const, registrationId: 'r-tom', personName: 'Marius' }]
+    const all = programmeView(fixtureFest, fixtureEditionDays, none, before, [], changes)
+    expect(slotOf(all, 'tournoi-sam-15').people.find(p => p.registrationId === 'r-tom'))
+      .toEqual({ registrationId: 'r-tom', name: 'Marius', state: 'inscrit·e', toSend: 'update' })
+    const found = programmeView(fixtureFest, fixtureEditionDays, { days: new Set(), search: 'marius' }, before, [], changes)
+    expect(found.flatMap(g => g.slots.map(s => s.slotId))).toEqual(['tournoi-sam-15'])
+    expect(found[0].slots[0].people.map(p => p.name)).toEqual(['Marius'])
+    expect(programmeView(fixtureFest, fixtureEditionDays, { days: new Set(), search: 'tom' }, before, [], changes)).toEqual([])
+  })
+
+  it('a cancellation not sent yet wins over a correction of the same person', () => {
+    const groups = programmeView(fixtureFest, fixtureEditionDays, none, before, [], [
+      { kind: 'update', registrationId: 'r-tom', personName: 'Marius' }, { kind: 'cancel', registrationId: 'r-tom' },
+    ])
+    expect(slotOf(groups, 'tournoi-sam-15').people.find(p => p.registrationId === 'r-tom'))
+      .toMatchObject({ name: 'Marius', toSend: 'cancel' })
+  })
+
   it('filters by day', () => {
     const groups = programmeView(fixtureFest, fixtureEditionDays, { days: new Set(['dimanche']), search: '' }, before)
     expect(groups.map(g => g.day)).toEqual(['dimanche'])

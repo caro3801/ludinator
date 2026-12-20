@@ -139,6 +139,31 @@ describe('wireFest', () => {
     expect(screen.toast).toHaveBeenCalledWith({ message: "Jade non inscrit·e : cet élément n'existe plus." })
     expect(pendingText(screen)).not.toContain('à envoyer')
   })
+
+  it('shows a queued cancellation « à envoyer », and the row back to normal once refused', () => {
+    const cancel = { id: 'cmd-c', module: 'fest', action: 'CancelRegistration', timestamp: 0, payload: { activityId: 'a1', slotId: 's1', registrationId: 'r0' } }
+    const ws = new FakeWs()
+    ws.pendingCommands.mockReturnValue([cancel])
+    const { screen } = mount(ws)
+    ws.emit('fest', slotState([{ id: 'r0', personName: 'Noé' }]))
+    expect(pendingText(screen)).toContain('désinscription à envoyer')
+    ws.pendingCommands.mockReturnValue([])
+    ws.rejectionHandlers.forEach(h => h({ module: 'fest', action: 'CancelRegistration', error: 'boom', id: cancel.id, payload: cancel.payload }))
+    expect(pendingText(screen)).not.toContain('à envoyer')
+  })
+
+  it('reads the queue again when a queued correction is refused', () => {
+    const update = { id: 'cmd-u', module: 'fest', action: 'UpdateRegistration', timestamp: 0, payload: { activityId: 'a1', slotId: 's1', registrationId: 'r0', personName: 'Marius' } }
+    const ws = new FakeWs()
+    ws.pendingCommands.mockReturnValue([update])
+    const { screen } = mount(ws)
+    ws.emit('fest', slotState([{ id: 'r0', personName: 'Noé' }]))
+    expect(pendingText(screen)).toContain('Marius')
+    ws.pendingCommands.mockReturnValue([])
+    ws.rejectionHandlers.forEach(h => h({ module: 'fest', action: 'UpdateRegistration', error: 'boom', id: update.id, payload: update.payload }))
+    expect(pendingText(screen)).toContain('Noé')
+    expect(pendingText(screen)).not.toContain('à envoyer')
+  })
 })
 
 describe('wireFest › entry counter', () => {
