@@ -76,7 +76,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 - Quand : toute icône. Jamais de caractère (✕, +, 🗑) ni d'emoji comme icône.
 - Markup : `<ds-icon name="trash"></ds-icon>` (décorative, `aria-hidden`) ou `<ds-icon name="trash" label="Supprimer"></ds-icon>` (porteuse de sens, `role="img"` + `aria-label`).
 - a11y : une icône seule dans un bouton **doit** avoir `label` (ou le bouton un `aria-label`).
-- Source : **Phosphor** (`@phosphor-icons/core`), graisse **regular** uniquement. Noms disponibles : `plus`, `minus`, `close`, `edit`, `trash`, `copy`, `check`, `warning`, `user`, `chevron-down`, `undo`, `users`, `ticket`, `user-circle`, `wifi-slash`, `info`.
+- Source : **Phosphor** (`@phosphor-icons/core`), graisse **regular** uniquement. Noms disponibles : `plus`, `minus`, `close`, `edit`, `trash`, `copy`, `check`, `warning`, `user`, `chevron-down`, `undo`, `users`, `ticket`, `user-circle`, `wifi-slash`, `info`, `discord`, `google` (logos de connexion).
 - **Ajouter une icône** : dans `components/icons.ts`, importer le SVG en `?raw` depuis `@phosphor-icons/core/assets/regular/<nom-phosphor>.svg?raw`, l'ajouter au type `IconName` et à la table `ICONS` sous un nom métier ; écrire d'abord le test (`DsIcon.test.ts`) ; elle apparaît ensuite automatiquement dans le catalogue.
 
 ### Bouton — classes `.ds-button`
