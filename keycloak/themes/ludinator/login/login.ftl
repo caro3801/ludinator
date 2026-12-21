@@ -1,4 +1,4 @@
-<#-- Connexion, rewritten from the Keycloak 26.4 base login.ftl: Google first, then the e-mail form,
+<#-- Connexion, rewritten from the Keycloak 26.4 base login.ftl: Discord (primary) then Google (secondary), in guiOrder, then the e-mail form,
      then the passkey button (parent passkeys.ftl macro, kept as is with its conditional UI). -->
 <#import "template.ftl" as layout>
 <#import "passkeys.ftl" as passkeys>
@@ -10,7 +10,7 @@
             <ul id="kc-social-providers" class="kc-login__providers">
                 <#list social.providers as p>
                     <li>
-                        <a data-once-link id="social-${p.alias}" class="ds-button ds-button--primary ds-button--block" href="${p.loginUrl}"><#if p.providerId == "google">${msg("doLogInWithGoogle")}<#else>${msg("doLogInWithProvider", p.displayName!p.alias)}</#if></a>
+                        <a data-once-link id="social-${p.alias}" class="ds-button ${(p.alias == "discord")?then("ds-button--primary", "ds-button--secondary")} ds-button--block" href="${p.loginUrl}"><#if p.alias == "discord" || p.alias == "google"><@layout.icon name=p.alias/></#if><#if p.alias == "discord">${msg("doLogInWithDiscord")}<#elseif p.alias == "google">${msg("doLogInWithGoogle")}<#else>${msg("doLogInWithProvider", p.displayName!p.alias)}</#if></a>
                     </li>
                 </#list>
             </ul>

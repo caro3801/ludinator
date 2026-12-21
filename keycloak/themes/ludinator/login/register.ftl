@@ -1,4 +1,4 @@
-<#-- Créer un compte, rewritten from the Keycloak 26.4 base register.ftl: Google first, then Prénom, Nom, E-mail,
+<#-- Créer un compte, rewritten from the Keycloak 26.4 base register.ftl: Discord (primary) then Google (secondary), in guiOrder, then Prénom, Nom, E-mail,
      Mot de passe, Confirmation (password fields right after the e-mail, which is the username of the realm). -->
 <#import "template.ftl" as layout>
 <#import "user-profile-commons.ftl" as userProfileCommons>
@@ -15,7 +15,7 @@
             <ul id="kc-social-providers" class="kc-login__providers">
                 <#list social.providers as p>
                     <li>
-                        <a data-once-link id="social-${p.alias}" class="ds-button ds-button--primary ds-button--block" href="${p.loginUrl}"><#if p.providerId == "google">${msg("doLogInWithGoogle")}<#else>${msg("doLogInWithProvider", p.displayName!p.alias)}</#if></a>
+                        <a data-once-link id="social-${p.alias}" class="ds-button ${(p.alias == "discord")?then("ds-button--primary", "ds-button--secondary")} ds-button--block" href="${p.loginUrl}"><#if p.alias == "discord" || p.alias == "google"><@layout.icon name=p.alias/></#if><#if p.alias == "discord">${msg("doLogInWithDiscord")}<#elseif p.alias == "google">${msg("doLogInWithGoogle")}<#else>${msg("doLogInWithProvider", p.displayName!p.alias)}</#if></a>
                     </li>
                 </#list>
             </ul>

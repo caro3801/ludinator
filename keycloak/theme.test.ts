@@ -100,6 +100,56 @@ describe('ludinator login theme', () => {
     expect(providers).toBeLessThan(ftl.indexOf('<form id="kc-register-form"'))
   })
 
+  it('Discord is the primary provider button, the others secondary, each with its logo', () => {
+    for (const name of ['login.ftl', 'register.ftl']) {
+      const loop = template(name).match(/<#list social\.providers as p>([\s\S]*?)<\/#list>/)?.[1] ?? ''
+      const link = loop.match(/<a\b[^>]*id="social-\$\{p\.alias\}"[\s\S]*?<\/a>/)?.[0] ?? ''
+      expect(link, name).toContain('class="ds-button ${(p.alias == "discord")?then("ds-button--primary", "ds-button--secondary")} ds-button--block"')
+      // Decorative logo (the macro draws it aria-hidden), the label stays the button text.
+      expect(link, name).toMatch(/<@layout\.icon name=p\.alias\s*\/>/)
+      expect(link, name).toContain('msg("doLogInWithDiscord")')
+      expect(link, name).toContain('msg("doLogInWithGoogle")')
+    }
+  })
+
+  it('the provider labels pin the spec copy', () => {
+    expect(messages.get('doLogInWithDiscord')).toBe('Continuer avec Discord')
+    expect(messages.get('doLogInWithGoogle')).toBe('Continuer avec Google')
+  })
+
+  it('template logos are the Phosphor ones', () => {
+    const phosphor: Record<string, string> = {
+      warning: 'warning', close: 'x', info: 'info', discord: 'discord-logo', google: 'google-logo',
+    }
+    const pathOf = (svg: string): string[] => [...svg.matchAll(/<path d="([^"]+)"/g)].map(m => m[1])
+    const macro = template('template.ftl').match(/<#macro icon name>([\s\S]*?)<\/#macro>/)?.[1] ?? ''
+    const branches = [...macro.matchAll(/<#(?:if|elseif) name = "([\w-]+)">(<svg[\s\S]*?<\/svg>)/g)]
+      .map(m => [m[1], m[2]] as const)
+    const fallback = macro.match(/<#else>(<svg[\s\S]*?<\/svg>)/)?.[1]
+    if (fallback) branches.push(['info', fallback])
+    expect(branches.map(([name]) => name).sort()).toEqual(Object.keys(phosphor).sort())
+    for (const [name, svg] of branches) {
+      const file = read(join(root, `node_modules/@phosphor-icons/core/assets/regular/${phosphor[name]}.svg`))
+      expect(pathOf(svg), name).toEqual(pathOf(file))
+      expect(svg, name).toContain('aria-hidden="true"')
+    }
+  })
+
+  it('broker error messages are French, tu', () => {
+    // Keys read live on Keycloak 26.4.7: Discord without client id (couldNotSend…), « Annuler » on Discord
+    // (access_denied → access-denied-when-idp-auth), any other error or a failed code exchange (identityProviderUnexpected…),
+    // and the other errors of the broker endpoint. The vous / straight apostrophe guards above cover them.
+    for (const key of [
+      'couldNotSendAuthenticationRequestMessage', 'access-denied-when-idp-auth', 'identityProviderUnexpectedErrorMessage',
+      'identityProviderAuthenticationFailedMessage', 'unexpectedErrorRetrievingTokenMessage',
+      'unexpectedErrorHandlingResponseMessage', 'unexpectedErrorHandlingRequestMessage',
+      'identityProviderMissingStateMessage', 'identityProviderMissingCodeOrErrorMessage',
+    ]) expect(messages.has(key), key).toBe(true)
+    // Shared by every provider and without argument: it must not name one.
+    expect(messages.get('identityProviderUnexpectedErrorMessage')).not.toMatch(/Google|Discord/)
+    expect(messages.get('access-denied-when-idp-auth')).toContain('{0}')
+  })
+
   it('login keeps the passkey blocks of the original template', () => {
     // Identifiers of the passkey support in the Keycloak 26.4 base/keycloak.v2 login.ftl.
     const ftl = template('login.ftl')
