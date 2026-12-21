@@ -4,7 +4,9 @@
 # public URL the browser reaches, e.g. http://localhost:${KEYCLOAK_PORT}.
 # Google sign-in: GOOGLE_CLIENT_ID in .env.keycloak, client secret in
 # secrets/ludinator_google-client-secret (Keycloak file vault). Both git-ignored, see secrets/README.md.
-# `make keycloak` creates them empty when missing, so Keycloak starts without Google.
+# Discord sign-in: same pattern, DISCORD_CLIENT_ID in .env.keycloak and the client secret in
+# secrets/ludinator_discord-client-secret.
+# `make keycloak` creates them empty when missing, so Keycloak starts without Google or Discord.
 services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.4
@@ -17,6 +19,7 @@ services:
         required: false
     secrets:
       - ludinator_google-client-secret
+      - ludinator_discord-client-secret
     ports:
       - "${KEYCLOAK_PORT:-8080}:8080"
     volumes:
@@ -26,3 +29,5 @@ services:
 secrets:
   ludinator_google-client-secret:
     file: ./secrets/ludinator_google-client-secret
+  ludinator_discord-client-secret:
+    file: ./secrets/ludinator_discord-client-secret

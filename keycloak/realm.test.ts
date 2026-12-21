@@ -29,6 +29,7 @@ interface RealmClient {
 
 interface RealmIdentityProvider {
   alias: string
+  displayName?: string
   providerId: string
   enabled: boolean
   trustEmail: boolean
@@ -160,10 +161,54 @@ describe('Keycloak dev realm', () => {
     expect([undefined, 'first broker login']).toContain(google?.firstBrokerLoginFlowAlias)
   })
 
+  it('declares Discord through the generic OAuth v2 provider', () => {
+    const discord = realm.identityProviders?.find((p) => p.alias === 'discord')
+    expect(discord).toBeDefined()
+    expect(discord?.providerId).toBe('oauth2')
+    expect(discord?.displayName).toBe('Discord')
+    expect(discord?.enabled).toBe(true)
+    expect(discord?.trustEmail).toBe(false)
+    expect(discord?.firstBrokerLoginFlowAlias).toBe('first broker login')
+    expect(discord?.config).toMatchObject({
+      guiOrder: '1',
+      authorizationUrl: 'https://discord.com/oauth2/authorize',
+      tokenUrl: 'https://discord.com/api/oauth2/token',
+      userInfoUrl: 'https://discord.com/api/users/@me',
+      defaultScope: 'identify email',
+      pkceEnabled: 'true',
+      pkceMethod: 'S256',
+      clientAuthMethod: 'client_secret_post',
+      userIDClaim: 'id',
+      userNameClaim: 'username',
+      emailClaim: 'email',
+    })
+    expect(discord?.config.clientId).toBe('${DISCORD_CLIENT_ID}')
+    expect(discord?.config.clientSecret).toBe('${vault.discord-client-secret}')
+  })
+
+  it('never guesses first or last name from Discord', () => {
+    const discord = realm.identityProviders?.find((p) => p.alias === 'discord')
+    // Unset, the generic provider falls back to default claims: each one must be pinned to a key Discord never sends.
+    const discordClaims = ['username', 'global_name', 'id', 'email', 'name', 'given_name', 'family_name']
+    for (const claim of ['givenNameClaim', 'familyNameClaim', 'fullNameClaim']) {
+      const value = discord?.config[claim]
+      expect(value, claim).toBeDefined()
+      expect(value, claim).not.toBe('')
+      expect(discordClaims, claim).not.toContain(value)
+    }
+  })
+
+  it('Google stays, second', () => {
+    const google = realm.identityProviders?.find((p) => p.alias === 'google')
+    expect(google?.config.guiOrder).toBe('2')
+  })
+
   it('no Google secret value anywhere in the realm', () => {
     expect(realmText).not.toMatch(/GOCSPX-/)
-    for (const provider of realm.identityProviders ?? []) {
-      if (provider.config.clientSecret !== undefined) expect(provider.config.clientSecret).toMatch(/^\$\{vault\./)
+    const providers = realm.identityProviders ?? []
+    expect(providers.length).toBeGreaterThanOrEqual(2)
+    for (const provider of providers) {
+      if (provider.config.clientSecret !== undefined) expect(provider.config.clientSecret, provider.alias).toMatch(/^\$\{vault\./)
     }
   })
 

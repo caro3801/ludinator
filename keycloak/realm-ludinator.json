@@ -148,6 +148,36 @@
   ],
   "identityProviders": [
     {
+      "alias": "discord",
+      "displayName": "Discord",
+      "providerId": "oauth2",
+      "enabled": true,
+      "trustEmail": false,
+      "storeToken": false,
+      "addReadTokenRoleOnCreate": false,
+      "linkOnly": false,
+      "firstBrokerLoginFlowAlias": "first broker login",
+      "config": {
+        "clientId": "${DISCORD_CLIENT_ID}",
+        "clientSecret": "${vault.discord-client-secret}",
+        "clientAuthMethod": "client_secret_post",
+        "authorizationUrl": "https://discord.com/oauth2/authorize",
+        "tokenUrl": "https://discord.com/api/oauth2/token",
+        "userInfoUrl": "https://discord.com/api/users/@me",
+        "defaultScope": "identify email",
+        "pkceEnabled": "true",
+        "pkceMethod": "S256",
+        "userIDClaim": "id",
+        "userNameClaim": "username",
+        "emailClaim": "email",
+        "fullNameClaim": "ludinator-no-name",
+        "givenNameClaim": "ludinator-no-name",
+        "familyNameClaim": "ludinator-no-name",
+        "syncMode": "IMPORT",
+        "guiOrder": "1"
+      }
+    },
+    {
       "alias": "google",
       "providerId": "google",
       "enabled": true,
@@ -159,7 +189,8 @@
       "config": {
         "clientId": "${GOOGLE_CLIENT_ID}",
         "clientSecret": "${vault.google-client-secret}",
-        "syncMode": "IMPORT"
+        "syncMode": "IMPORT",
+        "guiOrder": "2"
       }
     }
   ]

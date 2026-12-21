@@ -71,3 +71,38 @@ describe('Google secrets kept out of the repository', () => {
     expect(steps.join('\n')).toMatch(/\[ -f \.env\.keycloak \]|test -f \.env\.keycloak/)
   })
 })
+
+describe('Discord secrets kept out of the repository', () => {
+  const compose = read('docker-compose.yml')
+
+  it('mounts the Discord client secret as a compose secret', () => {
+    expect(compose).toMatch(/^ {2}ludinator_discord-client-secret:\s*\n\s+file: \.\/secrets\/ludinator_discord-client-secret\s*$/m)
+    expect(compose).toMatch(/^ {4}secrets:\s*\n(\s+- .+\n)*\s+- ludinator_discord-client-secret\s*$/m)
+  })
+
+  it('ships an example env file with an empty DISCORD_CLIENT_ID', () => {
+    expect(read('.env.keycloak.example')).toMatch(/^DISCORD_CLIENT_ID=$/m)
+  })
+
+  it('documents the Discord setup in secrets/README.md', () => {
+    const readme = read('secrets/README.md')
+    expect(readme).toContain('/realms/ludinator/broker/discord/endpoint')
+    expect(readme).toContain('Discord Developer Portal')
+    expect(readme).toContain('ludinator_discord-client-secret')
+    expect(readme).toContain('DISCORD_CLIENT_ID')
+    expect(readme).toMatch(/read -rs DISCORD_SECRET/)
+    expect(readme).toMatch(/printf '%s' "\$DISCORD_SECRET" > secrets\/ludinator_discord-client-secret/)
+    expect(readme).toMatch(/chmod 600 secrets\/ludinator_discord-client-secret/)
+  })
+
+  it('make keycloak creates the missing Discord secret file before starting Keycloak', () => {
+    const steps = recipe(read('Makefile'), 'keycloak')
+    const up = steps.findIndex((line) => line.includes('docker compose up -d keycloak'))
+    const secret = steps.findIndex((line) => line.includes('secrets/ludinator_discord-client-secret'))
+    expect(up).toBeGreaterThanOrEqual(0)
+    expect(secret).toBeGreaterThanOrEqual(0)
+    expect(secret).toBeLessThan(up)
+    expect(steps.join('\n')).toMatch(/chmod 600 secrets\/ludinator_discord-client-secret/)
+    expect(steps.join('\n')).toMatch(/\[ -f secrets\/ludinator_discord-client-secret \]|test -f secrets\/ludinator_discord-client-secret/)
+  })
+})
