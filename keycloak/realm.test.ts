@@ -203,13 +203,20 @@ describe('Keycloak dev realm', () => {
     expect(google?.config.guiOrder).toBe('2')
   })
 
-  it('no Google secret value anywhere in the realm', () => {
+  it('no provider secret value in the realm', () => {
     expect(realmText).not.toMatch(/GOCSPX-/)
     const providers = realm.identityProviders ?? []
     expect(providers.length).toBeGreaterThanOrEqual(2)
     for (const provider of providers) {
       if (provider.config.clientSecret !== undefined) expect(provider.config.clientSecret, provider.alias).toMatch(/^\$\{vault\./)
     }
+  })
+
+  it('has no smtpServer (see the « Accepted dev risk » note in AGENTS.md before adding one)', () => {
+    expect(
+      (realm as { smtpServer?: unknown }).smtpServer,
+      'The realm now has an smtpServer: re-check the Discord e-mail squatting risk first (AGENTS.md, « Accepted dev risk »): with SMTP, « verify existing account by e-mail » could link a victim\'s identity to the squatter\'s account.',
+    ).toBeUndefined()
   })
 
   it('enables passkeys in the WebAuthn Passwordless policy', () => {

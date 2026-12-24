@@ -85,8 +85,8 @@ marche ; le bouton « Continuer avec Discord » mène à une page d'erreur.
 4. **Lance une fois `make keycloak`** (avec ton `KEYCLOAK_PORT`) pour créer `.env.keycloak` et le
    fichier de secret vide.
 5. **Identifiant** : copie le **Client ID** (OAuth2 › Client information) dans `.env.keycloak`,
-   à la ligne `DISCORD_CLIENT_ID=`. Si ton `.env.keycloak` existait déjà avant Discord, cette
-   ligne n'y est pas (`make` ne copie l'exemple que si le fichier manque) : **ajoute-la** toi-même.
+   à la ligne `DISCORD_CLIENT_ID=` (`make keycloak` l'ajoute à un `.env.keycloak` plus ancien
+   s'il manque).
 6. **Secret** : OAuth2 › **Reset Secret**, puis écris-le sans retour à la ligne final et sans qu'il
    reste dans l'historique du shell :
 

@@ -27,6 +27,7 @@ keycloak:
 	@[ -f secrets/ludinator_google-client-secret ] || { touch secrets/ludinator_google-client-secret && chmod 600 secrets/ludinator_google-client-secret; }
 	@[ -f secrets/ludinator_discord-client-secret ] || { touch secrets/ludinator_discord-client-secret && chmod 600 secrets/ludinator_discord-client-secret; }
 	@[ -f .env.keycloak ] || { cp .env.keycloak.example .env.keycloak && chmod 600 .env.keycloak; }
+	@grep -q '^DISCORD_CLIENT_ID=' .env.keycloak || printf '\nDISCORD_CLIENT_ID=\n' >> .env.keycloak
 	docker compose up -d keycloak
 
 test:

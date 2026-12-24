@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import './DsIcon'
 import { ICONS } from './icons'
 import type { IconName } from './icons'
+
+const root = resolve(__dirname, '../../..')
 
 function make(attrs: Record<string, string>): HTMLElement {
   const icon = document.createElement('ds-icon')
@@ -67,7 +70,7 @@ describe('ds-icon', () => {
   it('offers the Discord and Google logos', () => {
     const pathsOf = (markup: string) => [...markup.matchAll(/<path[^>]* d="([^"]+)"/g)].map(m => m[1])
     for (const [name, file] of [['discord', 'discord-logo'], ['google', 'google-logo']]) {
-      const source = readFileSync(`node_modules/@phosphor-icons/core/assets/regular/${file}.svg`, 'utf8')
+      const source = readFileSync(join(root, `node_modules/@phosphor-icons/core/assets/regular/${file}.svg`), 'utf8')
       const svg = make({ name }).querySelector('svg')
       expect(svg).not.toBeNull()
       expect(pathsOf(svg!.outerHTML)).toEqual(pathsOf(source))

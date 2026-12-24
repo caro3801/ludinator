@@ -105,4 +105,14 @@ describe('Discord secrets kept out of the repository', () => {
     expect(steps.join('\n')).toMatch(/chmod 600 secrets\/ludinator_discord-client-secret/)
     expect(steps.join('\n')).toMatch(/\[ -f secrets\/ludinator_discord-client-secret \]|test -f secrets\/ludinator_discord-client-secret/)
   })
+
+  it('make keycloak adds the missing DISCORD_CLIENT_ID line to an older .env.keycloak before starting', () => {
+    const steps = recipe(read('Makefile'), 'keycloak')
+    const up = steps.findIndex((line) => line.includes('docker compose up -d keycloak'))
+    const copy = steps.findIndex((line) => line.includes('.env.keycloak.example'))
+    const add = steps.findIndex((line) => line.includes("grep -q '^DISCORD_CLIENT_ID=' .env.keycloak") && line.includes('>> .env.keycloak'))
+    expect(add).toBeGreaterThanOrEqual(0)
+    expect(add).toBeGreaterThan(copy)
+    expect(add).toBeLessThan(up)
+  })
 })

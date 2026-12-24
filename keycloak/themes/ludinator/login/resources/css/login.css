@@ -1,4 +1,4 @@
-/* Layout of the Ludinator login pages (Keycloak theme): a centred narrow column, Google first, « ou » separator.
+/* Layout of the Ludinator login pages (Keycloak theme): a centred narrow column, Discord first (primary) then Google (secondary), « ou » separator.
    Design tokens only; the bricks (.ds-page, .ds-button, .ds-field, .ds-notice) come from ds.css, generated from the
    design system. The contrast theme needs nothing here: ds.css carries the tokens' own
    `@media (prefers-contrast: more) { :root:not([data-theme="normal"]) { … } }` block, so every token below

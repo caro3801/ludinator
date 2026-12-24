@@ -109,6 +109,9 @@ describe('ludinator login theme', () => {
       expect(link, name).toMatch(/<@layout\.icon name=p\.alias\s*\/>/)
       expect(link, name).toContain('msg("doLogInWithDiscord")')
       expect(link, name).toContain('msg("doLogInWithGoogle")')
+      // Unknown provider: generic label with its own name, and no logo (the icon call is guarded).
+      expect(link, name).toContain('msg("doLogInWithProvider", p.displayName!p.alias)')
+      expect(link, name).toMatch(/<#if p\.alias == "discord" \|\| p\.alias == "google"><@layout\.icon name=p\.alias\s*\/><\/#if>/)
     }
   })
 
