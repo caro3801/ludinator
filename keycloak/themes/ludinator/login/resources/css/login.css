@@ -1,0 +1,86 @@
+/* Layout of the Ludinator login pages (Keycloak theme): a centred narrow column, Discord first (primary) then Google (secondary), « ou » separator.
+   Design tokens only; the bricks (.ds-page, .ds-button, .ds-field, .ds-notice) come from ds.css, generated from the
+   design system. The contrast theme needs nothing here: ds.css carries the tokens' own
+   `@media (prefers-contrast: more) { :root:not([data-theme="normal"]) { … } }` block, so every token below
+   switches to its contrasted value exactly as in the app. */
+
+.kc-login__page {
+  max-inline-size: calc(var(--page-max-width) / 2);
+  padding-block: var(--space-6);
+}
+
+.kc-login__header { text-align: center; margin-block-end: var(--space-5); }
+
+.kc-login__username {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.kc-login__notice { margin-block-end: var(--space-4); }
+
+.kc-login__providers {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kc-login__separator {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-block: var(--space-4);
+  color: var(--color-text-muted);
+}
+.kc-login__separator::before,
+.kc-login__separator::after {
+  content: "";
+  flex: 1;
+  border-block-start: var(--border-width) solid var(--color-border-strong);
+}
+
+.kc-login__actions {
+  display: grid;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+}
+
+/* The passkey button drawn by the parent passkeys.ftl macro, right under « Se connecter ». */
+#authenticateWebAuthnButton { margin-block-start: var(--space-2); }
+
+/* Check rows: the box sits inside its label, so the whole row (≥ 44 px) is the target. */
+.kc-login__option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--target-min);
+  margin-block-end: var(--space-2);
+}
+
+.kc-login__group { margin-block: var(--space-4) var(--space-2); }
+
+.kc-login__authenticators {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+/* Standalone links (not inline in a sentence): 44 px targets. */
+.kc-login__link a,
+#reset-login {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--target-min);
+}
+
+.kc-login__link,
+.kc-login__info {
+  margin-block-start: var(--space-4);
+  text-align: center;
+}

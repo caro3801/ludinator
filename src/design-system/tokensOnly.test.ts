@@ -6,6 +6,7 @@ const GUARDED = [
   'src/design-system/base.css',
   'src/design-system/components',
   'src/design-system/catalogue/catalogue.css',
+  'keycloak/themes/ludinator/login/resources/css/login.css',
 ]
 
 function cssFiles(paths: string[]): string[] {
@@ -33,12 +34,13 @@ const colourLiteral = /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i
 const literalZIndex = /z-index\s*:\s*-?\d/
 
 describe('tokens-only guard', () => {
-  it('scans the base, every component stylesheet and the catalogue', () => {
+  it('scans the base, every component stylesheet, the catalogue and the Keycloak login layout', () => {
     const files = cssFiles(GUARDED)
     expect(files).toEqual(expect.arrayContaining([
       'src/design-system/base.css',
       'src/design-system/components/button.css',
       'src/design-system/catalogue/catalogue.css',
+      'keycloak/themes/ludinator/login/resources/css/login.css',
     ]))
   })
 

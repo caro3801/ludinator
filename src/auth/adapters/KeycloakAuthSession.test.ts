@@ -15,13 +15,14 @@ class FakeKeycloak implements KeycloakLike {
   updateCalls: number[] = []
   updateResult: () => Promise<boolean> = () => Promise.resolve(false)
   loginCalls = 0
+  loginOptions: unknown[] = []
   logoutCalls: unknown[] = []
 
   constructor(claims: Record<string, unknown>) { this.tokenParsed = claims }
   init(options: unknown): Promise<boolean> { this.initCalls++; this.initOptions = options; return this.initResult }
   updateToken(minValidity: number): Promise<boolean> { this.updateCalls.push(minValidity); return this.updateResult() }
   // Like keycloak-js: login() navigates away and its promise never settles.
-  login(): Promise<void> { this.loginCalls++; return new Promise(() => {}) }
+  login(options?: { action?: string; redirectUri?: string }): Promise<void> { this.loginCalls++; this.loginOptions.push(options); return new Promise(() => {}) }
   logout(options?: { redirectUri?: string }): Promise<void> { this.logoutCalls.push(options); return Promise.resolve() }
 }
 
@@ -246,5 +247,12 @@ describe('KeycloakAuthSession', () => {
     const session = await ready(kc)
     await session.logout()
     expect(kc.logoutCalls).toEqual([{ redirectUri: 'http://app.test/' }])
+  })
+
+  it('addPasskey sends the user to Keycloak to register a passkey, back to the current page', async () => {
+    const kc = new FakeKeycloak(adminClaims)
+    const session = await ready(kc)
+    void session.addPasskey()
+    expect(kc.loginOptions).toEqual([{ action: 'webauthn-register-passwordless', redirectUri: location.href }])
   })
 })

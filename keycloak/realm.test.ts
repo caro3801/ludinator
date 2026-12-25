@@ -27,6 +27,16 @@ interface RealmClient {
   secret?: string
 }
 
+interface RealmIdentityProvider {
+  alias: string
+  displayName?: string
+  providerId: string
+  enabled: boolean
+  trustEmail: boolean
+  firstBrokerLoginFlowAlias?: string
+  config: Record<string, string>
+}
+
 interface Realm {
   realm: string
   enabled: boolean
@@ -35,12 +45,33 @@ interface Realm {
   ssoSessionMaxLifespan: number
   roles: { realm: { name: string }[] }
   registrationAllowed: boolean
+  internationalizationEnabled: boolean
+  defaultLocale: string
+  supportedLocales: string[]
+  registrationEmailAsUsername: boolean
+  loginWithEmailAllowed: boolean
+  duplicateEmailsAllowed: boolean
   clients: RealmClient[]
   users: RealmUser[]
+  identityProviders?: RealmIdentityProvider[]
+  webAuthnPolicyPasswordlessRpEntityName?: string
+  webAuthnPolicyPasswordlessUserVerificationRequirement?: string
+  webAuthnPolicyPasswordlessPasskeysEnabled?: boolean
+  requiredActions?: RealmRequiredAction[]
+  browserFlow?: string
+  authenticationFlows?: unknown[]
+}
+
+interface RealmRequiredAction {
+  alias: string
+  providerId: string
+  enabled: boolean
+  defaultAction: boolean
 }
 
 const root = resolve(__dirname, '..')
-const realm: Realm = JSON.parse(readFileSync(resolve(__dirname, 'realm-ludinator.json'), 'utf8'))
+const realmText = readFileSync(resolve(__dirname, 'realm-ludinator.json'), 'utf8')
+const realm: Realm = JSON.parse(realmText)
 const user = (name: string): RealmUser => {
   const found = realm.users.find((u) => u.username === name)
   if (!found) throw new Error(`missing user ${name}`)
@@ -68,6 +99,19 @@ describe('Keycloak dev realm', () => {
 
   it('allows self-registration', () => {
     expect(realm.registrationAllowed).toBe(true)
+  })
+
+  it('speaks French only', () => {
+    expect(realm.internationalizationEnabled).toBe(true)
+    expect(realm.defaultLocale).toBe('fr')
+    expect(realm.supportedLocales).toEqual(['fr'])
+  })
+
+  it('uses the e-mail as the username of new accounts, and keeps logging in by username', () => {
+    expect(realm.registrationEmailAsUsername).toBe(true)
+    expect(realm.loginWithEmailAllowed).toBe(true)
+    expect(realm.duplicateEmailsAllowed).toBe(false)
+    for (const name of ['admin', 'staff', 'visiteur']) expect(user(name).username).toBe(name)
   })
 
   it('declares ludinator-admin as a confidential service-account client', () => {
@@ -106,6 +150,101 @@ describe('Keycloak dev realm', () => {
     }
   })
 
+  it('declares Google with the client id from the environment and the secret from the vault', () => {
+    const google = realm.identityProviders?.find((p) => p.alias === 'google')
+    expect(google).toBeDefined()
+    expect(google?.providerId).toBe('google')
+    expect(google?.enabled).toBe(true)
+    expect(google?.trustEmail).toBe(true)
+    expect(google?.config.clientId).toBe('${GOOGLE_CLIENT_ID}')
+    expect(google?.config.clientSecret).toBe('${vault.google-client-secret}')
+    expect([undefined, 'first broker login']).toContain(google?.firstBrokerLoginFlowAlias)
+  })
+
+  it('declares Discord through the generic OAuth v2 provider', () => {
+    const discord = realm.identityProviders?.find((p) => p.alias === 'discord')
+    expect(discord).toBeDefined()
+    expect(discord?.providerId).toBe('oauth2')
+    expect(discord?.displayName).toBe('Discord')
+    expect(discord?.enabled).toBe(true)
+    expect(discord?.trustEmail).toBe(false)
+    expect(discord?.firstBrokerLoginFlowAlias).toBe('first broker login')
+    expect(discord?.config).toMatchObject({
+      guiOrder: '1',
+      authorizationUrl: 'https://discord.com/oauth2/authorize',
+      tokenUrl: 'https://discord.com/api/oauth2/token',
+      userInfoUrl: 'https://discord.com/api/users/@me',
+      defaultScope: 'identify email',
+      pkceEnabled: 'true',
+      pkceMethod: 'S256',
+      clientAuthMethod: 'client_secret_post',
+      userIDClaim: 'id',
+      userNameClaim: 'username',
+      emailClaim: 'email',
+    })
+    expect(discord?.config.clientId).toBe('${DISCORD_CLIENT_ID}')
+    expect(discord?.config.clientSecret).toBe('${vault.discord-client-secret}')
+  })
+
+  it('never guesses first or last name from Discord', () => {
+    const discord = realm.identityProviders?.find((p) => p.alias === 'discord')
+    // Unset, the generic provider falls back to default claims: each one must be pinned to a key Discord never sends.
+    const discordClaims = ['username', 'global_name', 'id', 'email', 'name', 'given_name', 'family_name']
+    for (const claim of ['givenNameClaim', 'familyNameClaim', 'fullNameClaim']) {
+      const value = discord?.config[claim]
+      expect(value, claim).toBeDefined()
+      expect(value, claim).not.toBe('')
+      expect(discordClaims, claim).not.toContain(value)
+    }
+  })
+
+  it('Google stays, second', () => {
+    const google = realm.identityProviders?.find((p) => p.alias === 'google')
+    expect(google?.config.guiOrder).toBe('2')
+  })
+
+  it('no provider secret value in the realm', () => {
+    expect(realmText).not.toMatch(/GOCSPX-/)
+    const providers = realm.identityProviders ?? []
+    expect(providers.length).toBeGreaterThanOrEqual(2)
+    for (const provider of providers) {
+      if (provider.config.clientSecret !== undefined) expect(provider.config.clientSecret, provider.alias).toMatch(/^\$\{vault\./)
+    }
+  })
+
+  it('has no smtpServer (see the « Accepted dev risk » note in AGENTS.md before adding one)', () => {
+    expect(
+      (realm as { smtpServer?: unknown }).smtpServer,
+      'The realm now has an smtpServer: re-check the Discord e-mail squatting risk first (AGENTS.md, « Accepted dev risk »): with SMTP, « verify existing account by e-mail » could link a victim\'s identity to the squatter\'s account.',
+    ).toBeUndefined()
+  })
+
+  it('enables passkeys in the WebAuthn Passwordless policy', () => {
+    expect(realm.webAuthnPolicyPasswordlessRpEntityName).toBe('Ludinator')
+    expect(realm.webAuthnPolicyPasswordlessUserVerificationRequirement).toBe('required')
+    expect(realm.webAuthnPolicyPasswordlessPasskeysEnabled).toBe(true)
+  })
+
+  it('the passwordless registration required action is enabled', () => {
+    const action = realm.requiredActions?.find((a) => a.alias === 'webauthn-register-passwordless')
+    expect(action?.providerId).toBe('webauthn-register-passwordless')
+    expect(action?.enabled).toBe(true)
+  })
+
+  it('keeps every Keycloak 26.4 required action (a declared list replaces the defaults on import)', () => {
+    expect((realm.requiredActions ?? []).map((a) => a.alias).sort()).toEqual([
+      'CONFIGURE_RECOVERY_AUTHN_CODES', 'CONFIGURE_TOTP', 'TERMS_AND_CONDITIONS', 'UPDATE_EMAIL', 'UPDATE_PASSWORD',
+      'UPDATE_PROFILE', 'VERIFY_EMAIL', 'VERIFY_PROFILE', 'delete_account', 'delete_credential', 'idp_link',
+      'update_user_locale', 'webauthn-register', 'webauthn-register-passwordless',
+    ])
+  })
+
+  it('never imposes a passkey: no default required action, no custom flow forcing WebAuthn', () => {
+    expect((realm.requiredActions ?? []).filter((a) => a.defaultAction).map((a) => a.alias)).toEqual([])
+    expect(realm.browserFlow ?? 'browser').toBe('browser')
+    expect(realm.authenticationFlows ?? []).toEqual([])
+  })
+
   it('uses the decided session lifetimes', () => {
     expect(realm.accessTokenLifespan).toBe(300)
     expect(realm.ssoSessionIdleTimeout).toBe(43200)
@@ -117,7 +256,7 @@ describe('docker-compose.yml', () => {
   const compose = readFileSync(resolve(root, 'docker-compose.yml'), 'utf8')
 
   it('imports the realm read-only into Keycloak', () => {
-    expect(compose).toContain('quay.io/keycloak/keycloak:26.2')
+    expect(compose).toContain('quay.io/keycloak/keycloak:26.4')
     expect(compose).toContain('--import-realm')
     expect(compose).toContain('./keycloak/realm-ludinator.json:/opt/keycloak/data/import/realm-ludinator.json:ro')
   })

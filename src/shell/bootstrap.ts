@@ -3,7 +3,7 @@ import { startKeycloakSession } from '../auth/adapters/KeycloakAuthSession'
 import type { AuthStart } from '../auth/ports/AuthSession'
 import type { CurrentUser } from '../auth/domain/CurrentUser'
 import { isAllowed } from './domain/roleVisibility'
-import { LOGOUT_REQUESTED, type AppShell } from './adapters/ui/AppShell'
+import { LOGOUT_REQUESTED, PASSKEY_REQUESTED, type AppShell } from './adapters/ui/AppShell'
 
 /** What a page gets once the user is identified: who they are and **the** page's connection. */
 export interface StartedApp {
@@ -90,6 +90,13 @@ function logout(run: () => Promise<void>): void {
   })
 }
 
+/** Navigates to Keycloak; a failure must not become an unhandled rejection either. */
+function addPasskey(run: () => Promise<void>): void {
+  run().catch((error: unknown) => {
+    console.error('[auth] add passkey failed', error instanceof Error ? error.name : typeof error)
+  })
+}
+
 /**
  * Common start of every page: identifies the user, then creates **the** page's WsClient.
  * Returns null when the app cannot start (no role, identification service unreachable);
@@ -132,6 +139,7 @@ export async function startApp(deps: StartAppDeps = {}): Promise<StartedApp | nu
     // Checked at sign-out: an empty queue is removed, a non-empty one is confirmed then removed.
     shell.offlineQueue = ws
     shell.addEventListener(LOGOUT_REQUESTED, () => logout(() => session.logout()))
+    shell.addEventListener(PASSKEY_REQUESTED, () => addPasskey(() => session.addPasskey()))
     // Only a refusal on rights: domain errors (overlap, validation) and 'internal' are not about rights.
     ws.onCommandRejected(rejection => { if (rejection.error === 'forbidden') shell.notifyRejected() })
   }

@@ -10,6 +10,7 @@ import type { ThemeStore } from '../../../design-system/theme/ThemeStore'
 import type { DsDrawer } from '../../../design-system/components/DsDrawer'
 import type { DsToaster, ToastOptions } from '../../../design-system/components/DsToaster'
 import type { CurrentUser } from '../../../auth/domain/CurrentUser'
+import { guardedButton } from '../../../shared/ui/guardedButton'
 import { ROLE_LABELS } from '../../../shared/auth/role'
 import { CURRENT_EDITION } from '../../../shared/edition'
 import { activeModule, NAV_ITEMS, type NavItem } from '../../domain/navigation'
@@ -28,6 +29,7 @@ export const SYNC_BADGE_DELAY_MS = 1000
 export type ShellProblem = 'no-role' | 'unreachable'
 
 export const LOGOUT_REQUESTED = 'logout-requested'
+export const PASSKEY_REQUESTED = 'passkey-requested'
 
 export const REJECTED_MESSAGE = "Action refusée : vous n'avez pas les droits nécessaires."
 
@@ -111,6 +113,8 @@ export class AppShell extends HTMLElement {
   private readonly logoutTitleId = `app-shell-logout-title-${noticeIds}`
   /** Gives « Se déconnecter » back in place of the shown confirmation; null when none is shown. */
   private dismissLogoutConfirmation: (() => void) | null = null
+  private passkeyButton: HTMLButtonElement | null = null
+  private logoutEl: HTMLButtonElement | null = null
 
   /** The account's offline queue (the page's WsClient, or its stored queue on a no-role page), checked at sign-out. */
   offlineQueue: OfflineQueue | null = null
@@ -287,13 +291,26 @@ export class AppShell extends HTMLElement {
       admin.href = '/admin.html'
       items.push(el('li', undefined, admin))
     }
-    this.drawer.body.replaceChildren(el('ul', 'ds-list', ...items), this.themeChoice, this.logoutButton())
+    this.drawer.body.replaceChildren(el('ul', 'ds-list', ...items), this.themeChoice, this.passkeyAction(), this.logoutButton())
+  }
+
+  private get online(): boolean {
+    return this.info?.connected !== false
+  }
+
+  /** Registering a passkey goes through Keycloak: offline it stays focusable but does nothing. */
+  private passkeyAction(): HTMLButtonElement {
+    const button = guardedButton('Ajouter une passkey', 'secondary', this.online, () =>
+      this.dispatchEvent(new CustomEvent(PASSKEY_REQUESTED, { bubbles: true, composed: true })))
+    this.passkeyButton = button
+    return button
   }
 
   private logoutButton(): HTMLButtonElement {
     const logout = el('button', 'ds-button ds-button--secondary', 'Se déconnecter')
     logout.type = 'button'
     logout.addEventListener('click', () => this.askLogout())
+    this.logoutEl = logout
     return logout
   }
 
@@ -316,8 +333,8 @@ export class AppShell extends HTMLElement {
 
   /** Inline confirmation (design-system notice) in place of « Se déconnecter »; « Annuler » gives it back. */
   private showLogoutConfirmation(queue: OfflineQueue, count: number): void {
-    const logout = this.drawer?.body.querySelector<HTMLButtonElement>(':scope > .ds-button')
-    if (!logout) return
+    const logout = this.logoutEl
+    if (!logout?.isConnected) return
     const title = el('h3', 'ds-notice__title', unsentActionsMessage(count))
     title.id = this.logoutTitleId
     // Focus lands on the title so the warning is read; Tab then reaches « Se déconnecter quand même ».
@@ -349,6 +366,10 @@ export class AppShell extends HTMLElement {
 
   /** The live region is permanent; only its content changes, so each change is announced (WCAG 4.1.3). */
   private renderBadge(): void {
+    if (this.passkeyButton) {
+      if (this.online) this.passkeyButton.removeAttribute('aria-disabled')
+      else this.passkeyButton.setAttribute('aria-disabled', 'true')
+    }
     if (!this.statusRegion) return
     const label = this.info ? connectionLabel(this.info) : null
     if (label === null) {

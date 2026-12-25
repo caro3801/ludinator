@@ -6,6 +6,8 @@ export interface AuthSession {
   /** A valid access token; rejects if it cannot be obtained right now. */
   getToken(): Promise<string>
   logout(): Promise<void>
+  /** Sends the user to Keycloak to register a passkey; navigates away, so it does not settle in practice. */
+  addPasskey(): Promise<void>
 }
 
 export type AuthStart =

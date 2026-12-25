@@ -15,7 +15,7 @@ export interface KeycloakLike {
   tokenParsed?: unknown
   refreshTokenParsed?: { exp?: number }
   init(options: { onLoad: 'login-required'; pkceMethod: 'S256'; checkLoginIframe: boolean }): Promise<boolean>
-  login(): Promise<void>
+  login(options?: { action?: string; redirectUri?: string }): Promise<void>
   logout(options?: { redirectUri?: string }): Promise<void>
   updateToken(minValidity: number): Promise<boolean>
 }
@@ -37,6 +37,8 @@ export interface KeycloakSessionDeps {
 
 /** Seconds of validity the access token must still have, otherwise it is refreshed. */
 const MIN_VALIDITY_SECONDS = 30
+/** Keycloak required action that registers a passwordless passkey (enabled in the realm). */
+const PASSKEY_ACTION = 'webauthn-register-passwordless'
 const PROBE_TIMEOUT_MS = 5_000
 const INIT_TIMEOUT_MS = 15_000
 
@@ -106,6 +108,10 @@ class KeycloakAuthSession implements AuthSession {
 
   logout(): Promise<void> {
     return logoutToHome(this.kc, this.origin)
+  }
+
+  addPasskey(): Promise<void> {
+    return this.kc.login({ action: PASSKEY_ACTION, redirectUri: location.href })
   }
 
   private refreshTokenExpired(): boolean {
