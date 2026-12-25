@@ -708,7 +708,7 @@ describe('app-shell', () => {
       expect(section.getAttribute('aria-labelledby')).toBe(title.id)
       expect(title.id).not.toBe('')
       expect(section.querySelector('p.ds-notice__body')!.textContent)
-        .toBe("Votre compte n'a pas encore accès à Ludinator. Demandez à un admin de vous attribuer un rôle.")
+        .toBe("Ton compte n'a pas encore accès à Ludinator. Demande à un·e admin de t'attribuer un rôle.")
       const actions = [...section.querySelectorAll<HTMLButtonElement>('.ds-notice__actions button')]
       expect(actions.map(a => a.textContent)).toEqual(['Réessayer', 'Se déconnecter'])
       expect(actions.every(a => a.type === 'button')).toBe(true)
@@ -739,7 +739,7 @@ describe('app-shell', () => {
       expect(section.classList.contains('ds-notice--danger')).toBe(true)
       expect(section.querySelector('ds-icon.ds-notice__icon')!.getAttribute('name')).toBe('close')
       expect(section.querySelector('h2.ds-notice__title')!.textContent).toBe("Service d'identification injoignable")
-      expect(section.querySelector('p.ds-notice__body')!.textContent).toBe('Vérifiez la connexion puis réessayez.')
+      expect(section.querySelector('p.ds-notice__body')!.textContent).toBe('Vérifie la connexion puis réessaie.')
       const action = section.querySelector<HTMLButtonElement>('.ds-notice__actions button')!
       expect(action.textContent).toBe('Réessayer')
       action.click()
@@ -824,7 +824,7 @@ describe('app-shell', () => {
     const toasters = shell.querySelectorAll('ds-toaster')
     expect(toasters).toHaveLength(1)
     expect(toasters[0]!.querySelector('.ds-toast__message')!.textContent)
-      .toBe('Action refusée : vous n\'avez pas les droits nécessaires.')
+      .toBe('Action refusée : tu n\'as pas les droits nécessaires.')
   })
 
   it('announces a refused action at once, even over an open « Annuler » toast', () => {
@@ -832,7 +832,7 @@ describe('app-shell', () => {
     shell.toast({ message: 'A affecté·e', actionLabel: 'Annuler', onAction: vi.fn() })
     shell.notifyRejected()
     const messages = [...shell.querySelectorAll('ds-toaster .ds-toast__message')].map(m => m.textContent)
-    expect(messages).toEqual(['Action refusée : vous n\'avez pas les droits nécessaires.'])
+    expect(messages).toEqual(['Action refusée : tu n\'as pas les droits nécessaires.'])
   })
 
   it('raises a screen message on its single toaster', () => {

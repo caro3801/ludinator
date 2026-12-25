@@ -287,7 +287,7 @@ function confirmationNotice(): HTMLElement {
 function noticeSection(): HTMLElement {
   return section('ds-notices', 'Message',
     notice('info', 'info', 'ds-notice-info', 'Information', 'Un message neutre qui bloque ou explique la page.', 'Compris'),
-    notice('warning', 'warning', 'ds-notice-warning', 'Accès en attente', 'Votre compte n\u2019a pas encore accès à cette page.', 'Se déconnecter'),
+    notice('warning', 'warning', 'ds-notice-warning', 'Accès en attente', 'Ton compte n\u2019a pas encore accès à cette page.', 'Se déconnecter'),
     notice('danger', 'close', 'ds-notice-danger', 'Service injoignable', 'Impossible de joindre le service pour le moment.', 'Réessayer'),
     el('p', { textContent: 'Confirmation en ligne d\u2019une action irréversible (focus sur le titre à l\u2019ouverture) :' }),
     confirmationNotice(),

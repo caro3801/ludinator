@@ -409,6 +409,7 @@ describe('AdminAccounts — loading and errors', () => {
     const { view } = await mount({ list })
     const notice = view.querySelector('.ds-notice--danger')!
     expect(notice.querySelector('.ds-notice__title')!.textContent).toBe('Impossible de charger les comptes.')
+    expect(notice.querySelector('.ds-notice__body')!.textContent).toBe('Vérifie la connexion puis réessaie.')
     expect(view.textContent).not.toContain("Le compte technique Keycloak n'est pas configuré.")
     button(notice as HTMLElement, 'Réessayer').click()
     await flush()

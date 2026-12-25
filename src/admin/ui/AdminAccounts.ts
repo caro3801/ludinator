@@ -151,7 +151,7 @@ export class AdminAccounts extends HTMLElement {
     retry.addEventListener('click', () => void this.load())
     const body = error instanceof AccountsApiError && error.status === NOT_CONFIGURED
       ? "Le compte technique Keycloak n'est pas configuré."
-      : 'Vérifiez la connexion puis réessayez.'
+      : 'Vérifie la connexion puis réessaie.'
     const notice = el('section', 'ds-notice ds-notice--danger', icon, title,
       el('p', 'ds-notice__body', body), el('div', 'ds-notice__actions', retry))
     notice.setAttribute('aria-labelledby', title.id)

@@ -146,7 +146,7 @@ describe('startApp', () => {
       await startApp({ start: ready(STAFF).start, createWs, shell })
       created[0]!.reject()
       expect(shell.querySelector('ds-toaster .ds-toast__message')!.textContent)
-        .toBe("Action refusée : vous n'avez pas les droits nécessaires.")
+        .toBe("Action refusée : tu n'as pas les droits nécessaires.")
     })
 
     it('says nothing about rights for a domain or internal rejection', async () => {

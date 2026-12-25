@@ -31,7 +31,7 @@ export type ShellProblem = 'no-role' | 'unreachable'
 export const LOGOUT_REQUESTED = 'logout-requested'
 export const PASSKEY_REQUESTED = 'passkey-requested'
 
-export const REJECTED_MESSAGE = "Action refusée : vous n'avez pas les droits nécessaires."
+export const REJECTED_MESSAGE = "Action refusée : tu n'as pas les droits nécessaires."
 
 interface NoticeContent {
   tone: 'warning' | 'danger'
@@ -47,14 +47,14 @@ const NOTICES: Readonly<Record<ShellProblem, NoticeContent>> = {
     tone: 'warning',
     icon: 'warning',
     title: 'Accès en attente',
-    body: "Votre compte n'a pas encore accès à Ludinator. Demandez à un admin de vous attribuer un rôle.",
+    body: "Ton compte n'a pas encore accès à Ludinator. Demande à un·e admin de t'attribuer un rôle.",
     actions: [{ label: 'Réessayer', kind: 'retry' }, { label: 'Se déconnecter', kind: 'logout' }],
   },
   unreachable: {
     tone: 'danger',
     icon: 'close',
     title: "Service d'identification injoignable",
-    body: 'Vérifiez la connexion puis réessayez.',
+    body: 'Vérifie la connexion puis réessaie.',
     actions: [{ label: 'Réessayer', kind: 'retry' }],
   },
 }
