@@ -1,7 +1,0 @@
-{
-  "database": "dolt",
-  "backend": "dolt",
-  "dolt_mode": "embedded",
-  "dolt_database": "ludinator",
-  "project_id": "56984b16-b1bf-4e82-80eb-4eaf4c151c47"
-}

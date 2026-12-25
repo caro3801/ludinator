@@ -7,11 +7,8 @@ prompt**
 dist/**
 .superpowers/
 
-# Beads / Dolt files (added by bd init)
-.dolt/
-.beads-credential-key
-.beads/proxieddb/
-*.gate.lock*
+# Beads (local only, never committed)
+.beads*
 
 # Keycloak Google sign-in: client id and secret stay local (see secrets/README.md)
 .env.keycloak
