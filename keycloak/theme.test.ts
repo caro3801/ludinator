@@ -260,3 +260,16 @@ describe('realm and compose use the theme', () => {
     expect(read(join(root, 'docker-compose.yml'))).toContain('- ./keycloak/themes:/opt/keycloak/themes:ro')
   })
 })
+
+describe('passkey error messages', () => {
+  // Keycloak fills {0} with its raw detail, in English (« Device already exists with the same name »).
+  it('never show the raw detail of Keycloak', () => {
+    const withDetail = [...messages].filter(([key, value]) => key.startsWith('webauthn-error') && value.includes('{0}')).map(([key]) => key)
+    expect(withDetail).toEqual([])
+  })
+
+  // The name prompt suggests « Passkey » every time: a second device with the default name is refused.
+  it('suggest another name when a passkey cannot be added', () => {
+    expect(messages.get('webauthn-error-registration')).toBe('La passkey n’a pas pu être ajoutée. Si tu as déjà une passkey avec ce nom, choisis-en un autre.')
+  })
+})
