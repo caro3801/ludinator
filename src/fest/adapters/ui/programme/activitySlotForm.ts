@@ -136,7 +136,7 @@ export function activitySlotForm({ days, draft, errors, submitLabel, warning, on
   }
   setWarning(warning)
   return {
-    root: el('div', undefined, ...order.map(k => fields[k].root), notice, el('div', undefined, submit, cancel)),
+    root: el('div', 'ds-stack', ...order.map(k => fields[k].root), notice, el('div', 'ds-actions', submit, cancel)),
     setErrors: next => { current = next; setErrors(next) },
     focusError: () => fields[order.find(key => current[key]) ?? 'day'].control.focus(),
     setWarning,

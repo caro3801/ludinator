@@ -36,6 +36,11 @@ const chart = (v: AttendanceView) => v.querySelector('ds-bar-chart') as (HTMLEle
 afterEach(() => document.body.replaceChildren())
 
 describe('<attendance-view>', () => {
+  it('stacks its content with the design-system gap', () => {
+    const { view } = mount()
+    for (const e of [view, chart(view)!.parentElement!]) expect(e.classList.contains('ds-stack')).toBe(true)
+  })
+
   it('has the heading « Fréquentation par heure » and one chip per day, festival days first', () => {
     const { view } = mount()
     expect(view.querySelector('h2')?.textContent).toBe('Fréquentation par heure')

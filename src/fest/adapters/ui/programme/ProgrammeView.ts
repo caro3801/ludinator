@@ -81,6 +81,7 @@ export class ProgrammeView extends HTMLElement {
   }
 
   connectedCallback(): void {
+    this.classList.add('ds-stack')
     this.render()
   }
 

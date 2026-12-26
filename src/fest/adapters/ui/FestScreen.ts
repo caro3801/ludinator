@@ -52,7 +52,7 @@ export interface FestRejection {
  * the attendance per hour (chart, table, CSV), today being the local date of `now`.
  */
 export class FestScreen extends HTMLElement {
-  readonly programmePane: HTMLElement = el('div')
+  readonly programmePane: HTMLElement = el('div', 'ds-stack')
   readonly entriesPane: HTMLElement = el('div')
   readonly attendancePane: HTMLElement = el('div')
   /** The entry counter of the « Entrées » pane: sends and toasts through this screen. */
@@ -349,6 +349,7 @@ export class FestScreen extends HTMLElement {
   }
 
   private build(): void {
+    this.classList.add('ds-stack')
     const segmented = el('ds-segmented', undefined,
       ...(Object.keys(SECTION_LABELS) as FestSection[]).map(value => {
         const button = el('button', undefined, SECTION_LABELS[value])

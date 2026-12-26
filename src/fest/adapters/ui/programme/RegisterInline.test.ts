@@ -20,6 +20,21 @@ const submit = () => button('Valider').click()
 afterEach(() => document.body.replaceChildren())
 
 describe('nameForm', () => {
+  it('leaves the homonym slot empty until a question is asked', () => {
+    const { form } = mount({ duplicateOf: () => 'Léa' })
+    const slot = form.root.querySelector('.ds-field')!.nextElementSibling!
+    expect(slot.childNodes.length).toBe(0)
+    type(form.input, 'Léa')
+    submit()
+    button('Annuler').click()
+    expect(slot.childNodes.length).toBe(0)
+  })
+
+  it('stacks its content with the design-system gap', () => {
+    const { form } = mount()
+    expect(form.root.classList.contains('ds-stack')).toBe(true)
+  })
+
   it('limits the name to the length the server accepts', () => {
     const { form } = mount()
     expect(form.input.maxLength).toBe(100)

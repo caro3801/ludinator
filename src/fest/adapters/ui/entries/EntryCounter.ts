@@ -124,6 +124,7 @@ export class EntryCounter extends HTMLElement {
   connectedCallback(): void {
     if (!this.built) {
       this.built = true
+      this.classList.add('ds-stack')
       this.replaceChildren(this.figures, this.form, el('h2', undefined, 'Dernières saisies'), this.latest)
     }
     // Leaving the page must not silently cancel a deletion still waiting for its toast.

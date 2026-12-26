@@ -66,6 +66,12 @@ function withThreeRegistered(): FestView {
 afterEach(() => document.body.replaceChildren())
 
 describe('ActivityDrawer', () => {
+  it('stacks its content with the design-system gap', () => {
+    const { drawer } = mount('tournoi')
+    const content = input(drawer, 'Nom').closest('.ds-field')!.parentElement!
+    expect(content.classList.contains('ds-stack')).toBe(true)
+  })
+
   it('prefills an existing activity and lists its slots', () => {
     const { drawer } = mount('tournoi')
     expect(input(drawer, 'Nom').value).toBe('Tournoi')

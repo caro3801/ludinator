@@ -41,6 +41,11 @@ const flush = () => new Promise(resolve => setTimeout(resolve, 0))
 afterEach(() => document.body.replaceChildren())
 
 describe('<entry-counter>', () => {
+  it('stacks its content with the design-system gap', () => {
+    const { counter } = mount()
+    expect(counter.classList.contains('ds-stack')).toBe(true)
+  })
+
   it('shows the totals of the whole entrance as key figures', () => {
     const { counter } = mount()
     expect(counter.querySelector('dl.ds-figures')).not.toBeNull()

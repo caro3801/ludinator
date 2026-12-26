@@ -37,6 +37,7 @@ export class ProgrammeFiltersBar extends HTMLElement {
   }
 
   private build(): void {
+    this.classList.add('ds-stack')
     this.dayGroup = el('div', 'ds-chips')
     this.dayGroup.setAttribute('role', 'group')
     this.dayGroup.setAttribute('aria-label', 'Jours')

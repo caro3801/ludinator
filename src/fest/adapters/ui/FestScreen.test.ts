@@ -68,6 +68,11 @@ function withRegistration(registration: Partial<RegistrationView> & { id: string
 }
 
 describe('FestScreen', () => {
+  it('stacks its content with the design-system gap', () => {
+    const screen = mount()
+    for (const e of [screen, screen.programmePane]) expect(e.classList.contains('ds-stack')).toBe(true)
+  })
+
   it('has a visually hidden h1 « Fest » and a « Fest » segmented control with the three sections', () => {
     const screen = mount()
     const h1 = screen.querySelector('h1')!

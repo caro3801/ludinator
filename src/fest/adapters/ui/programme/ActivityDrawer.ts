@@ -140,7 +140,7 @@ export class ActivityDrawer extends HTMLElement {
     })
 
     this.missing = el('p', undefined, "Cette activité n'existe plus.")
-    this.content = el('div', undefined,
+    this.content = el('div', 'ds-stack',
       this.name.root, this.location.root,
       this.slotsHeading, this.slotsEl, this.noDays, this.addButton,
       this.deleteButton)
