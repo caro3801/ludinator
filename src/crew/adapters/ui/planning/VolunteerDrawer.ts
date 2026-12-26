@@ -91,7 +91,8 @@ export class VolunteerDrawer extends HTMLElement {
     const del = el('button', 'ds-button ds-button--danger', 'Supprimer le bénévole')
     del.type = 'button'
     del.addEventListener('click', () => {
-      if (this.currentId) this.deletions?.request({ kind: 'volunteer', id: this.currentId }, 'Bénévole supprimé')
+      const volunteer = this.volunteer
+      if (volunteer) this.deletions?.request({ kind: 'volunteer', id: volunteer.id }, 'Bénévole supprimé', `${volunteer.name} non supprimé·e`)
     })
     this.missing = el('p', undefined, "Ce bénévole n'existe plus.")
     this.content = el('div', 'ds-sections',

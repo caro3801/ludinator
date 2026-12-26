@@ -3,6 +3,7 @@ import type { CrewView } from '../../../application/planning/CrewView'
 import { el, field, section, shellToast, type Field } from '../../../../shared/ui/dom'
 import { MAX_PERSON_NAME_LENGTH } from '../../../../shared/text/personName'
 import { normalizeName } from '../../../../shared/text/normalizeName'
+import { withReason } from '../../../../shared/text/withReason'
 import type { BulkAddVolunteers } from './BulkAddVolunteers'
 import './BulkAddVolunteers'
 import { refusalMessage } from './refusals'
@@ -33,7 +34,7 @@ function waitingText(count: number): string {
 function refusedText(refusals: readonly Refusal[]): string {
   const [first] = refusals
   if (refusals.length === 1 && first?.reason) {
-    return `${first.name} n'a pas été ajouté·e : ${first.reason.charAt(0).toLowerCase()}${first.reason.slice(1)}`
+    return withReason(`${first.name} n'a pas été ajouté·e`, first.reason)
   }
   const names = refusals.map(r => r.name).join(', ')
   return `${refusals.length} bénévoles n'ont pas été ajouté·es : ${names}. Rouvre « Ajouter des bénévoles » pour voir pourquoi.`

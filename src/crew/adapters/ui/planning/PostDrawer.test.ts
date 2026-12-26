@@ -276,9 +276,9 @@ describe('PostDrawer', () => {
     expect(del.textContent).toBe('Supprimer')
     expect(drawer.querySelector('[aria-label="Modifier le créneau samedi 18:00–20:00"]')!.textContent).toBe('Modifier')
     del.click()
-    expect(deletions.request).toHaveBeenCalledWith({ kind: 'slot', postId: 'bar', id: 'bar-sam-18' }, 'Créneau supprimé')
+    expect(deletions.request).toHaveBeenCalledWith({ kind: 'slot', postId: 'bar', id: 'bar-sam-18' }, 'Créneau supprimé', 'Créneau samedi 18:00–20:00 (Bar) non supprimé')
     button(drawer, 'Supprimer le poste').click()
-    expect(deletions.request).toHaveBeenLastCalledWith({ kind: 'post', id: 'bar' }, 'Poste supprimé')
+    expect(deletions.request).toHaveBeenLastCalledWith({ kind: 'post', id: 'bar' }, 'Poste supprimé', 'Poste « Bar » non supprimé')
     expect(button(drawer, 'Supprimer le poste').classList.contains('ds-button--danger')).toBe(true)
   })
 

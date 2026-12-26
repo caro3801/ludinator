@@ -493,8 +493,8 @@ export class CrewPlanningScreen extends HTMLElement {
     volunteerDrawer.send = (action, payload) => this.send(action, payload)
     volunteerDrawer.toast = o => this.toast(o)
     volunteerDrawer.deletions = {
-      request: (item, message) => {
-        this.deletions.request(item, message)
+      request: (item, message, refused) => {
+        this.deletions.request(item, message, refused)
         this.drawer?.close()
       },
     }
@@ -510,8 +510,8 @@ export class CrewPlanningScreen extends HTMLElement {
     const postDrawer = document.createElement('post-drawer')
     postDrawer.send = (action, payload) => this.send(action, payload)
     postDrawer.deletions = {
-      request: (item, message) => {
-        this.deletions.request(item, message)
+      request: (item, message, refused) => {
+        this.deletions.request(item, message, refused)
         if (item.kind === 'post') this.drawer?.close()
       },
     }

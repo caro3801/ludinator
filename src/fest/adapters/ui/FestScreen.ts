@@ -251,8 +251,8 @@ export class FestScreen extends HTMLElement {
     const activityDrawer = document.createElement('activity-drawer')
     activityDrawer.send = (action, payload) => this.send(action, payload)
     activityDrawer.deletions = {
-      request: (item, message) => {
-        this.deletions.request(item, message)
+      request: (item, message, refused) => {
+        this.deletions.request(item, message, refused)
         if (item.kind === 'activity') this.drawer?.close()
       },
     }

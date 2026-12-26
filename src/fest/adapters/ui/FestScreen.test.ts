@@ -636,7 +636,17 @@ describe('FestScreen › activity drawer (admin)', () => {
     byText(document, 'Annuler')!.click()
     expect(screen.querySelector('li[data-slot-id="tournoi-dim-15"]')).not.toBeNull()
     expect(sendMock(screen)).toHaveBeenCalledTimes(1)
-    expect(toastText()).toBe('Action impossible.')
+    expect(toastText()).toBe('Créneau samedi 15:00–17:00 (Tournoi) non supprimé : action impossible.')
+  })
+
+  it('a refused activity deletion names the activity, and why', async () => {
+    const screen = adminScreen()
+    sendMock(screen).mockRejectedValue(new Error('Registrations changed since the deletion was decided'))
+    byLabel(screen, 'Modifier Quiz').click()
+    byText(drawerOf(screen), "Supprimer l'activité")!.click()
+    lastToast(screen).onClose!('dismiss')
+    await flush()
+    expect(lastToast(screen)).toEqual({ message: 'Activité « Quiz » non supprimée : les inscriptions ont changé entre-temps.', waitForAction: true })
   })
 
   it('pagehide sends what is waiting, once', () => {

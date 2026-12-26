@@ -105,7 +105,8 @@ export class PostDrawer extends HTMLElement {
     const deleteButton = el('button', 'ds-button ds-button--danger', 'Supprimer le poste')
     deleteButton.type = 'button'
     deleteButton.addEventListener('click', () => {
-      if (this.currentId) this.deletions?.request({ kind: 'post', id: this.currentId }, 'Poste supprimé')
+      const post = this.post
+      if (post) this.deletions?.request({ kind: 'post', id: post.id }, 'Poste supprimé', `Poste « ${post.name} » non supprimé`)
     })
 
     this.missing = el('p', undefined, "Ce poste n'existe plus.")
@@ -329,8 +330,10 @@ export class PostDrawer extends HTMLElement {
     del.type = 'button'
     del.dataset.key = `slot-del:${slot.id}`
     del.setAttribute('aria-label', `Supprimer le créneau ${label}`)
-    del.addEventListener('click', () =>
-      this.deletions?.request({ kind: 'slot', postId: slot.postId, id: slot.id }, 'Créneau supprimé'))
+    del.addEventListener('click', () => {
+      const post = this.post
+      if (post) this.deletions?.request({ kind: 'slot', postId: post.id, id: slot.id }, 'Créneau supprimé', `Créneau ${label} (${post.name}) non supprimé`)
+    })
     return el('li', undefined, el('div', 'ds-list__item', el('span', 'ds-list__title', label)), ...(this.noFestivalDays ? [] : [edit]), del)
   }
 

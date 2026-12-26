@@ -212,7 +212,7 @@ describe('VolunteerDrawer', () => {
     const del = button(drawer, 'Supprimer le bénévole')
     expect(del.classList.contains('ds-button--danger')).toBe(true)
     del.click()
-    expect(deletions.request).toHaveBeenCalledWith({ kind: 'volunteer', id: 'karim' }, 'Bénévole supprimé')
+    expect(deletions.request).toHaveBeenCalledWith({ kind: 'volunteer', id: 'karim' }, 'Bénévole supprimé', 'Karim non supprimé·e')
     expect(send).not.toHaveBeenCalled()
   })
 

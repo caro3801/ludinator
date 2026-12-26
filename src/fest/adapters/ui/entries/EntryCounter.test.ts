@@ -279,7 +279,7 @@ describe('<entry-counter>', () => {
     byText(toaster, 'Annuler').click()
     expect(rows(counter).slice(0, 2)).toEqual(['14:32 · 2 adultes, 1 enfant', '14:20 · 3 adultes'])
     expect(send).toHaveBeenCalledTimes(1)
-    expect(toaster.querySelector('.ds-toast__message')!.textContent).toBe('Action impossible.')
+    expect(toaster.querySelector('.ds-toast__message')!.textContent).toBe('Saisie de 14:32 · 2 adultes, 1 enfant non supprimée : action impossible.')
   })
 
   it('−/+ targets are large (class and --target-large token)', () => {
