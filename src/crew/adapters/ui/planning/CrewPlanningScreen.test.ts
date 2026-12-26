@@ -1347,8 +1347,8 @@ describe('CrewPlanningScreen: counts, announcement, empty results', () => {
       expect(document.activeElement).toBe(searchField(screen))
       expect(announced(screen).textContent).toBe(count)
       todoChip(screen).click()
-      expect(screen.textContent).toContain(ALL_FILLED)
-      expect(announced(screen).textContent).toBe('Aucun résultat')
+      expect(screen.querySelector('posts-view-list, deroule-view')!.textContent).toContain(ALL_FILLED)
+      expect(announced(screen).textContent).toBe(ALL_FILLED)
     })
 
     it.each(cases)('with a day or a search as well, %s speaks of the filters', vue => {
@@ -1371,6 +1371,9 @@ describe('CrewPlanningScreen: counts, announcement, empty results', () => {
       expect(list.firstElementChild!.textContent).toContain(ALL_FILLED)
       expect(list.lastElementChild!.querySelector('h3')!.textContent).toBe('Parking')
       expect(title(screen)).toBe('Postes (1 sur 3)')
+      todoChip(screen).click()
+      todoChip(screen).click()
+      expect(announced(screen).textContent).toBe(ALL_FILLED)
       button(screen, 'Voir tous les postes').click()
       expect([...list.querySelectorAll('h3')].map(h => h.textContent)).toEqual(['Accueil', 'Cuisine', 'Parking'])
     })

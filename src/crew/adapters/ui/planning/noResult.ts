@@ -1,3 +1,4 @@
+import { ALL_FILLED } from '../../../application/planning/counts'
 import { el } from '../../../../shared/ui/dom'
 
 /** Asks the screen to clear what hides everything; no detail, it knows which view is shown. */
@@ -14,5 +15,5 @@ export function noResult(text: string, clearLabel: string): HTMLElement {
 
 /** « À compléter » alone hides every slot because none is left to fill: clearing it is all there is to do. */
 export function allFilled(showAllLabel: string): HTMLElement {
-  return noResult('Tous les créneaux sont complets.', showAllLabel)
+  return noResult(ALL_FILLED, showAllLabel)
 }

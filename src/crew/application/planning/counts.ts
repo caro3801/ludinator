@@ -1,8 +1,11 @@
 import type { CrewView } from './CrewView'
 import { deroule } from './deroule'
-import type { PlanningFilters } from './filters'
+import { onlyFilledSlotsHidden, type PlanningFilters } from './filters'
 import { postsView } from './postsView'
 import { matchingVolunteers } from './volunteersView'
+
+/** Nothing left to fill: said in place of the rows and of their count. */
+export const ALL_FILLED = 'Tous les créneaux sont complets.'
 
 export type CountedList = 'posts' | 'volunteers' | 'deroule'
 
@@ -33,4 +36,10 @@ export function countLabel(list: CountedList, { shown, total }: ListCount): stri
   if (shown === 0) return 'Aucun résultat'
   const [one, many] = NOUNS[list]
   return `${shown} ${shown < 2 ? one : many}${shown === total ? '' : ` sur ${total}`}`
+}
+
+/** What a filter or search change says: the count, or the good news when « À compléter » alone hides every slot. */
+export function countAnnouncement(list: CountedList, view: CrewView, filters: PlanningFilters): string {
+  if (list !== 'volunteers' && onlyFilledSlotsHidden(view, filters)) return ALL_FILLED
+  return countLabel(list, countOf(list, view, filters))
 }

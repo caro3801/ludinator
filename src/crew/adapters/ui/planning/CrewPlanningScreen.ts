@@ -5,7 +5,7 @@ import { withoutPending } from '../../../application/planning/withoutPending'
 import type { DsDrawer } from '../../../../design-system/components/DsDrawer'
 import '../../../../design-system/components/DsDrawer'
 import { findSlot, knownDays } from '../../../application/planning/filters'
-import { countLabel, countOf, countTitle, type ListCount } from '../../../application/planning/counts'
+import { countAnnouncement, countOf, countTitle } from '../../../application/planning/counts'
 import { DEFAULT_SORT, parsePlanningSort, type PlanningSort } from '../../../application/planning/sorting'
 import type { PlanningSortStore } from '../../../ports/PlanningSortStore'
 import { el, shellToast } from '../../../../shared/ui/dom'
@@ -81,8 +81,6 @@ export class CrewPlanningScreen extends HTMLElement {
   private sort: PlanningSort = DEFAULT_SORT
   private store: PlanningSortStore | null = null
   private isOnline = true
-  /** What the shown view counts; null before the first state. */
-  private count: ListCount | null = null
 
   private crewSegmented?: HTMLElement
   private minePane?: HTMLElement
@@ -282,10 +280,10 @@ export class CrewPlanningScreen extends HTMLElement {
   /** `view`: the state without the pending deletions, null before the first one. */
   private syncVueHeader(view: CrewView | null): void {
     if (!this.vueTitle || !this.addPost || !this.addVolunteers) return
-    this.count = view && countOf(this.vue, view, this.filters)
+    const count = view && countOf(this.vue, view, this.filters)
     const label = VUE_LABELS[this.vue]
-    this.vueTitle.replaceChildren(...(this.count && this.vue !== 'deroule'
-      ? [`${label} `, el('span', 'ds-section__count', countTitle(this.count))]
+    this.vueTitle.replaceChildren(...(count && this.vue !== 'deroule'
+      ? [`${label} `, el('span', 'ds-section__count', countTitle(count))]
       : [label]))
     const editable = !this.isReadonly && this.currentView !== null
     this.addPost.hidden = this.vue !== 'posts' || !editable
@@ -294,7 +292,8 @@ export class CrewPlanningScreen extends HTMLElement {
 
   /** After a search or filter change only: a state received from someone else must not talk over the user. */
   private announceCount(): void {
-    const text = this.count ? countLabel(this.vue, this.count) : ''
+    const view = this.currentView && withoutPending(this.currentView, this.deletions)
+    const text = view ? countAnnouncement(this.vue, view, this.filters) : ''
     if (this.countStatus.textContent !== text) this.countStatus.textContent = text
   }
 
