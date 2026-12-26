@@ -274,6 +274,13 @@ select.ds-field__input {
   color: var(--color-danger-subtle-text);
 }
 
+/* Empty error: cancel the column gap, without hiding the live region. */
+.ds-field__error:empty { margin-block-start: calc(-1 * var(--space-1)); }
+
+/* A control and its button, inside .ds-field, between the label and the error. */
+.ds-field__row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.ds-field__row > .ds-field__input { flex: 1 1 8rem; min-inline-size: 0; }
+
 .ds-field__input[aria-invalid="true"] { border-color: var(--color-danger); }
 
 .ds-field__input:disabled {
@@ -306,10 +313,11 @@ select.ds-field__input {
 .ds-notice--info { background: var(--color-accent-subtle); color: var(--color-accent-subtle-text); border-color: var(--color-accent); }
 .ds-notice--warning { background: var(--color-warning-bg); color: var(--color-warning-text); border-color: var(--color-warning-text); }
 .ds-notice--danger { background: var(--color-surface); color: var(--color-danger-subtle-text); border-color: var(--color-danger); }
-/* Where a notice is inserted into a page (e.g. <app-shell>): the slot itself takes no space when empty. */
-.ds-notice-slot > .ds-notice { margin: var(--space-4); }
-/* Inside a .ds-page, the page padding already is the side gutter: keep only the vertical space. */
-.ds-page .ds-notice-slot > .ds-notice { margin: var(--space-4) 0; }
+/* Where a notice is inserted into a page (e.g. <app-shell>): the slot carries the gutter and takes no space when empty. */
+.ds-notice-slot:not(:empty) { padding: var(--space-4); }
+/* Inside a .ds-page, the page padding already is the gutter. */
+.ds-page .ds-notice-slot:not(:empty) { padding: 0; }
+.ds-notice-slot:empty { display: none; }
 
 /* source: src/design-system/components/page.css */
 /* Page content column (e.g. <main class="ds-page">): centred, readable width, token gutter. */
@@ -318,3 +326,26 @@ select.ds-field__input {
   margin-inline: auto;
   padding: var(--space-4);
 }
+
+/* source: src/design-system/components/layout.css */
+/* Layout bricks: the space between blocks comes from the container's gap, never from a screen's margins.
+   32px between sections, 24px between subsections, 8px between a title and its content, 16px between bricks. */
+.ds-sections { display: flex; flex-direction: column; gap: var(--space-6); }
+.ds-sections--nested { gap: var(--space-5); }
+.ds-section { display: flex; flex-direction: column; gap: var(--space-2); }
+.ds-section__header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.ds-section__meta { font-size: var(--font-size-sm); color: var(--color-text-muted); }
+.ds-section__actions { display: flex; gap: var(--space-2); margin-inline-start: auto; }
+.ds-stack { display: flex; flex-direction: column; gap: var(--space-4); }
+.ds-stack--tight { gap: var(--space-2); }
+/* Inline bricks keep their natural width in a stack (a column stretches its children). */
+.ds-stack > :is(.ds-button:not(.ds-button--block), ds-segmented, ds-status, ds-stepper) { align-self: flex-start; }
+/* An empty container must not add a gap. Live regions stay rendered, or they would not announce. */
+.ds-stack > :is(div, ul):empty:not([aria-live], [role="status"], [role="alert"]) { display: none; }
+.ds-sections > :empty:not([aria-live], [role="status"], [role="alert"]) { display: none; }
+/* Search, sort and filter chips above a list. */
+.ds-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
+.ds-toolbar > .ds-field { flex: 1 1 12rem; min-inline-size: 0; }
+.ds-toolbar > .ds-field > .ds-field__input { min-inline-size: 0; }
+.ds-toolbar > .ds-chips { flex-basis: 100%; }
+.ds-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }

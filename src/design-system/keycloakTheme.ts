@@ -8,11 +8,12 @@ const SOURCES = [
   'src/design-system/components/field.css',
   'src/design-system/components/notice.css',
   'src/design-system/components/page.css',
+  'src/design-system/components/layout.css',
 ] as const
 
 /**
  * The design-system CSS of the Keycloak login theme (`keycloak/themes/ludinator/login/resources/css/ds.css`):
- * tokens, base and the button, field, notice and page bricks, each block preceded by its source path.
+ * tokens, base and the button, field, notice, page and layout bricks, each block preceded by its source path.
  * Paths are relative to the repository root, the working directory of npm scripts and tests.
  * Deterministic: same sources, same output (a guard test compares it with the committed file).
  */

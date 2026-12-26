@@ -21,7 +21,8 @@
 .ds-notice--info { background: var(--color-accent-subtle); color: var(--color-accent-subtle-text); border-color: var(--color-accent); }
 .ds-notice--warning { background: var(--color-warning-bg); color: var(--color-warning-text); border-color: var(--color-warning-text); }
 .ds-notice--danger { background: var(--color-surface); color: var(--color-danger-subtle-text); border-color: var(--color-danger); }
-/* Where a notice is inserted into a page (e.g. <app-shell>): the slot itself takes no space when empty. */
-.ds-notice-slot > .ds-notice { margin: var(--space-4); }
-/* Inside a .ds-page, the page padding already is the side gutter: keep only the vertical space. */
-.ds-page .ds-notice-slot > .ds-notice { margin: var(--space-4) 0; }
+/* Where a notice is inserted into a page (e.g. <app-shell>): the slot carries the gutter and takes no space when empty. */
+.ds-notice-slot:not(:empty) { padding: var(--space-4); }
+/* Inside a .ds-page, the page padding already is the gutter. */
+.ds-page .ds-notice-slot:not(:empty) { padding: 0; }
+.ds-notice-slot:empty { display: none; }

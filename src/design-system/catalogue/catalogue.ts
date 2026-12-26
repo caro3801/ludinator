@@ -545,10 +545,59 @@ function navigationSection(): HTMLElement {
   )
 }
 
+function layoutSection(): HTMLElement {
+  const title = el('h3', { textContent: 'Bénévoles (3)' })
+  const meta = el('span', { textContent: '1 à compléter' })
+  meta.className = 'ds-section__meta'
+  const add = button('secondary', 'Ajouter')
+  add.prepend(icon('plus'))
+  const headerActions = el('div', {}, add)
+  headerActions.className = 'ds-section__actions'
+  const header = el('div', {}, title, meta, headerActions)
+  header.className = 'ds-section__header'
+
+  const search = field('ds-layout-search', 'Rechercher')
+  search.querySelector<HTMLInputElement>('.ds-field__input')!.type = 'search'
+  const sort = field('ds-layout-sort', 'Trier par')
+  const input = sort.querySelector('.ds-field__input')!
+  const select = el('select', { id: input.id },
+    el('option', { value: 'name', textContent: 'Nom' }),
+    el('option', { value: 'slots', textContent: 'Nombre de créneaux' }),
+  )
+  select.className = 'ds-field__input'
+  select.setAttribute('aria-describedby', input.getAttribute('aria-describedby') ?? '')
+  input.replaceWith(select)
+  const toolbar = el('div', {}, search, sort)
+  toolbar.className = 'ds-toolbar'
+
+  const list = el('ul', {}, ...['Camille', 'Inès', 'Tom'].map(name => {
+    const row = el('div', {}, el('span', { textContent: name }))
+    row.className = 'ds-list__item'
+    row.children[0]!.className = 'ds-list__title'
+    return el('li', {}, row)
+  }))
+  list.className = 'ds-list'
+  const volunteers = el('div', {}, header, toolbar, list)
+  volunteers.className = 'ds-section'
+
+  const invite = field('ds-layout-invite', 'Courriel à inviter')
+  const control = invite.querySelector('.ds-field__input')!
+  const row = el('div', {})
+  row.className = 'ds-field__row'
+  control.replaceWith(row)
+  row.append(control, button('secondary', 'Inviter'))
+
+  const actions = el('div', {}, button('primary', 'Enregistrer'), button('ghost', 'Annuler'))
+  actions.className = 'ds-actions'
+  const stack = el('div', {}, volunteers, invite, actions)
+  stack.className = 'ds-stack'
+  return section('ds-layout', 'Mise en page', stack)
+}
+
 type SectionRenderer = () => HTMLElement
 
 // Add a new brick's section: write one function above and add one line here.
-const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, selectSection, textareaSection, chipSection, disclosureSection, statusSection, noticeSection, pageSection, stepperSection, segmentedSection, listSection, cardSection, figuresSection, tableSection, barChartSection, drawerSection, toastSection, navigationSection]
+const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, selectSection, textareaSection, chipSection, disclosureSection, statusSection, noticeSection, pageSection, stepperSection, segmentedSection, listSection, cardSection, figuresSection, tableSection, barChartSection, drawerSection, toastSection, navigationSection, layoutSection]
 
 export function renderCatalogue(root: HTMLElement, store: ThemeStore = new LocalStorageThemeStore()): void {
   root.replaceChildren(

@@ -444,6 +444,15 @@ describe('catalogue', () => {
     expect(main.contains(demo)).toBe(true)
   })
 
+  it('shows the layout bricks: a section with header, toolbar and list, and a field with its button', () => {
+    const s = mount().querySelector('section[aria-labelledby="ds-layout"]')!
+    expect(s).not.toBeNull()
+    for (const selector of [
+      '.ds-section > .ds-section__header h3', '.ds-section__actions button', '.ds-toolbar select',
+      '.ds-section > .ds-list', '.ds-stack', '.ds-actions', '.ds-field > .ds-field__row > button',
+    ]) expect(s.querySelector(selector), selector).not.toBeNull()
+  })
+
   it('notice.css header comment matches the doc (blocking state or inline confirmation; a passing message is a toast)', () => {
     const css = readFileSync('src/design-system/components/notice.css', 'utf8')
     const header = css.slice(0, css.indexOf('*/'))
@@ -452,21 +461,10 @@ describe('catalogue', () => {
     expect(header).toMatch(/toast/i)
   })
 
-  it('a notice slot inside a .ds-page adds no second gutter (the page padding is the gutter)', () => {
-    const css = readFileSync('src/design-system/components/notice.css', 'utf8')
-    expect(css).toMatch(ruleSetting('.ds-page .ds-notice-slot > .ds-notice', 'margin:\\s*var\\(--space-\\d\\)\\s+0'))
-  })
-
   it('notice.css uses the tone colours and is imported by index.css', () => {
     const css = readFileSync('src/design-system/components/notice.css', 'utf8')
     for (const tone of ['info', 'warning', 'danger']) expect(css).toContain(`.ds-notice--${tone}`)
     expect(readFileSync('src/design-system/index.css', 'utf8')).toContain('./components/notice.css')
-  })
-
-  it('notice.css gives a notice placed in a .ds-notice-slot a token gutter, and an empty slot takes no space', () => {
-    const css = readFileSync('src/design-system/components/notice.css', 'utf8')
-    expect(css).toMatch(ruleSetting('.ds-notice-slot > .ds-notice', 'margin:\\s*var\\(--space-\\d\\)'))
-    expect(css).not.toMatch(ruleSetting('.ds-notice-slot', '(?:padding|margin)'))
   })
 
   it('page.css: .ds-page is a centred, token-padded column capped at --page-max-width, imported by index.css', () => {

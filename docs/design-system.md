@@ -69,6 +69,47 @@ Source unique : `src/design-system/tokens/tokens.ts`. Le CSS `tokens/tokens.gene
 
 Le focus est dessiné globalement par `base.css` (`:focus-visible` : contour `--color-focus` d'épaisseur `--focus-ring-width` + halo `--color-focus-halo` de `--focus-ring-halo`). La couleur de focus est une **encre sombre distincte de l'accent** dans les deux thèmes (noir), et des paires de contraste garantissent ≥ 3:1 contre le fond, la surface, **l'accent** et son propre halo : l'anneau reste visible autour d'un bouton principal ou d'une option choisie. Une brique peut en plus élever l'élément focalisé (`position: relative; z-index: var(--z-raised)`) pour que l'anneau passe au-dessus de ses voisins. Ne jamais supprimer `outline` sans le remplacer.
 
+## Mise en page et espacement
+
+L'espace entre les blocs vient du `gap` du conteneur, jamais d'une marge posée par un écran. La règle :
+
+- 32 px (`--space-6`) entre deux sections ;
+- 24 px (`--space-5`) entre deux sous-sections ;
+- 8 px (`--space-2`) entre un titre et son contenu, et entre une barre d'outils et sa liste ;
+- 16 px (`--space-4`) entre deux briques d'une section.
+
+| Classe | Rôle | Règles |
+|---|---|---|
+| `ds-sections` | contient des sections (page, corps de panneau) | colonne, `--space-6` |
+| `ds-sections--nested` | sous-sections d'une section (avec `ds-sections`) | `--space-5` |
+| `ds-section` | un titre puis son contenu | colonne, `--space-2` |
+| `ds-section__header` | titre, résumé, actions | rangée qui se replie, centrée, `--space-2` |
+| `ds-section__meta` | résumé discret | `--font-size-sm`, `--color-text-muted` |
+| `ds-section__actions` | actions de la section, à droite | rangée, `--space-2` |
+| `ds-stack` | briques empilées | colonne, `--space-4` |
+| `ds-stack--tight` | boutons empilés (avec `ds-stack`) | `--space-2` |
+| `ds-toolbar` | recherche, tri, puces | rangée qui se replie, alignée en bas, `--space-2` ; les puces prennent leur propre ligne |
+| `ds-actions` | boutons côte à côte | rangée qui se replie, `--space-2` |
+
+`ds-section` met 8 px entre **tous** ses enfants directs (titre, barre d'outils, liste). Plusieurs briques à 16 px vont dans une `ds-stack` à l'intérieur.
+
+```html
+<main class="ds-page ds-sections">
+  <section class="ds-section" aria-labelledby="volunteers-title">
+    <div class="ds-section__header">
+      <h2 id="volunteers-title">Bénévoles (3)</h2>
+      <div class="ds-section__actions"><button type="button" class="ds-button ds-button--secondary">Ajouter</button></div>
+    </div>
+    <div class="ds-toolbar">…champs de recherche et de tri…</div>
+    <ul class="ds-list">…</ul>
+  </section>
+</main>
+```
+
+- Dans une `ds-stack`, les boutons (hors `--block`), `ds-segmented`, `ds-status` et `ds-stepper` gardent leur largeur naturelle.
+- Un conteneur vide (`div` ou `ul` dans une `ds-stack`, tout enfant de `ds-sections`) ne prend pas d'écart ; les régions live (`aria-live`, `role="status"`, `role="alert"`) restent rendues.
+- Catalogue : section « Mise en page ».
+
 ## Briques
 
 Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
@@ -96,6 +137,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
   </div>
   ```
 - **Erreurs annoncées (spec 4.9)** : **le conteneur d'erreur existe toujours, on remplit son texte.** Chaque champ a dès le départ son `<p class="ds-field__error" aria-live="polite">` (vide s'il n'y a pas d'erreur) et l'`id` de ce conteneur est toujours dans `aria-describedby`. Pour afficher une erreur : remplir le conteneur (icône `warning` + texte) et poser `aria-invalid="true"` ; pour l'effacer : vider le conteneur et retirer `aria-invalid`. Ne jamais créer ni remplacer le conteneur au moment de l'erreur : une région live insérée à ce moment n'est pas annoncée. (Le catalogue montre la démo « Code postal ».)
+- **Contrôle et bouton** : `<div class="ds-field__row">` **dans** `.ds-field`, entre le label et l'erreur, contient le contrôle puis le bouton. Le bouton reste à côté du champ quelle que soit la longueur de l'erreur ; il passe à la ligne si la place manque.
 - **Liste déroulante** : `<select class="ds-field__input">` dans le même `.ds-field` (même bordure, hauteur ≥ 44 px, focus visible, deux thèmes). La flèche est dessinée en CSS avec les jetons (`--color-text`, `--space-*`), sans image ni nouvelle couleur. Catalogue : section « Liste déroulante ».
 - **Zone de texte** : `<textarea class="ds-field__input">` dans le même `.ds-field` (même rendu que l'input, hauteur minimale de 6 lignes, redimensionnable en hauteur seulement). Catalogue : section « Zone de texte ».
 - a11y : vrai `<label for>` ; aide et erreur reliées par `aria-describedby` ; erreur = `aria-invalid="true"` + texte + icône `warning`, dans une région `aria-live` permanente.
@@ -120,7 +162,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 - Pur CSS (aucun comportement à porter) ; couleurs : paires de contraste texte/fond et bordure/fond de chaque ton, testées dans les deux thèmes.
 - a11y : `<section>` nommée par son `h2` (`aria-labelledby`) ; actions = boutons DS.
 - **Message inséré en cours de route** (ex. `shell.problem`) : une insertion silencieuse n'est ni annoncée ni trouvée. Poser `tabindex="-1"` sur le `h2` et **y déplacer le focus** à l'apparition (le lecteur d'écran lit le titre, la suite se parcourt depuis là) ; ne pas bouger le focus quand le message disparaît.
-- **Placement dans une page** : insérer le message dans un conteneur `.ds-notice-slot` ; `.ds-notice-slot > .ds-notice` reçoit la marge `--space-4` (le message ne colle pas aux bords sous la barre d'app), et le conteneur vide ne prend aucune place. `<app-shell>` en porte un sous sa barre. Dans une `.ds-page`, dont la marge intérieure fait déjà la gouttière latérale, le message ne garde que la marge verticale (`var(--space-4) 0`), sans double gouttière.
+- **Placement dans une page** : insérer le message dans un conteneur `.ds-notice-slot` ; le conteneur rempli porte la marge intérieure `--space-4` (le message ne colle pas aux bords sous la barre d'app), et le conteneur vide ne prend aucune place. `<app-shell>` en porte un sous sa barre. Dans une `.ds-page`, dont la marge intérieure fait déjà la gouttière, le conteneur n'ajoute rien (`padding: 0`).
 
 ### Page — classe `.ds-page`
 - Quand : le contenu principal d'un écran migré (`<main class="ds-page">`, ex. `admin.html`).
@@ -197,6 +239,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 ### Panneau latéral — `<ds-drawer>`
 - Quand : éditer un élément sélectionné (plein écran sur téléphone).
 - Markup : `<ds-drawer heading="Bar">…contenu…</ds-drawer>` ; `drawer.open(opener)`, `drawer.close()` ; émet `close`.
+- **Mise en page** : le contenu du panneau utilise `ds-sections` ou `ds-stack` (voir Mise en page et espacement) ; ses titres sont des `h3`.
 - **Contenu** : le contenu présent à la connexion va dans le corps du dialog. Pour changer le contenu ensuite (élément sélectionné suivant), utiliser **`drawer.body`** (le corps du dialog) : `drawer.body.replaceChildren(form)`. Par sécurité, un enfant ajouté plus tard directement sur `<ds-drawer>` (`append`, `innerHTML`, `replaceChildren`) est déplacé dans `drawer.body` (un `replaceChildren`/`innerHTML` sur l'hôte remplace le contenu du corps) ; ne jamais aller chercher `.ds-drawer__body` à la main.
 - Retiré du DOM alors qu'il est ouvert : il se ferme, rend le focus à l'élément déclencheur et émet `close` une seule fois.
 - a11y : `<dialog>` modal titré (`aria-labelledby`), bouton « Fermer », Échap ferme, le focus revient à l'élément déclencheur.
@@ -252,14 +295,15 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 | `tokens/tokens.test.ts` | Chaque thème définit tous les tokens ; chaque paire de contraste déclarée passe (4.5:1 texte, 3:1 interface) dans les deux thèmes. |
 | `tokens/generateCss.test.ts` | `tokens.generated.css` est à jour avec `tokens.ts` (sinon : `npm run tokens`). |
 | `tokensOnly.test.ts` — couleurs | Aucune couleur littérale (`#…`, `rgb()`, `hsl()`) dans `base.css`, `components/**/*.css`, `catalogue/catalogue.css`, et `keycloak/themes/ludinator/login/resources/css/login.css`. |
-| `keycloakTheme.test.ts` | `ds.css` du thème Keycloak est à jour : échoue si les tokens, `base.css` ou les briques bouton, champ, notice et page changent sans `npm run keycloak-theme`. |
+| `keycloakTheme.test.ts` | `ds.css` du thème Keycloak est à jour : échoue si les tokens, `base.css` ou les briques bouton, champ, notice, page et mise en page changent sans `npm run keycloak-theme`. |
 | `tokensOnly.test.ts` — `var()` | Chaque `var(--nom)` utilisé dans ces fichiers existe dans `tokens.generated.css` (attrape les fautes de frappe, qui échoueraient silencieusement dans le navigateur). |
 | `tokensOnly.test.ts` — `[hidden]` | `base.css` force `display: none` sur `[hidden]`, même sur une brique qui fixe son `display`. |
 | `tokensOnly.test.ts` — `z-index` | Aucun `z-index` numérique en dur : uniquement `--z-raised`, `--z-overlay`, `--z-toast`. |
-| `catalogue/catalogue.test.ts` | Catalogue sans violation axe, sans attribut `style`, une pastille (et une règle CSS) par token de couleur, chaque icône et chaque variante présentes ; chaque `.ds-field` a un seul `.ds-field__error`, région live permanente reliée par `aria-describedby` ; navigation : liens nommés, un seul `aria-current="page"` par `nav`, `nav.css` contient l'état actif, le point d'arrêt 40rem, `var(--z-overlay)`, la réserve `padding-block-end`, la marge de défilement `scroll-padding-block-end` sur `html`, la hauteur minimale (jamais fixe) de la barre du bas, les toasts remontés et les actions de la barre cachées sous 40rem, et seul l'actif souligné en fort contraste ; `app-bar.css` : barre collante, opaque, `--z-overlay`, `--app-bar-height`, `scroll-padding-block-start` sur `html`, `.ds-app-bar-host` en `display: contents` ; `notice.css` : marge `--space-N` sur `.ds-notice-slot > .ds-notice`, aucune sur le conteneur ; `page.css` : `.ds-page` centrée, `--page-max-width`, marge intérieure en token, section « Page » (démo en `div`) ; `notice.css` : pas de double gouttière dans une `.ds-page` ; variante de confirmation en ligne présente ; `list.css` : pointeur et survol réservés à `button`/`a.ds-list__item` (ligne statique). |
+| `catalogue/catalogue.test.ts` | Catalogue sans violation axe, sans attribut `style`, une pastille (et une règle CSS) par token de couleur, chaque icône et chaque variante présentes ; chaque `.ds-field` a un seul `.ds-field__error`, région live permanente reliée par `aria-describedby` ; navigation : liens nommés, un seul `aria-current="page"` par `nav`, `nav.css` contient l'état actif, le point d'arrêt 40rem, `var(--z-overlay)`, la réserve `padding-block-end`, la marge de défilement `scroll-padding-block-end` sur `html`, la hauteur minimale (jamais fixe) de la barre du bas, les toasts remontés et les actions de la barre cachées sous 40rem, et seul l'actif souligné en fort contraste ; `app-bar.css` : barre collante, opaque, `--z-overlay`, `--app-bar-height`, `scroll-padding-block-start` sur `html`, `.ds-app-bar-host` en `display: contents` ; `page.css` : `.ds-page` centrée, `--page-max-width`, marge intérieure en token, section « Page » (démo en `div`) ; section « Mise en page » (section avec en-tête, barre d'outils et liste, champ avec son bouton) ; variante de confirmation en ligne présente ; `list.css` : pointeur et survol réservés à `button`/`a.ds-list__item` (ligne statique). |
 | `catalogue/catalogue.test.ts` — puce, section repliable, zone de texte | Sections « Puce de filtre » (active avec icône `check`, inactive sans, `--warning` avec `warning`, groupe nommé), « Section repliable » (`details > summary` + chevron), « Zone de texte » ; `chip.css` : cible `--target-min`, gras si pressée ; `disclosure.css` : marqueur natif masqué, chevron tourné ouvert ; `field.css` : `textarea` de 6 lignes minimum. |
 | `catalogue/catalogue.test.ts` — chiffres clés | Section « Chiffres clés » (`dl.ds-figures`, `dt`/`dd` par élément) ; `figures.css` : surface et bordure en jetons, libellé `--color-text-muted`, nombre `--font-size-2xl` en `tabular-nums`, marge du `dd` remise à zéro. |
 | `catalogue/catalogue.test.ts` — tableau, histogramme | Section « Tableau » (`caption`, `th scope="col"` / `scope="row"`, total en `tfoot`, cellules `.ds-table__num`, enveloppe `.ds-table-scroll` focalisable et nommée par la légende) ; `table.css` : `border-collapse`, `tabular-nums`, surface en jeton, nombres alignés en fin, total en gras ; section « Histogramme » (deux séries, légende texte, résumé « pic de … ») ; `bar-chart.css` : séries en `--color-series-1|2`, texte d'axe en 12 unités SVG (grandit avec le graphique) / `--color-text-muted`, enveloppe qui défile, aucune animation ; `DsBarChart` enregistré par `index.ts`. |
+| `components/layout.test.ts` | Écarts des briques de mise en page, conteneurs vides (régions live épargnées), largeur naturelle dans une pile, erreur de champ vide sans place, `ds-field__row`, champs de barre d'outils rétrécissables, `.ds-notice-slot` porteur de la gouttière (aucune dans une `.ds-page`), import par `index.css`. |
 | `tokens/tokens.test.ts` — séries | Chaque série ≥ 3:1 contre `--color-surface` et `--color-bg`, et les deux séries ≥ 1,5:1 entre elles, dans les deux thèmes. |
 | `components/DsBarChart.test.ts` | Barres empilées proportionnelles, résumé exact (singulier, égalité, aucune entrée), légende, aucun attribut `style`/`fill`/`stroke`/`font-size`, enveloppe focalisable, axe sans violation. |
 | Tests des briques (`components/*.test.ts`) | Rôles, noms accessibles, clavier, retour du focus, minuteries. |

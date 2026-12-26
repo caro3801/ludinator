@@ -9,12 +9,13 @@ const SOURCES = [
   'src/design-system/components/field.css',
   'src/design-system/components/notice.css',
   'src/design-system/components/page.css',
+  'src/design-system/components/layout.css',
 ]
 
 describe('keycloakThemeCss', () => {
   const css = keycloakThemeCss()
 
-  it('concatenates tokens, base and the button, field, notice and page bricks, in that order', () => {
+  it('concatenates tokens, base and the button, field, notice, page and layout bricks, in that order', () => {
     expect([...css.matchAll(/\/\* source: (\S+) \*\//g)].map(m => m[1])).toEqual(SOURCES)
     for (const source of SOURCES) {
       expect(css).toContain(`/* source: ${source} */\n${readFileSync(source, 'utf8')}`)
