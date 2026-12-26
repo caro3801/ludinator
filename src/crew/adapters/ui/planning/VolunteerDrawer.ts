@@ -4,7 +4,7 @@ import { formatHours } from '../../../application/planning/format'
 import { hoursByVolunteer } from '../../../application/planning/volunteersView'
 import { festivalDays } from '../../../../shared/edition/editionDays'
 import { compareDays } from '../../../../shared/edition/dayOrder'
-import { el, field, neighbourRow, shellToast, type Field } from '../../../../shared/ui/dom'
+import { el, field, neighbourRow, section, shellToast, type Field } from '../../../../shared/ui/dom'
 import { MAX_PERSON_NAME_LENGTH } from '../../../../shared/text/personName'
 import { refusalMessage } from './refusals'
 import { unassignWithUndo, type AssignmentDeps } from './assignmentCommands'
@@ -94,12 +94,12 @@ export class VolunteerDrawer extends HTMLElement {
       if (this.currentId) this.deletions?.request({ kind: 'volunteer', id: this.currentId }, 'Bénévole supprimé')
     })
     this.missing = el('p', undefined, "Ce bénévole n'existe plus.")
-    this.content = el('div', 'ds-stack',
-      this.name.root,
-      el('h3', undefined, 'Compte'), this.account,
-      el('h3', undefined, 'Présence'), this.presenceEditor, this.noDays,
-      this.slotsHeading, this.slots, this.total,
-      del)
+    this.content = el('div', 'ds-sections',
+      el('div', 'ds-stack', this.name.root),
+      section('volunteer-account', el('h3', undefined, 'Compte'), this.account),
+      section('volunteer-presence', el('h3', undefined, 'Présence'), this.presenceEditor, this.noDays),
+      section('volunteer-slots', this.slotsHeading, el('div', 'ds-stack', this.slots, this.total)),
+      el('div', 'ds-actions', del))
     this.replaceChildren(this.missing, this.content)
   }
 

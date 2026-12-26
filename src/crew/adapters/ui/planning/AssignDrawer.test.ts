@@ -47,9 +47,26 @@ const titles = (root: ParentNode) => [...root.querySelectorAll('.ds-list__title'
 afterEach(() => document.body.replaceChildren())
 
 describe('AssignDrawer', () => {
-  it('stacks its content with the design-system gap', () => {
+  it('is a column of named sections', () => {
     const { drawer } = mount()
-    expect(drawer.classList.contains('ds-stack')).toBe(true)
+    expect(drawer.classList.contains('ds-sections')).toBe(true)
+    const [there, available, unavailable] = [...drawer.children]
+    expect(drawer.children).toHaveLength(3)
+    expect(there!.classList.contains('ds-stack')).toBe(true)
+    expect(there!.textContent).toContain('déjà là : Léa')
+    expect(there!.contains(button(drawer, 'Retirer Léa'))).toBe(true)
+    expect([...drawer.querySelectorAll('section.ds-section')]).toEqual([available])
+    const title = available!.querySelector(`#${available!.getAttribute('aria-labelledby')}`)!
+    expect([title.tagName, title.textContent]).toEqual(['H3', 'Disponibles (3)'])
+    // The search sits between the title and the list it filters.
+    expect(title.nextElementSibling!.querySelector('input[type="search"]')).not.toBeNull()
+    expect(title.nextElementSibling!.nextElementSibling).toBe(drawer.querySelector('[data-group="available"]'))
+    expect(unavailable!.matches('details.ds-disclosure')).toBe(true)
+    expect(unavailable!.querySelector('summary')!.textContent).toContain('Indisponibles (')
+  })
+
+  it('puts the two answers of a forced assignment side by side under the question', () => {
+    const { drawer } = mount()
     button(drawer, 'Affecter Paul quand même').click()
     const actions = button(drawer, 'Annuler').parentElement!
     expect(actions.classList.contains('ds-actions')).toBe(true)

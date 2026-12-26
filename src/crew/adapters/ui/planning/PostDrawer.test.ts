@@ -49,8 +49,73 @@ function errorOf(drawer: PostDrawer, label: string) {
 afterEach(() => document.body.replaceChildren())
 
 describe('PostDrawer', () => {
-  it('stacks its content with the design-system gap', () => {
-    expect(mount('bar').drawer.lastElementChild!.classList.contains('ds-stack')).toBe(true)
+  const sections = (drawer: PostDrawer) => [...drawer.querySelectorAll<HTMLElement>('section.ds-section')]
+
+  it('is a column of named sections', () => {
+    const { drawer } = mount('bar')
+    const content = drawer.lastElementChild!
+    expect(content.classList.contains('ds-sections')).toBe(true)
+    const [fields, slots, copy, remove] = [...content.children]
+    expect(content.children).toHaveLength(4)
+    expect(fields!.classList.contains('ds-stack')).toBe(true)
+    expect([...fields!.querySelectorAll('label')].map(l => l.textContent)).toEqual(['Nom', 'Minimum', 'Lieu'])
+    expect(sections(drawer)).toEqual([slots, copy])
+    const titles = sections(drawer).map(s => s.querySelector(`#${s.getAttribute('aria-labelledby')}`)!)
+    expect(titles.map(t => [t.tagName, t.textContent])).toEqual([['H3', 'Créneaux'], ['H3', 'Copier des créneaux']])
+    expect(slots!.contains(button(drawer, '+ Ajouter un créneau'))).toBe(true)
+    expect(slots!.querySelector('.ds-notice')).not.toBeNull()
+    expect(remove!.contains(button(drawer, 'Supprimer le poste'))).toBe(true)
+  })
+
+  it('puts « Copier » on the row of its select, the error under it', () => {
+    const { drawer } = mount('bar')
+    const select = input(drawer, 'Copier les créneaux de…')
+    const row = select.closest('.ds-field__row')!
+    expect([...row.children]).toEqual([select, button(drawer, 'Copier')])
+    button(drawer, 'Copier').click()
+    expect(row.nextElementSibling!.textContent).toBe('Choisis un poste.')
+  })
+
+  it('shows the slots and the copy only once the post exists', async () => {
+    const created = (min: number): CrewView => ({
+      ...fixtureA, posts: [...fixtureA.posts, { id: 'new', name: 'Buvette', minVolunteers: min, location: '', slots: [] }],
+    })
+    const { drawer, send } = mount(null)
+    const parts = [...sections(drawer), button(drawer, 'Supprimer le poste')]
+    const shown = () => parts.map(p => p.closest('[hidden]') === null)
+    expect(shown()).toEqual([false, false, false])
+    type(input(drawer, 'Nom'), 'Buvette')
+    input(drawer, 'Nom').focus()
+    input(drawer, 'Minimum').focus()
+    type(input(drawer, 'Minimum'), '4')
+    await flush()
+    expect(shown()).toEqual([false, false, false])
+    drawer.view = created(1)
+    expect(shown()).toEqual([true, true, true])
+    expect(parts.every(p => p.isConnected)).toBe(true)
+    expect(document.activeElement).toBe(input(drawer, 'Minimum'))
+    expect(input(drawer, 'Minimum').value).toBe('4')
+    input(drawer, 'Minimum').blur()
+    expect(send).toHaveBeenLastCalledWith('UpdatePostMinVolunteers', { postId: 'new', minVolunteers: 4 })
+  })
+
+  it('saves what was typed and left while the post was being created', async () => {
+    const { drawer, send } = mount(null)
+    type(input(drawer, 'Nom'), 'Buvette')
+    blur(input(drawer, 'Nom'))
+    type(input(drawer, 'Nom'), 'Buvette nord')
+    blur(input(drawer, 'Nom'))
+    type(input(drawer, 'Minimum'), '4')
+    blur(input(drawer, 'Minimum'))
+    await flush()
+    expect(send).toHaveBeenCalledTimes(1)
+    drawer.view = { ...fixtureA, posts: [...fixtureA.posts, { id: 'new', name: 'Buvette', minVolunteers: 1, location: '', slots: [] }] }
+    expect(send.mock.calls.slice(1)).toEqual([
+      ['UpdatePostName', { postId: 'new', name: 'Buvette nord' }],
+      ['UpdatePostMinVolunteers', { postId: 'new', minVolunteers: 4 }],
+    ])
+    expect(input(drawer, 'Nom').value).toBe('Buvette nord')
+    expect(input(drawer, 'Minimum').value).toBe('4')
   })
 
   it('prefills the fields of an existing post', () => {
@@ -95,13 +160,10 @@ describe('PostDrawer', () => {
     expect(nom.getAttribute('aria-invalid')).toBe('true')
   })
 
-  it('new post: creates on name blur with the minimum, other parts disabled until it exists', async () => {
+  it('new post: creates once, on name blur, with the minimum; « Lieu » waits for the post', async () => {
     const { drawer, send } = mount(null)
     expect(input(drawer, 'Minimum').value).toBe('1')
     expect(input(drawer, 'Lieu').disabled).toBe(true)
-    expect(button(drawer, '+ Ajouter un créneau').disabled).toBe(true)
-    expect(button(drawer, 'Copier').disabled).toBe(true)
-    expect(button(drawer, 'Supprimer le poste').hidden).toBe(true)
     blur(input(drawer, 'Nom'))
     expect(send).not.toHaveBeenCalled()
     type(input(drawer, 'Nom'), 'Parking')

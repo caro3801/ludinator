@@ -1,7 +1,7 @@
 import type { CrewView, PostView, SlotView } from '../../../application/planning/CrewView'
 import { conflictingVolunteerId } from '../../../domain/errors/ConflictError'
 import { festivalDays } from '../../../../shared/edition/editionDays'
-import { el, field, neighbourRow, type Field } from '../../../../shared/ui/dom'
+import { el, field, neighbourRow, section, type Field } from '../../../../shared/ui/dom'
 import { rawRefusal, refusalMessage } from './refusals'
 import type { DeletionRequester } from './pendingDeletions'
 import { slotForm, validateSlotDraft, type SlotDraft, type SlotErrors, type SlotForm } from './slotForm'
@@ -18,7 +18,8 @@ const slotLabel = (slot: SlotView): string => `${slot.window.day} ${slot.window.
 
 /**
  * Edits one post (or creates it, `postId` null): name, minimum, location (each saved on blur),
- * slots (add, edit in place, delete), copy of another post's slots, deletion of the post.
+ * slots (add, edit in place, delete), copy of another post's slots, deletion of the post. These last
+ * three only show once the post exists.
  * Re-renders keep the open slot form and the focused control.
  */
 export class PostDrawer extends HTMLElement {
@@ -40,9 +41,9 @@ export class PostDrawer extends HTMLElement {
   private min!: Field<HTMLInputElement>
   private location!: Field<HTMLInputElement>
   private copy!: Field<HTMLSelectElement>
-  private copyButton!: HTMLButtonElement
   private addButton!: HTMLButtonElement
-  private deleteButton!: HTMLButtonElement
+  /** What needs an existing post: its slots, the copy and the deletion. */
+  private existingOnly: HTMLElement[] = []
   private slotsEl!: HTMLElement
   private noDays!: HTMLElement
   private missing!: HTMLElement
@@ -62,8 +63,7 @@ export class PostDrawer extends HTMLElement {
 
   set view(view: CrewView) {
     this.currentView = view
-    this.checkAdoption()
-    this.refresh()
+    this.refresh(this.checkAdoption())
   }
 
   connectedCallback(): void {
@@ -97,23 +97,25 @@ export class PostDrawer extends HTMLElement {
     this.addButton.dataset.key = 'slot-add'
     this.addButton.addEventListener('click', () => this.startEditing({ kind: 'new' }))
 
-    this.copy = field('Copier les créneaux de…', el('select'))
-    this.copyButton = el('button', 'ds-button ds-button--secondary', 'Copier')
-    this.copyButton.type = 'button'
-    this.copyButton.addEventListener('click', () => this.copySlots())
+    const copyButton = el('button', 'ds-button ds-button--secondary', 'Copier')
+    copyButton.type = 'button'
+    copyButton.addEventListener('click', () => this.copySlots())
+    this.copy = field('Copier les créneaux de…', el('select'), undefined, copyButton)
 
-    this.deleteButton = el('button', 'ds-button ds-button--danger', 'Supprimer le poste')
-    this.deleteButton.type = 'button'
-    this.deleteButton.addEventListener('click', () => {
+    const deleteButton = el('button', 'ds-button ds-button--danger', 'Supprimer le poste')
+    deleteButton.type = 'button'
+    deleteButton.addEventListener('click', () => {
       if (this.currentId) this.deletions?.request({ kind: 'post', id: this.currentId }, 'Poste supprimé')
     })
 
     this.missing = el('p', undefined, "Ce poste n'existe plus.")
-    this.content = el('div', 'ds-stack',
-      this.name.root, this.min.root, this.location.root,
-      el('h3', undefined, 'Créneaux'), this.slotsEl, this.noDays, this.addButton,
-      this.copy.root, this.copyButton,
-      this.deleteButton)
+    this.existingOnly = [
+      section('post-slots', el('h3', undefined, 'Créneaux'), el('div', 'ds-stack', this.slotsEl, this.noDays, this.addButton)),
+      section('post-copy', el('h3', undefined, 'Copier des créneaux'), this.copy.root),
+      el('div', 'ds-actions', deleteButton),
+    ]
+    this.content = el('div', 'ds-sections',
+      el('div', 'ds-stack', this.name.root, this.min.root, this.location.root), ...this.existingOnly)
     this.replaceChildren(this.missing, this.content)
   }
 
@@ -159,17 +161,23 @@ export class PostDrawer extends HTMLElement {
     this.min.setError(null)
     this.adopting = { name, known: new Set((this.currentView?.posts ?? []).map(p => p.id)) }
     void this.run(this.name, this.send('CreatePost', { name, minVolunteers }))
-      .then(ok => { if (!ok) this.adopting = null; else this.checkAdoption(); this.refresh() })
+      .then(ok => { if (!ok) this.adopting = null; else if (this.checkAdoption()) this.refresh(true) })
   }
 
-  /** The new post appears in a later view: take its id (a post that already had the name is not it). */
-  private checkAdoption(): void {
-    if (!this.adopting) return
+  /**
+   * The new post appears in a later view: take its id (a post that already had the name is not it), and save
+   * what was typed since; a field still focused is saved on blur. True when the post was just found.
+   */
+  private checkAdoption(): boolean {
+    if (!this.adopting) return false
     const { name, known } = this.adopting
     const created = this.currentView?.posts.find(p => p.name === name && !known.has(p.id))
-    if (!created) return
+    if (!created) return false
     this.currentId = created.id
     this.adopting = null
+    if (document.activeElement !== this.name.control) this.saveName()
+    if (document.activeElement !== this.min.control) this.saveMin()
+    return true
   }
 
   private saveMin(): void {
@@ -348,13 +356,14 @@ export class PostDrawer extends HTMLElement {
 
   // --- sync ---------------------------------------------------------------------------------
 
-  private refresh(): void {
+  /** `keepTyped`: the post was just created, the fields may be ahead of it. */
+  private refresh(keepTyped = false): void {
     if (!this.content || !this.currentView) return
     const post = this.post
     const gone = this.currentId !== null && !post
     this.missing.hidden = !gone
     this.content.hidden = gone
-    if (post) {
+    if (post && !keepTyped) {
       const sync = (f: Field<HTMLInputElement>, value: string) => {
         if (document.activeElement !== f.control) f.control.value = value
       }
@@ -364,10 +373,7 @@ export class PostDrawer extends HTMLElement {
     }
     const exists = post !== null
     this.location.control.disabled = !exists
-    this.addButton.disabled = !exists
-    this.copy.control.disabled = !exists
-    this.copyButton.disabled = !exists
-    this.deleteButton.hidden = !exists
+    for (const part of this.existingOnly) part.hidden = !exists
     this.renderCopy()
     this.renderSlots()
     const heading = post?.name ?? (this.currentId === null ? 'Nouveau poste' : '')

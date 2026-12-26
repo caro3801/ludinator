@@ -1,6 +1,6 @@
 import type { ToastOptions } from '../../../../design-system/components/DsToaster'
 import type { CrewView } from '../../../application/planning/CrewView'
-import { el, field, shellToast, type Field } from '../../../../shared/ui/dom'
+import { el, field, section, shellToast, type Field } from '../../../../shared/ui/dom'
 import { MAX_PERSON_NAME_LENGTH } from '../../../../shared/text/personName'
 import { normalizeName } from '../../../../shared/text/normalizeName'
 import type { BulkAddVolunteers } from './BulkAddVolunteers'
@@ -37,14 +37,6 @@ function refusedText(refusals: readonly Refusal[]): string {
   }
   const names = refusals.map(r => r.name).join(', ')
   return `${refusals.length} bénévoles n'ont pas été ajouté·es : ${names}. Rouvre « Ajouter des bénévoles » pour voir pourquoi.`
-}
-
-function section(id: string, title: string, ...content: HTMLElement[]): HTMLElement {
-  const heading = el('h3', undefined, title)
-  heading.id = id
-  const node = el('section', 'ds-section', heading, ...content)
-  node.setAttribute('aria-labelledby', id)
-  return node
 }
 
 /**
@@ -118,8 +110,8 @@ export class AddVolunteersDrawer extends HTMLElement {
     this.list.toast = o => this.toast(o)
     this.waitingStatus.setAttribute('role', 'status')
     this.replaceChildren(
-      section('add-volunteers-one', 'Un·e bénévole', this.name.root, this.waitingStatus),
-      section('add-volunteers-list', 'Coller une liste', this.list))
+      section('add-volunteers-one', el('h3', undefined, 'Un·e bénévole'), this.name.root, this.waitingStatus),
+      section('add-volunteers-list', el('h3', undefined, 'Coller une liste'), this.list))
   }
 
   private addOne(): void {

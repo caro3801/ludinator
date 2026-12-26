@@ -3,7 +3,7 @@ import type { CrewView } from '../../../application/planning/CrewView'
 import { findSlot, slotStatus, textMatches } from '../../../application/planning/filters'
 import { capitalize, formatHours } from '../../../application/planning/format'
 import { pickerGroups } from '../../../application/planning/picker'
-import { el, field, icon, shellToast, type Field } from '../../../../shared/ui/dom'
+import { el, field, icon, section, shellToast, type Field } from '../../../../shared/ui/dom'
 import { refuseAssignment, unassignWithUndo, type AssignmentDeps } from './assignmentCommands'
 import { HEADING_CHANGE } from './PostDrawer'
 
@@ -57,7 +57,7 @@ export class AssignDrawer extends HTMLElement {
   }
 
   connectedCallback(): void {
-    this.classList.add('ds-stack')
+    this.classList.add('ds-sections')
     this.render()
   }
 
@@ -76,7 +76,10 @@ export class AssignDrawer extends HTMLElement {
     this.unavailable = el('ul', 'ds-list')
     this.details = el('details', 'ds-disclosure',
       el('summary', 'ds-disclosure__summary', icon('chevron-down'), this.unavailableTitle), this.unavailable)
-    this.replaceChildren(this.summary, this.there, this.search.root, this.availableTitle, this.available, this.details)
+    this.replaceChildren(
+      el('div', 'ds-stack', this.summary, this.there),
+      section('assign-available', this.availableTitle, this.search.root, this.available),
+      this.details)
   }
 
   private render(): void {

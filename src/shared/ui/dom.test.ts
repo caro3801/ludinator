@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { el, field, fieldRow } from './dom'
+import { el, field, fieldRow, section } from './dom'
 
 describe('field', () => {
   it('without a button: label, control, hint, error', () => {
@@ -17,6 +17,16 @@ describe('field', () => {
     expect(root.lastElementChild!.textContent).toBe('Indique un nom.')
     expect(control.getAttribute('aria-describedby')).toContain(root.lastElementChild!.id)
   })
+})
+
+it('section is named by its heading, above its content', () => {
+  const heading = el('h3', undefined, 'Compte')
+  const content = el('p')
+  const node = section('compte', heading, content)
+  expect(node.matches('section.ds-section')).toBe(true)
+  expect([...node.children]).toEqual([heading, content])
+  expect(node.getAttribute('aria-labelledby')).toBe('compte')
+  expect(heading.id).toBe('compte')
 })
 
 it('fieldRow puts the control then its button in the design-system row', () => {

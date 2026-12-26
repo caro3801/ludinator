@@ -22,6 +22,14 @@ export function shellToast(options: ToastOptions): void {
   document.querySelector('app-shell')?.toast(options)
 }
 
+/** A design-system section named by its heading. `id` is given to the heading: unique in the page. */
+export function section(id: string, heading: HTMLElement, ...content: HTMLElement[]): HTMLElement {
+  heading.id = id
+  const node = el('section', 'ds-section', heading, ...content)
+  node.setAttribute('aria-labelledby', id)
+  return node
+}
+
 let nextFieldId = 0
 
 export type FieldControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement

@@ -43,8 +43,22 @@ function setTime(el: HTMLInputElement, value: string) {
 afterEach(() => document.body.replaceChildren())
 
 describe('VolunteerDrawer', () => {
-  it('stacks its content with the design-system gap', () => {
-    expect(mount('paul').drawer.lastElementChild!.classList.contains('ds-stack')).toBe(true)
+  it('is a column of named sections', () => {
+    const { drawer } = mount('paul')
+    const content = drawer.lastElementChild!
+    expect(content.classList.contains('ds-sections')).toBe(true)
+    const [name, account, presence, slots, remove] = [...content.children]
+    expect(content.children).toHaveLength(5)
+    expect(name!.contains(input(drawer, 'Nom'))).toBe(true)
+    const sections = [...drawer.querySelectorAll('section.ds-section')]
+    expect(sections).toEqual([account, presence, slots])
+    const titles = sections.map(s => s.querySelector(`#${s.getAttribute('aria-labelledby')}`)!)
+    expect(titles.map(t => [t.tagName, t.textContent])).toEqual([['H3', 'Compte'], ['H3', 'Présence'], ['H3', 'Créneaux']])
+    expect(account!.textContent).toContain('Aucun compte')
+    expect(presence!.querySelector('presence-editor')).not.toBeNull()
+    expect(slots!.querySelector('[data-list="slots"]')).not.toBeNull()
+    expect(slots!.textContent).toContain('Total : ')
+    expect(remove!.contains(button(drawer, 'Supprimer le bénévole'))).toBe(true)
   })
 
   it('announces the volunteer name as heading and prefills the name', () => {
