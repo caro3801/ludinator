@@ -568,7 +568,9 @@ function navigationSection(): HTMLElement {
 }
 
 function layoutSection(): HTMLElement {
-  const title = el('h3', { textContent: 'Bénévoles (3)' })
+  const count = el('span', { textContent: '(3)' })
+  count.className = 'ds-section__count'
+  const title = el('h3', {}, 'Bénévoles ', count)
   const meta = el('span', { textContent: '1 à compléter' })
   meta.className = 'ds-section__meta'
   const add = button('secondary', 'Ajouter')

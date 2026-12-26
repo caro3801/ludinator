@@ -250,7 +250,7 @@ export class CrewPlanningScreen extends HTMLElement {
     add.addEventListener('click', () =>
       add.dispatchEvent(new CustomEvent('open-post', { detail: { postId: null }, bubbles: true })))
     this.addPost = add
-    const header = el('div', 'ds-section__header', title, el('div', 'ds-section__actions', add))
+    const header = el('div', 'ds-section__header', el('div', 'ds-section__heading', title), el('div', 'ds-section__actions', add))
     const section = el('section', 'ds-section', header, this.countStatus, bar, vuePane)
     section.setAttribute('aria-labelledby', title.id)
     section.addEventListener(CLEAR_FILTERS, () => this.clearFilters())
@@ -267,7 +267,9 @@ export class CrewPlanningScreen extends HTMLElement {
     if (!this.vueTitle || !this.addPost) return
     this.count = view && countOf(this.vue, view, this.filters)
     const label = VUE_LABELS[this.vue]
-    this.vueTitle.textContent = this.count && this.vue !== 'deroule' ? `${label} ${countTitle(this.count)}` : label
+    this.vueTitle.replaceChildren(...(this.count && this.vue !== 'deroule'
+      ? [`${label} `, el('span', 'ds-section__count', countTitle(this.count))]
+      : [label]))
     this.addPost.hidden = this.vue !== 'posts' || this.isReadonly || !this.currentView
   }
 
@@ -286,8 +288,13 @@ export class CrewPlanningScreen extends HTMLElement {
     }
     this.update()
     this.announceCount()
-    // The button is gone with the empty result.
+    // Not left to update(): a click does not focus the button in every browser.
     this.bar?.focusSearch()
+  }
+
+  private onClearButton(): boolean {
+    const active = document.activeElement
+    return active instanceof HTMLElement && active.dataset.key === CLEAR_FILTERS && this.contains(active)
   }
 
   /** Before the first state, a status stands for the section; then the planning stays, even offline. */
@@ -346,9 +353,12 @@ export class CrewPlanningScreen extends HTMLElement {
     this.bar.setState({ view, filters, vue: this.vue, sort: this.sort })
     // One render per update; the lists not shown are detached and skip it.
     const state = { view, filters, readonly: this.isReadonly }
+    const onClear = this.onClearButton()
     this.postsList.setState({ ...state, sort: this.sort.posts })
     this.volunteersList.setState({ ...state, sort: this.sort.volunteers })
     this.derouleView.setState(state)
+    // A row came back in place of the clear button: the focus goes where the button would have sent it.
+    if (onClear && !this.onClearButton()) this.bar.focusSearch()
     this.statsView.view = view
     if (this.volunteerDrawer?.isConnected) this.volunteerDrawer.view = view
     // After the list: a completed slot closes the drawer, and focus needs the rebuilt buttons.

@@ -29,6 +29,12 @@ it('a section heading shrinks and wraps inside itself beside the actions; enlarg
   expect(heading).toMatch(/flex-wrap:\s*wrap/)
   expect(body(layout(), '.ds-section__heading, .ds-section__heading + .ds-section__actions')).toMatch(/align-self:\s*baseline/)
 })
+it('the count of a title is small, and on a phone always below it: its length never changes the height', () => {
+  const count = body(layout(), '.ds-section__count')
+  expect(count).toMatch(/font-size:\s*var\(--font-size-sm\)/)
+  expect(count).toMatch(/color:\s*var\(--color-text-muted\)/)
+  expect(layout()).toMatch(/@media \(max-width: 40rem\)\s*\{\s*\.ds-section__count \{ display: block; \}\s*\}/)
+})
 it('an empty field error takes no space but stays rendered (live region)', () => {
   const rule = body(field(), '.ds-field__error:empty')
   expect(rule).toMatch(/margin-block-start:\s*calc\(-1 \* var\(--space-1\)\)/)

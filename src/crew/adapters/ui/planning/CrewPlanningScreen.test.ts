@@ -315,7 +315,7 @@ describe('CrewPlanningScreen', () => {
     const section = screen.querySelector('planning-filters-bar')!.parentElement!
     expect(section.matches('section.ds-section')).toBe(true)
     expect(document.getElementById(section.getAttribute('aria-labelledby')!)!.tagName).toBe('H2')
-    expect(section.querySelector(':scope > .ds-section__header > h2')!.textContent).toMatch(/^Postes/)
+    expect(section.querySelector(':scope > .ds-section__header > .ds-section__heading > h2')!.textContent).toMatch(/^Postes/)
     const add = section.querySelector<HTMLButtonElement>(':scope > .ds-section__header button[data-key="add-post"]')!
     expect([add.textContent, add.className]).toEqual(['+ Nouveau poste', 'ds-button ds-button--secondary'])
     expect(section.querySelector('planning-filters-bar')!.classList.contains('ds-toolbar')).toBe(true)
@@ -947,6 +947,18 @@ describe('CrewPlanningScreen: counts, announcement, empty results', () => {
     expect(title(screen)).toBe('Déroulé')
   })
 
+  it('keeps the count in its own brick, so that its length never moves the button beside the title', () => {
+    const { screen } = mount()
+    const heading = screen.querySelector('#planning-vue-title')!
+    const count = () => heading.querySelector(':scope > .ds-section__count')?.textContent
+    expect(count()).toBe('(3 sur 5)')
+    todoChip(screen).click()
+    expect(count()).toBe('(5)')
+    expect(heading.closest('.ds-section__heading')!.nextElementSibling!.contains(button(screen, '+ Nouveau poste'))).toBe(true)
+    showVue(screen, 'deroule')
+    expect(count()).toBeUndefined()
+  })
+
   it('leaves a post being deleted out of the total', () => {
     const { screen } = mount(fixtureA)
     todoChip(screen).click()
@@ -1034,6 +1046,36 @@ describe('CrewPlanningScreen: counts, announcement, empty results', () => {
       screen.view = { ...fixtureA }
       expect(document.activeElement).toBe(button(screen, label))
     }
+  })
+
+  it('moves the focus to Rechercher, silently, when a new state brings a row back in place of the clear button', () => {
+    const added: CrewView = {
+      ...fixtureA,
+      posts: [...fixtureA.posts, { ...fixtureA.posts[0]!, id: 'new', name: 'Nouveau', slots: fixtureA.posts[0]!.slots.map(s => ({ ...s, id: `new-${s.id}`, postId: 'new' })) }],
+      volunteers: [...fixtureA.volunteers, { id: 'new', name: 'Nouveau' }],
+    }
+    for (const [vue, label] of [['posts', 'Effacer les filtres'], ['volunteers', 'Effacer la recherche'], ['deroule', 'Effacer les filtres']] as const) {
+      const { screen } = mount()
+      showVue(screen, vue)
+      search(screen, 'nouveau')
+      button(screen, label).focus()
+      screen.view = added
+      expect(shownButtons(screen), vue).not.toContain(label)
+      expect(document.activeElement, vue).toBe(searchField(screen))
+      expect(searchField(screen).value).toBe('nouveau')
+      expect(announced(screen).textContent).toBe('Aucun résultat')
+      document.body.replaceChildren()
+    }
+  })
+
+  it('leaves the focus where it is when a row comes back and the clear button did not have it', () => {
+    const { screen } = mount()
+    showVue(screen, 'volunteers')
+    search(screen, 'nouveau')
+    const sort = screen.querySelector<HTMLSelectElement>('planning-filters-bar select')!
+    sort.focus()
+    screen.view = { ...fixtureA, volunteers: [...fixtureA.volunteers, { id: 'new', name: 'Nouveau' }] }
+    expect(document.activeElement).toBe(sort)
   })
 
   it('a list with nothing in it has nothing to clear', () => {

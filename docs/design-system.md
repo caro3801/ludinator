@@ -89,6 +89,7 @@ L'espace entre les blocs vient du `gap` du conteneur, jamais d'une marge posée 
 | `ds-section` | un titre puis son contenu | colonne, `--space-2` |
 | `ds-section__header` | titre, résumé, actions | rangée qui se replie, centrée, `--space-2` |
 | `ds-section__heading` | titre et résumé groupés, à côté des actions | prend la place restante et se replie sur elle-même : les actions restent sur la première ligne du titre ; en texte agrandi, quand il reste moins de 5rem à côté d'elles, elles passent dessous |
+| `ds-section__count` | compte dans un titre, « (3 sur 5) » (`span` dans le `h2` ou `h3`, lui-même dans `ds-section__heading` s'il y a des actions) | `--font-size-sm`, `--color-text-muted` ; sous 40rem, toujours sur sa propre ligne : la hauteur de l'en-tête ne change pas avec le compte |
 | `ds-section__meta` | résumé discret | `--font-size-sm`, `--color-text-muted` |
 | `ds-section__actions` | actions de la section, à droite | rangée, `--space-2` |
 | `ds-stack` | briques empilées | colonne, `--space-4` |
@@ -102,7 +103,7 @@ L'espace entre les blocs vient du `gap` du conteneur, jamais d'une marge posée 
 <main class="ds-page ds-sections">
   <section class="ds-section" aria-labelledby="volunteers-title">
     <div class="ds-section__header">
-      <h2 id="volunteers-title">Bénévoles (3)</h2>
+      <div class="ds-section__heading"><h2 id="volunteers-title">Bénévoles <span class="ds-section__count">(3)</span></h2></div>
       <div class="ds-section__actions"><button type="button" class="ds-button ds-button--secondary">Ajouter</button></div>
     </div>
     <div class="ds-toolbar">…champs de recherche et de tri…</div>

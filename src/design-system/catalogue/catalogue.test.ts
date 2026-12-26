@@ -468,6 +468,7 @@ describe('catalogue', () => {
     expect(s).not.toBeNull()
     for (const selector of [
       '.ds-section > .ds-section__header > .ds-section__heading > h3', '.ds-section__heading > .ds-section__meta',
+      '.ds-section__heading > h3 > .ds-section__count',
       '.ds-section__heading + .ds-section__actions button', '.ds-toolbar select',
       '.ds-section > .ds-list', '.ds-stack', '.ds-actions', '.ds-field > .ds-field__row > button',
     ]) expect(s.querySelector(selector), selector).not.toBeNull()
