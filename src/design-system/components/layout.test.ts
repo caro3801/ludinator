@@ -49,6 +49,13 @@ it('the notice slot carries the gutter, none inside a page', () => {
   expect(body(notice(), '.ds-notice-slot:empty')).toMatch(/display:\s*none/)
   expect(notice()).not.toMatch(/\.ds-notice-slot\s*>\s*\.ds-notice/)
 })
+it('a notice without icon uses its full width; beside an icon, everything stays in the second column', () => {
+  expect(body(notice(), '.ds-notice > *')).toMatch(/grid-column:\s*1 \/ -1/)
+  expect(body(notice(), '.ds-notice > .ds-notice__icon')).toMatch(/grid-column:\s*1\s*;/)
+  expect(body(notice(), '.ds-notice > .ds-notice__icon ~ *')).toMatch(/grid-column:\s*2/)
+  // Set per element, these would beat the rules above and squeeze a notice without icon.
+  for (const part of ['title', 'body', 'actions']) expect(body(notice(), `.ds-notice__${part}`)).not.toMatch(/grid-column/)
+})
 it('is imported by index.css', () => {
   expect(readFileSync('src/design-system/index.css', 'utf8')).toContain('./components/layout.css')
 })

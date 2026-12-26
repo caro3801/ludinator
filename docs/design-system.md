@@ -167,6 +167,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 - Pur CSS (aucun comportement à porter) ; couleurs : paires de contraste texte/fond et bordure/fond de chaque ton, testées dans les deux thèmes.
 - a11y : `<section>` nommée par son titre (`aria-labelledby`), un `h2`, ou un `h3` à l'intérieur d'une section ; actions = boutons DS.
 - **Message inséré en cours de route** (ex. `shell.problem`) : une insertion silencieuse n'est ni annoncée ni trouvée. Poser `tabindex="-1"` sur le titre et **y déplacer le focus** à l'apparition (le lecteur d'écran lit le titre, la suite se parcourt depuis là) ; ne pas bouger le focus quand le message disparaît.
+- **Sans icône** : le titre, le texte et les actions prennent toute la largeur. Avec une icône, elle est le premier enfant du message.
 - **Texte agrandi** : un mot long, dans le texte ou dans un bouton du message, se coupe au lieu d'élargir la page.
 - **Placement dans une page** : insérer le message dans un conteneur `.ds-notice-slot` ; le conteneur rempli porte la marge intérieure `--space-4` (le message ne colle pas aux bords sous la barre d'app), et le conteneur vide ne prend aucune place. `<app-shell>` en porte un sous sa barre. Dans une `.ds-page`, dont la marge intérieure fait déjà la gouttière, le conteneur n'ajoute rien (`padding: 0`).
 

@@ -430,6 +430,14 @@ describe('catalogue', () => {
     expect(document.querySelector('.ds-notice__actions .ds-button')).not.toBeNull()
   })
 
+  it('shows a notice without icon', () => {
+    mount()
+    const notice = document.getElementById('ds-notice-no-icon')!.closest('section.ds-notice')!
+    expect(notice.querySelector('.ds-notice__icon')).toBeNull()
+    expect(notice.querySelector('.ds-notice__body')).not.toBeNull()
+    expect(notice.querySelector('.ds-notice__actions .ds-button')).not.toBeNull()
+  })
+
   it('shows the inline confirmation use of a warning notice: title, warning text, danger « Confirmer » then « Annuler »', () => {
     mount()
     const confirmation = document.getElementById('ds-notices')!.closest('section')!
