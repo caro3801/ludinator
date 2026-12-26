@@ -102,6 +102,46 @@ describe('AddVolunteersDrawer', () => {
       expect(nameField(panel).hasAttribute('aria-invalid')).toBe(false)
     })
 
+    it('« Indique un nom. » leaves at the first character that makes a name, not at a space', () => {
+      const { panel } = mount()
+      addButton(panel).click()
+      typeIn(nameField(panel), ' ')
+      expect(error(panel).textContent).toBe('Indique un nom.')
+      expect(nameField(panel).getAttribute('aria-invalid')).toBe('true')
+      typeIn(nameField(panel), ' L')
+      expect(error(panel).textContent).toBe('')
+      expect(nameField(panel).hasAttribute('aria-invalid')).toBe(false)
+    })
+
+    it('« Indique un nom. » is gone when the panel is reopened', () => {
+      const { panel } = mount()
+      const parent = panel.parentElement!
+      addButton(panel).click()
+      panel.remove()
+      parent.append(panel)
+      expect(error(panel).textContent).toBe('')
+      expect(nameField(panel).hasAttribute('aria-invalid')).toBe(false)
+      addButton(panel).click()
+      expect(error(panel).textContent).toBe('Indique un nom.')
+    })
+
+    it('a refusal stays, also after reopening, until its name is changed', async () => {
+      const refusal = 'Un bénévole avec le nom "Léa" existe déjà.'
+      const { panel } = mount(vi.fn().mockRejectedValue(new Error(refusal)))
+      const parent = panel.parentElement!
+      add(panel, 'Léa')
+      await flush()
+      panel.remove()
+      parent.append(panel)
+      typeIn(nameField(panel), 'Léa ') // the same name once trimmed
+      expect(error(panel).textContent).toBe(refusal)
+      expect(nameField(panel).getAttribute('aria-invalid')).toBe('true')
+      typeIn(nameField(panel), 'Léa M')
+      expect(nameField(panel).value).toBe('Léa M')
+      expect(error(panel).textContent).toBe('')
+      expect(nameField(panel).hasAttribute('aria-invalid')).toBe(false)
+    })
+
     it('puts the name back and shows the refusal in the field error', async () => {
       const { panel, toast } = mount(vi.fn().mockRejectedValue(new Error('Un bénévole avec le nom "X" existe déjà.')))
       add(panel, 'Léa')
@@ -162,6 +202,21 @@ describe('AddVolunteersDrawer', () => {
       expect(nameField(panel).value).toBe('')
       expect(error(panel).textContent).toBe('')
       expect(nameField(panel).hasAttribute('aria-invalid')).toBe(false)
+    })
+
+    it('changing the name given back drops its reason only, and leaves the field to whoever types', async () => {
+      const { send, calls } = manualSend()
+      const { panel } = mount(send)
+      add(panel, 'Léa')
+      add(panel, 'Paul Roy')
+      calls[0]!.reject(taken('Léa'))
+      calls[1]!.reject(taken('Paul Roy'))
+      await flush()
+      typeIn(nameField(panel), '')
+      expect(nameField(panel).value).toBe('')
+      expect(error(panel).textContent).toBe(taken('Paul Roy'))
+      add(panel, 'Zoé')
+      expect(nameField(panel).value).toBe('Paul Roy')
     })
 
     it('selects the name given back, so typing the next one replaces it', async () => {

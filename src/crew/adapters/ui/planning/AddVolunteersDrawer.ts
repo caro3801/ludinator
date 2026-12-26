@@ -56,12 +56,14 @@ export class AddVolunteersDrawer extends HTMLElement {
   private toOpen: Addition | null = null
   /** Refused names not dealt with yet, oldest first. */
   private refused: Refusal[] = []
-  /** The one put back in the field: sending the field, or emptying it, deals with it. */
+  /** The one put back in the field: changing it, or sending the field, deals with it. */
   private returned: Refusal | null = null
   /** Refused while the panel was closed, and not said yet. */
   private untold: Refusal[] = []
   /** Names sent from the field and not answered yet. */
   private pending = 0
+  /** The error shown is « Indique un nom. », not a refusal. */
+  private asksName = false
   private isOnline = true
   private name?: Field<HTMLInputElement>
   /** Permanent live region: only its text changes. */
@@ -84,6 +86,7 @@ export class AddVolunteersDrawer extends HTMLElement {
   connectedCallback(): void {
     this.classList.add('ds-sections')
     if (!this.name) this.build()
+    if (this.asksName) this.showReasons()
     // The panel shows the refusals itself.
     this.untold = []
   }
@@ -107,6 +110,7 @@ export class AddVolunteersDrawer extends HTMLElement {
       e.preventDefault()
       this.addOne()
     })
+    input.addEventListener('input', () => this.nameChanged())
     const add = el('button', 'ds-button ds-button--secondary', 'Ajouter')
     add.type = 'button'
     add.addEventListener('click', () => this.addOne())
@@ -127,7 +131,10 @@ export class AddVolunteersDrawer extends HTMLElement {
     // Here, not on agreement: the agreement for this name must not hide the refusal of another one.
     this.showRefusals()
     if (name === '') {
-      if (this.refused.length === 0) this.showError('Indique un nom.')
+      if (this.refused.length === 0) {
+        this.showError('Indique un nom.')
+        this.asksName = true
+      }
       return
     }
     const addition: Addition = { name, known: new Set(this.seen), id: null }
@@ -147,6 +154,18 @@ export class AddVolunteersDrawer extends HTMLElement {
       this.syncWaiting()
       this.tellRefusals()
     })
+  }
+
+  /** The error goes away once it is no longer about what is typed; the other refusals stay. */
+  private nameChanged(): void {
+    const name = this.name!.control.value.trim()
+    if (this.returned && name !== this.returned.name) {
+      this.refused = this.refused.filter(r => r !== this.returned)
+      this.returned = null
+      this.showReasons()
+    } else if (this.asksName && name !== '') {
+      this.showReasons()
+    }
   }
 
   private refuse(refusal: Refusal): void {
@@ -170,6 +189,11 @@ export class AddVolunteersDrawer extends HTMLElement {
         control.select()
       }
     }
+    this.showReasons()
+  }
+
+  private showReasons(): void {
+    this.asksName = false
     const reasons = this.refused.flatMap(r => r.reason === null ? [] : [this.reasonOf(r, r.reason)])
     this.showError(reasons.length > 0 ? reasons.join(' ') : null)
   }
