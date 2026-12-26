@@ -5,9 +5,9 @@
     <#if section = "header">
         ${msg("loginIdpReviewProfileTitle")}
     <#elseif section = "form">
-        <form id="kc-idp-review-profile-form" action="${url.loginAction}" method="post" novalidate="novalidate">
+        <form id="kc-idp-review-profile-form" class="ds-stack" action="${url.loginAction}" method="post" novalidate="novalidate">
             <@userProfileCommons.userProfileFormFields/>
-            <div id="kc-form-buttons" class="kc-login__actions">
+            <div id="kc-form-buttons" class="ds-stack ds-stack--tight">
                 <button class="ds-button ds-button--primary ds-button--block" type="submit">${msg("doSubmit")}</button>
             </div>
         </form>

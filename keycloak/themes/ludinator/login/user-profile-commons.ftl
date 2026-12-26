@@ -16,7 +16,7 @@
 			<#if group != currentGroup>
 				<#assign currentGroup = group>
 				<#if currentGroup != "">
-					<div class="kc-login__group"<#list group.html5DataAnnotations as key, value> data-${key}="${value}"</#list>>
+					<div class="ds-stack ds-stack--tight"<#list group.html5DataAnnotations as key, value> data-${key}="${value}"</#list>>
 						<#assign groupDisplayHeader = group.displayHeader!"">
 						<p id="header-${group.name}" class="ds-field__label"><#if groupDisplayHeader != "">${advancedMsg(groupDisplayHeader)}<#else>${group.name!""}</#if></p>
 						<#assign groupDisplayDescription = group.displayDescription!"">

@@ -5,7 +5,7 @@
     <#if section = "header">
         ${kcSanitize(msg("webauthn-login-title"))?no_esc}
     <#elseif section = "form">
-        <div id="kc-form-webauthn">
+        <div id="kc-form-webauthn" class="ds-stack">
             <form id="webauth" action="${url.loginAction}" method="post">
                 <input type="hidden" id="clientDataJSON" name="clientDataJSON"/>
                 <input type="hidden" id="authenticatorData" name="authenticatorData"/>
@@ -26,9 +26,9 @@
                     <#if authenticators.authenticators?size gt 1>
                         <p>${kcSanitize(msg("webauthn-available-authenticators"))?no_esc}</p>
                     </#if>
-                    <ul class="kc-login__authenticators">
+                    <ul class="kc-login__authenticators ds-stack">
                         <#list authenticators.authenticators as authenticator>
-                            <li id="kc-webauthn-authenticator-item-${authenticator?index}">
+                            <li id="kc-webauthn-authenticator-item-${authenticator?index}" class="ds-stack ds-stack--tight">
                                 <p id="kc-webauthn-authenticator-label-${authenticator?index}" class="ds-field__label">${kcSanitize(msg('${authenticator.label}'))?no_esc}</p>
                                 <#if authenticator.transports?? && authenticator.transports.displayNameProperties?has_content>
                                     <p id="kc-webauthn-authenticator-transport-${authenticator?index}" class="ds-field__hint"><#list authenticator.transports.displayNameProperties as nameProperty>${kcSanitize(msg('${nameProperty!}'))?no_esc}<#sep>, </#list></p>
@@ -43,7 +43,7 @@
                 </#if>
             </#if>
 
-            <div id="kc-form-buttons" class="kc-login__actions">
+            <div id="kc-form-buttons" class="ds-stack ds-stack--tight">
                 <button id="authenticateWebAuthnButton" type="button" autofocus class="ds-button ds-button--primary ds-button--block">${kcSanitize(msg("webauthn-doAuthenticate"))?no_esc}</button>
             </div>
         </div>

@@ -42,7 +42,7 @@
             }, { once: true });
         </script>
 
-        <div class="kc-login__actions">
+        <div class="ds-stack ds-stack--tight">
             <button type="button" class="ds-button ds-button--primary ds-button--block" id="registerWebAuthn">${msg("doAddPasskey")}</button>
             <#if !isSetRetry?has_content && isAppInitiatedAction?has_content>
                 <form action="${url.loginAction}" id="kc-webauthn-settings-form" method="post">

@@ -201,7 +201,7 @@ describe('ludinator login theme', () => {
 
   it('overrides in French tutoiement the texts of the parent pages reachable in our flows', () => {
     // Parent pages kept as is (forgotten / updated password, page expired, login-username, WebAuthn error,
-    // account linking override, logout) and the server messages shown on our pages: Keycloak's own French says vous.
+    // account linking override) and the server messages shown on our pages: Keycloak's own French says vous.
     const reachable = [
       'emailForgotTitle', 'emailInstruction', 'emailInstructionUsername', 'pageExpiredTitle', 'pageExpiredMsg1',
       'pageExpiredMsg2', 'updatePasswordTitle', 'passwordNew', 'showPassword', 'hidePassword',
@@ -271,5 +271,32 @@ describe('passkey error messages', () => {
   // The name prompt suggests « Passkey » every time: a second device with the default name is refused.
   it('suggest another name when a passkey cannot be added', () => {
     expect(messages.get('webauthn-error-registration')).toBe('La passkey n’a pas pu être ajoutée. Si tu as déjà une passkey avec ce nom, choisis-en un autre.')
+  })
+})
+
+describe('spacing comes from the layout bricks', () => {
+  const css = () => read(join(login, 'resources/css/login.css'))
+  it('login.css declares no vertical margin but the list resets', () => {
+    const margins = [...css().replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/margin[\w-]*:\s*([^;]+);/g)].map(m => m[1].trim())
+    expect(margins.filter(value => value !== '0')).toEqual([])
+  })
+  it('the page, its forms and its button groups are stacks', () => {
+    expect(template('template.ftl')).toContain('<main class="ds-page ds-stack kc-login__page">')
+    for (const [name, id] of [['login.ftl', 'kc-form-login'], ['register.ftl', 'kc-register-form'],
+      ['idp-review-user-profile.ftl', 'kc-idp-review-profile-form'], ['login-update-profile.ftl', 'kc-update-profile-form']]) {
+      expect(template(name), name).toContain(`<form id="${id}" class="ds-stack"`)
+    }
+    for (const name of templates) expect(template(name), name).not.toContain('kc-login__actions')
+  })
+  it('its lists keep no gap of their own (login.css loads last and would win)', () => {
+    for (const name of ['providers', 'authenticators']) expect(css()).not.toMatch(new RegExp(`\\.kc-login__${name}\\s*\\{[^}]*gap:`))
+  })
+  it('a form holding only hidden inputs takes no gap', () => {
+    expect(css()).toMatch(/\.ds-stack > form:not\(:has\(:not\(\[type="hidden"\]\)\)\)\s*\{\s*display:\s*none/)
+  })
+  it('the sign-out page is ours: a stack with the message, the button and the way back', () => {
+    const page = template('logout-confirm.ftl')
+    expect(page).toContain('<div id="kc-logout-confirm" class="ds-stack">')
+    for (const part of ['msg("logoutConfirmHeader")', 'name="session_code" value="${logoutConfirm.code}"', 'action="${url.logoutConfirmAction}"', 'name="confirmLogout"', 'msg("doLogout")', 'msg("backToApplication")']) expect(page).toContain(part)
   })
 })

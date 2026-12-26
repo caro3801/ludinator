@@ -8,7 +8,7 @@
             ${msg("infoTitle")}
         </#if>
     <#elseif section = "form">
-        <div id="kc-info-message">
+        <div id="kc-info-message" class="ds-stack">
             <@layout.notice type="info">${message.summary}<#if requiredActions??><#list requiredActions> : <#items as reqActionItem>${msg("requiredAction.${reqActionItem}")}<#sep>, </#items></#list></#if></@layout.notice>
             <#if !skipLink??>
                 <#if pageRedirectUri?has_content>

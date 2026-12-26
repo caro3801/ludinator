@@ -17,7 +17,7 @@
 <#-- Notice brick for a Keycloak message (error → danger, warning → warning, success / info → info). -->
 <#macro notice type>
 <#assign tone = (type == "error")?then("danger", (type == "warning")?then("warning", "info"))>
-<div class="ds-notice ds-notice--${tone} kc-login__notice" <#if type = "error">role="alert"<#else>role="status"</#if>>
+<div class="ds-notice ds-notice--${tone}" <#if type = "error">role="alert"<#else>role="status"</#if>>
     <span class="ds-notice__icon"><@icon name=(tone = "danger")?then("close", (tone = "warning")?then("warning", "info"))/></span>
     <p class="ds-notice__body"><#nested></p>
 </div>
@@ -84,8 +84,8 @@
 </head>
 
 <body class="kc-login ${bodyClass}" data-page-id="login-${pageId}">
-<main class="ds-page kc-login__page">
-    <header class="kc-login__header">
+<main class="ds-page ds-stack kc-login__page">
+    <header class="ds-stack ds-stack--tight kc-login__header">
         <#if auth?has_content && auth.showUsername() && !auth.showResetCredentials()>
             <#nested "show-username">
             <h1 id="kc-page-title"><#nested "header"></h1>
