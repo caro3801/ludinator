@@ -199,6 +199,91 @@ describe('PostDrawer', () => {
     expect(send).toHaveBeenLastCalledWith('UpdatePostLocation', { postId: 'parking-2', location: 'Nord' })
   })
 
+  describe('« Nom » of a new post', () => {
+    const HINT = 'Le poste est créé dès que tu valides son nom. Tu pourras ensuite ajouter ses créneaux.'
+    const created: CrewView = {
+      ...fixtureA, posts: [...fixtureA.posts, { id: 'new', name: 'Buvette', minVolunteers: 1, location: '', slots: [] }],
+    }
+    const enter = (el: HTMLElement) => {
+      const e = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+      el.dispatchEvent(e)
+      return e
+    }
+    const description = (drawer: PostDrawer) =>
+      input(drawer, 'Nom').getAttribute('aria-describedby')!.split(' ').map(id => drawer.querySelector(`#${id}`)?.textContent)
+
+    it('says how to go on until the post exists', async () => {
+      const { drawer } = mount(null)
+      expect(description(drawer)).toEqual([HINT, ''])
+      type(input(drawer, 'Nom'), 'Buvette')
+      input(drawer, 'Nom').focus()
+      enter(input(drawer, 'Nom'))
+      await flush()
+      expect(drawer.textContent).toContain(HINT)
+      drawer.view = created
+      expect(drawer.textContent).not.toContain(HINT)
+      expect(description(drawer)).toEqual([''])
+      expect(document.activeElement).toBe(input(drawer, 'Nom'))
+    })
+
+    it('has no such hint for an existing post', () => {
+      expect(mount('bar').drawer.textContent).not.toContain(HINT)
+    })
+
+    it('Enter creates the post once, even twice or followed by leaving the field, and keeps the focus', async () => {
+      // Never answered: as offline.
+      const { drawer, send } = mount(null, fixtureA, vi.fn(() => new Promise(() => {})) as never)
+      const nom = input(drawer, 'Nom')
+      nom.focus()
+      type(nom, 'Buvette')
+      expect(enter(nom).defaultPrevented).toBe(true)
+      expect(send.mock.calls).toEqual([['CreatePost', { name: 'Buvette', minVolunteers: 1 }]])
+      expect(document.activeElement).toBe(nom)
+      enter(nom)
+      await flush()
+      nom.blur()
+      expect(send).toHaveBeenCalledTimes(1)
+    })
+
+    it('Enter without a name asks for it, until one is typed', () => {
+      const { drawer, send } = mount(null)
+      const nom = input(drawer, 'Nom')
+      nom.focus()
+      type(nom, '  ')
+      enter(nom)
+      expect(errorOf(drawer, 'Nom')).toBe('Indique un nom.')
+      expect(nom.getAttribute('aria-invalid')).toBe('true')
+      expect(document.activeElement).toBe(nom)
+      expect(send).not.toHaveBeenCalled()
+      type(nom, 'B')
+      expect(errorOf(drawer, 'Nom')).toBe('')
+      expect(nom.hasAttribute('aria-invalid')).toBe(false)
+    })
+
+    it('a refused creation can be sent again with Enter', async () => {
+      const { drawer, send } = mount(null, fixtureA, vi.fn().mockRejectedValue(new Error('boom')))
+      type(input(drawer, 'Nom'), 'Buvette')
+      enter(input(drawer, 'Nom'))
+      await flush()
+      expect(errorOf(drawer, 'Nom')).toBe('Action impossible.')
+      enter(input(drawer, 'Nom'))
+      expect(send).toHaveBeenCalledTimes(2)
+    })
+
+    it('once the post exists, Enter renames it, once even when blur follows; the old name can be put back', () => {
+      const { drawer, send } = mount('bar')
+      const nom = input(drawer, 'Nom')
+      nom.focus()
+      type(nom, 'Bar central')
+      enter(nom)
+      nom.blur()
+      expect(send.mock.calls).toEqual([['UpdatePostName', { postId: 'bar', name: 'Bar central' }]])
+      type(nom, 'Bar')
+      enter(nom)
+      expect(send).toHaveBeenLastCalledWith('UpdatePostName', { postId: 'bar', name: 'Bar' })
+    })
+  })
+
   it('Jour is always a select of the festival days', () => {
     const { drawer } = mount('bar')
     button(drawer, '+ Ajouter un créneau').click()

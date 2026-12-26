@@ -12,12 +12,14 @@ export const HEADING_CHANGE = 'heading-change'
 /** Same bound as the Post aggregate. */
 const MAX_LOCATION = 120
 
+const CREATION_HINT = 'Le poste est créé dès que tu valides son nom. Tu pourras ensuite ajouter ses créneaux.'
+
 type Editing = { kind: 'new' } | { kind: 'slot'; slotId: string }
 
 const slotLabel = (slot: SlotView): string => `${slot.window.day} ${slot.window.startTime}–${slot.window.endTime}`
 
 /**
- * Edits one post (or creates it, `postId` null): name, minimum, location (each saved on blur),
+ * Edits one post (or creates it, `postId` null): name (saved on blur or Enter), minimum, location (saved on blur),
  * slots (add, edit in place, delete), copy of another post's slots, deletion of the post. These last
  * three only show once the post exists.
  * Re-renders keep the open slot form and the focused control.
@@ -29,6 +31,10 @@ export class PostDrawer extends HTMLElement {
   private currentView: CrewView | null = null
   private currentId: string | null = null
   private adopting: { name: string; known: ReadonlySet<string> } | null = null
+  /** The rename not answered yet: leaving the field after Enter must not send it again. */
+  private renaming: { name: string } | null = null
+  /** The error under « Nom » is « Indique un nom. », not a refusal. */
+  private asksName = false
   private editing: Editing | null = null
   private draft: SlotDraft = { day: '', startTime: '', endTime: '' }
   private slotErrors: SlotErrors = {}
@@ -54,6 +60,8 @@ export class PostDrawer extends HTMLElement {
   set postId(id: string | null) {
     this.currentId = id
     this.adopting = null
+    this.renaming = null
+    this.asksName = false
     this.editing = null
     this.slotErrors = {}
     this.lastDay = ''
@@ -82,12 +90,22 @@ export class PostDrawer extends HTMLElement {
       if (type === 'number') { input.min = '1'; input.inputMode = 'numeric' }
       return field(label, input, hint)
     }
-    this.name = text('Nom', 'text')
+    this.name = text('Nom', 'text', this.currentId === null ? CREATION_HINT : undefined)
     this.min = text('Minimum', 'number')
     this.min.control.value = '1'
     this.location = text('Lieu', 'text', 'Ex. Grande tente, côté scène')
     this.location.control.addEventListener('blur', () => this.saveLocation())
     this.name.control.addEventListener('blur', () => this.saveName())
+    this.name.control.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return
+      e.preventDefault()
+      this.enterName()
+    })
+    this.name.control.addEventListener('input', () => {
+      if (!this.asksName || this.name.control.value.trim() === '') return
+      this.asksName = false
+      this.name.setError(null)
+    })
     this.min.control.addEventListener('blur', () => this.saveMin())
 
     this.slotsEl = el('div')
@@ -133,15 +151,27 @@ export class PostDrawer extends HTMLElement {
     }
   }
 
+  /** As leaving the field, which says nothing about a new post left without a name. */
+  private enterName(): void {
+    if (this.currentId === null && !this.adopting && this.name.control.value.trim() === '') {
+      this.asksName = true
+      return this.name.setError('Indique un nom.')
+    }
+    this.saveName()
+  }
+
   private saveName(): void {
     const name = this.name.control.value.trim()
     const post = this.post
     if (!post) {
       if (!name || this.adopting || this.currentId !== null) return
       this.create(name)
-    } else if (name !== post.name) {
+    } else if (name !== (this.renaming?.name ?? post.name)) {
       if (!name) return this.name.setError('Le nom est obligatoire.')
+      const renaming = { name }
+      this.renaming = renaming
       void this.run(this.name, this.send('UpdatePostName', { postId: post.id, name }))
+        .then(() => { if (this.renaming === renaming) this.renaming = null })
     }
   }
 
@@ -375,6 +405,7 @@ export class PostDrawer extends HTMLElement {
       sync(this.location, post.location)
     }
     const exists = post !== null
+    if (exists) this.name.removeHint()
     this.location.control.disabled = !exists
     for (const part of this.existingOnly) part.hidden = !exists
     this.renderCopy()

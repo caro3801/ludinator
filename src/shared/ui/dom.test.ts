@@ -8,6 +8,14 @@ describe('field', () => {
     expect(control.parentElement).toBe(root)
   })
 
+  it('removeHint takes the hint away, from the description of the control too', () => {
+    const { root, control, removeHint } = field('Nom', el('input'), 'Un indice')
+    removeHint()
+    removeHint()
+    expect(root.querySelector('.ds-field__hint')).toBeNull()
+    expect(control.getAttribute('aria-describedby')).toBe(root.lastElementChild!.id)
+  })
+
   it('with a button: both on one row, between the label and the hint and error', () => {
     const button = el('button', 'ds-button', 'Ajouter')
     const { root, control, setError } = field('Nom', el('input'), 'Un indice', button)

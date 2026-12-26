@@ -39,6 +39,8 @@ export interface Field<C extends FieldControl = FieldControl> {
   control: C
   /** Fills (or, with null, empties) the permanent live region and flags the control. */
   setError(message: string | null): void
+  /** Takes the hint away, once it has nothing more to say. */
+  removeHint(): void
 }
 
 /** A control and its button on one row, inside a field, between the label and the error. */
@@ -77,6 +79,10 @@ export function field<C extends FieldControl>(label: string, control: C, hint?: 
       }
       error.replaceChildren(icon('warning'), el('span', undefined, message))
       control.setAttribute('aria-invalid', 'true')
+    },
+    removeHint() {
+      children.find(c => c.id === `${id}-hint`)?.remove()
+      control.setAttribute('aria-describedby', error.id)
     },
   }
 }
