@@ -284,6 +284,58 @@ describe('PostDrawer', () => {
     })
   })
 
+  describe('a rename not answered yet', () => {
+    const pass = (el: HTMLElement) => { el.focus(); el.blur() }
+    function renaming() {
+      let answer!: { resolve: (value: unknown) => void; reject: (err: Error) => void }
+      const mounted = mount('bar', fixtureA, vi.fn(() => new Promise((resolve, reject) => { answer = { resolve, reject } })) as never)
+      const nom = input(mounted.drawer, 'Nom')
+      type(nom, 'Bar central')
+      pass(nom)
+      return { ...mounted, nom, answer }
+    }
+    const RENAME = ['UpdatePostName', { postId: 'bar', name: 'Bar central' }]
+
+    it('is not undone by a state received meanwhile, then going through « Nom »', () => {
+      const { drawer, send, nom } = renaming()
+      drawer.view = { ...fixtureA }
+      expect(nom.value).toBe('Bar central')
+      pass(nom)
+      expect(send.mock.calls).toEqual([RENAME])
+      expect(nom.value).toBe('Bar central')
+    })
+
+    it('refused: keeps what was typed with its error, and can be sent again', async () => {
+      const { drawer, send, nom, answer } = renaming()
+      drawer.view = { ...fixtureA }
+      answer.reject(new Error('boom'))
+      await flush()
+      drawer.view = { ...fixtureA }
+      expect(nom.value).toBe('Bar central')
+      expect(errorOf(drawer, 'Nom')).toBe('Action impossible.')
+      pass(nom)
+      expect(send.mock.calls).toEqual([RENAME, RENAME])
+    })
+
+    it('refused, then the current name put back: the error goes away and nothing is sent', async () => {
+      const { drawer, send, nom, answer } = renaming()
+      answer.reject(new Error('boom'))
+      await flush()
+      type(nom, 'Bar')
+      pass(nom)
+      expect(errorOf(drawer, 'Nom')).toBe('')
+      expect(send).toHaveBeenCalledTimes(1)
+    })
+
+    it('accepted: the field follows the received name again', async () => {
+      const { drawer, nom, answer } = renaming()
+      answer.resolve({})
+      await flush()
+      drawer.view = { ...fixtureA, posts: fixtureA.posts.map(p => p.id === 'bar' ? { ...p, name: 'Buvette' } : p) }
+      expect(nom.value).toBe('Buvette')
+    })
+  })
+
   it('Jour is always a select of the festival days', () => {
     const { drawer } = mount('bar')
     button(drawer, '+ Ajouter un créneau').click()

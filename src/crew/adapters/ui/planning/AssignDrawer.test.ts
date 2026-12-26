@@ -254,11 +254,16 @@ describe('AssignDrawer', () => {
       expect(titles(drawer.querySelector('[data-group="available"]')!)).toEqual(['Tom', 'Inès', 'Karim'])
     })
 
-    it('says so even when the search finds someone unavailable', () => {
-      const { drawer } = mount()
-      search(drawer, 'paul')
-      expect(section(drawer).textContent).toContain(NO_MATCH)
-      expect(drawer.textContent).toContain('Indisponibles (1)')
+    it.each([
+      ['unavailable', 'paul', fixtureA],
+      ['already on the slot', 'tom', withAssignments(['tom', SLOT])],
+    ])('does not say that nobody matches when the search finds someone %s', (_, text, view) => {
+      const { drawer } = mount(view)
+      search(drawer, text)
+      expect(section(drawer).textContent).toContain('Personne de disponible ne correspond à la recherche.')
+      expect(section(drawer).textContent).not.toContain(NO_MATCH)
+      button(drawer, 'Effacer la recherche').click()
+      expect(field(drawer).value).toBe('')
     })
 
     it('keeps « Personne de disponible. » when nobody is, whatever the search', () => {

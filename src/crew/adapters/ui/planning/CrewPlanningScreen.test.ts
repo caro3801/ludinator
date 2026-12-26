@@ -1467,6 +1467,40 @@ describe('CrewPlanningScreen: a new post whose panel closes before the answer', 
     expect(sent()).toEqual(expected)
   })
 
+  it('offline, says in the panel what a reload would lose, until the connection is back', () => {
+    const { screen, create } = creating()
+    const said = () => screen.querySelector('post-drawer [role="status"]')!.textContent
+    expect(said()).toBe('')
+    screen.online = false
+    expect(said()).toBe('Hors ligne : le poste « Buvette » sera créé au retour de la connexion. '
+      + "Ce que tu changes d'ici là (nom, minimum, lieu) sera perdu si tu recharges ou quittes la page.")
+    screen.online = true
+    expect(said()).toBe('')
+    // Offline before the creation, and in a panel built by then: nothing to say until a name is sent.
+    screen.online = false
+    screen.querySelector<HTMLElement>('[data-key="post:bar"]')!.click()
+    expect(said()).toBe('')
+    button(screen, '+ Nouveau poste').click()
+    expect(said()).toBe('')
+    create('Vestiaire')
+    expect(said()).toContain('le poste « Vestiaire » sera créé')
+  })
+
+  it('offline before the panel was ever opened, says it too; a refusal takes it away', async () => {
+    const { screen } = mount()
+    screen.online = false
+    let refuse!: (err: Error) => void
+    screen.send = () => new Promise((_, reject) => { refuse = reject })
+    button(screen, '+ Nouveau poste').click()
+    type(input(screen, 'Nom'), 'Buvette')
+    enter(input(screen, 'Nom'))
+    const status = screen.querySelector('post-drawer [role="status"]')!
+    expect(status.textContent).toContain('Hors ligne')
+    refuse(new Error('boom'))
+    await settled()
+    expect(status.textContent).toBe('')
+  })
+
   it('sends nothing more when nothing changed since', async () => {
     const { screen, agree, sent } = creating()
     await close(screen)

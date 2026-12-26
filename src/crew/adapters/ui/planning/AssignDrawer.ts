@@ -168,7 +168,8 @@ export class AssignDrawer extends HTMLElement {
     this.available!.hidden = hiddenBySearch
     this.noMatch!.hidden = !hiddenBySearch
     this.noMatch!.replaceChildren(...(hiddenBySearch
-      ? [noResult('Personne ne correspond à la recherche.', 'Effacer la recherche')]
+      // Someone found under « Indisponibles », or already on the slot, does exist.
+      ? [noResult(view.volunteers.some(match) ? 'Personne de disponible ne correspond à la recherche.' : 'Personne ne correspond à la recherche.', 'Effacer la recherche')]
       : []))
     this.available!.replaceChildren(...(groups.available.length === 0
       ? [el('li', undefined, el('div', 'ds-list__item', 'Personne de disponible.'))]

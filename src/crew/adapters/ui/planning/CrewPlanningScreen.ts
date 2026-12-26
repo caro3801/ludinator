@@ -151,6 +151,7 @@ export class CrewPlanningScreen extends HTMLElement {
   set online(online: boolean) {
     this.isOnline = online
     if (this.addVolunteersDrawer) this.addVolunteersDrawer.online = online
+    if (this.postDrawer) this.postDrawer.online = online
     this.syncLoading()
   }
 
@@ -509,6 +510,7 @@ export class CrewPlanningScreen extends HTMLElement {
     const postDrawer = document.createElement('post-drawer')
     postDrawer.send = (action, payload) => this.send(action, payload)
     postDrawer.toast = o => this.toast(o)
+    postDrawer.online = this.isOnline
     postDrawer.deletions = {
       request: (item, message, refused) => {
         this.deletions.request(item, message, refused)

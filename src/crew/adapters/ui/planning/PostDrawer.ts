@@ -67,6 +67,9 @@ export class PostDrawer extends HTMLElement {
   private renaming: { name: string } | null = null
   /** The error under « Nom » is « Indique un nom. », not a refusal. */
   private asksName = false
+  private isOnline = true
+  /** Permanent live region: only its text changes. */
+  private readonly waitingStatus = el('p')
   private editing: Editing | null = null
   private draft: SlotDraft = { day: '', startTime: '', endTime: '' }
   private slotErrors: SlotErrors = {}
@@ -108,6 +111,11 @@ export class PostDrawer extends HTMLElement {
     const adopted = this.checkAdoption()
     for (const { id } of view.posts) this.seen.add(id)
     if (this.isConnected) this.refresh(adopted)
+  }
+
+  set online(online: boolean) {
+    this.isOnline = online
+    this.syncWaiting()
   }
 
   disconnectedCallback(): void {
@@ -175,8 +183,10 @@ export class PostDrawer extends HTMLElement {
       section('post-copy', el('h3', undefined, 'Copier des créneaux'), this.copy.root),
       el('div', 'ds-actions', deleteButton),
     ]
+    this.waitingStatus.setAttribute('role', 'status')
     this.content = el('div', 'ds-sections',
-      el('div', 'ds-stack', this.name.root, this.min.root, this.location.root), ...this.existingOnly)
+      el('div', 'ds-stack', this.name.root, this.min.root, el('div', 'ds-section', this.location.root, this.waitingStatus)),
+      ...this.existingOnly)
     this.replaceChildren(this.missing, this.content)
   }
 
@@ -214,6 +224,8 @@ export class PostDrawer extends HTMLElement {
       this.renaming = renaming
       void this.run(this.name, this.send('UpdatePostName', { postId: post.id, name }))
         .then(() => { if (this.renaming === renaming) this.renaming = null })
+    } else if (!this.renaming) {
+      this.name.setError(null)
     }
   }
 
@@ -232,9 +244,18 @@ export class PostDrawer extends HTMLElement {
     this.creation = creation
     this.awaited.push(creation)
     this.location.control.disabled = false
+    this.syncWaiting()
     this.send('CreatePost', { name, minVolunteers }).then(
       answer => this.agree(creation, answer),
       err => this.refuseCreation(creation, refusalMessage(err)))
+  }
+
+  /** Offline, the creation is queued, but what is typed after it lives in this page only. */
+  private syncWaiting(): void {
+    this.waitingStatus.textContent = this.creation && !this.isOnline
+      ? `Hors ligne : le poste « ${this.creation.name} » sera créé au retour de la connexion. `
+        + "Ce que tu changes d'ici là (nom, minimum, lieu) sera perdu si tu recharges ou quittes la page."
+      : ''
   }
 
   private agree(creation: Creation, answer: unknown): void {
@@ -252,6 +273,7 @@ export class PostDrawer extends HTMLElement {
   private refuseCreation(creation: Creation, reason: string | null): void {
     this.awaited = this.awaited.filter(c => c !== creation)
     if (this.creation === creation) this.creation = null
+    this.syncWaiting()
     if (creation.left) this.tell(`Poste « ${creation.name} » non créé`, reason)
     else this.name.setError(reason)
   }
@@ -498,7 +520,8 @@ export class PostDrawer extends HTMLElement {
       const sync = (f: Field<HTMLInputElement>, value: string) => {
         if (document.activeElement !== f.control) f.control.value = value
       }
-      sync(this.name, post.name)
+      // The name not answered yet, or the old one would be sent again on blur; a refused one stays, with its error.
+      if (!this.name.control.hasAttribute('aria-invalid')) sync(this.name, this.renaming?.name ?? post.name)
       sync(this.min, String(post.minVolunteers))
       sync(this.location, post.location)
     }
@@ -506,6 +529,7 @@ export class PostDrawer extends HTMLElement {
     if (exists) this.name.removeHint()
     if (exists) this.location.control.disabled = false
     for (const part of this.existingOnly) part.hidden = !exists
+    this.syncWaiting()
     this.renderCopy()
     this.renderSlots()
     const heading = post?.name ?? (this.currentId === null ? 'Nouveau poste' : '')
