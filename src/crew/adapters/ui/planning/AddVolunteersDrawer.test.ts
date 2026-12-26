@@ -382,7 +382,7 @@ describe('AddVolunteersDrawer', () => {
       submitList(panel).click()
       await flush()
       expect(send.mock.calls.map(c => c[1])).toEqual([{ name: 'Zoé' }, { name: 'Ana' }])
-      expect(toast).toHaveBeenCalledWith({ message: '2 bénévoles ajouté·es' })
+      expect(toast).toHaveBeenCalledWith({ message: '2 bénévoles ajouté·es', waitForAction: true })
     })
   })
 

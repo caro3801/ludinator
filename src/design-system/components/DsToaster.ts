@@ -14,16 +14,14 @@ export interface ToastOptions {
   /**
    * Opt-in: instead of replacing an open action toast (its « Annuler » would be lost), it waits for that
    * toast to close, then shows. For a message without action that arrives late (asynchronous refusal), or
-   * for an acknowledgement with its own action (« Léa ajouté·e » + « Voir la fiche »). Such acknowledgements
-   * never pile up: a newer one takes the place of the previous one, shown or waiting.
+   * for an acknowledgement with its own action (« Léa ajouté·e » + « Voir la fiche »). Waiting toasts are all
+   * shown, in order. An acknowledgement on screen, with nothing waiting, gives way to the next toast.
    * By default a new toast replaces the current one at once (immediate feedback).
    */
   waitForAction?: boolean
 }
 
 const DEFAULT_DURATION_MS = 5000
-
-const isAcknowledgement = (options: ToastOptions): boolean => Boolean(options.waitForAction && options.actionLabel)
 
 /** `:modal` where the browser knows it; otherwise (jsdom) any open dialog counts. */
 function isModal(dialog: HTMLDialogElement): boolean {
@@ -43,11 +41,9 @@ export class DsToaster extends HTMLElement {
   private region?: HTMLElement
   private current?: HTMLElement
   private onClose?: (reason: ToastCloseReason) => void
-  /** The current toast has an action (« Annuler »): a `waitForAction` message waits instead of replacing it. */
-  private currentHasAction = false
-  /** The current toast is an acknowledgement (`waitForAction` with an action): a newer one takes its place. */
-  private currentIsAcknowledgement = false
-  /** `waitForAction` toasts waiting for the current action toast to close, in order; one acknowledgement at most. */
+  /** The current toast has an action and did not opt in to `waitForAction`: the toasts that did wait for it. */
+  private currentHolds = false
+  /** `waitForAction` toasts not shown yet, in order: none is dropped, its « Annuler » may be the only one. */
   private waiting: ToastOptions[] = []
   private timed = false
   private timer?: ReturnType<typeof setTimeout>
@@ -84,15 +80,9 @@ export class DsToaster extends HTMLElement {
 
   show(options: ToastOptions): void {
     if (!this.region) this.build()
-    const acknowledgement = isAcknowledgement(options)
-    if (acknowledgement) {
-      const outdated = this.waiting.filter(isAcknowledgement)
-      this.waiting = this.waiting.filter(o => !isAcknowledgement(o))
-      for (const old of outdated) old.onClose?.('replaced')
-    }
     // Opt-in: a late message does not take the place of an open action, whose « Annuler » (and the
-    // deletion committed on 'replaced') would be lost. It shows once that toast is closed.
-    if (options.waitForAction && this.current && this.currentHasAction && !(acknowledgement && this.currentIsAcknowledgement)) {
+    // deletion committed on 'replaced') would be lost. It shows once that toast is closed, after those already waiting.
+    if (options.waitForAction && this.current && (this.currentHolds || this.waiting.length > 0)) {
       this.waiting.push(options)
       return
     }
@@ -158,8 +148,7 @@ export class DsToaster extends HTMLElement {
     })
 
     this.current = toast
-    this.currentHasAction = Boolean(actionLabel)
-    this.currentIsAcknowledgement = acknowledgement
+    this.currentHolds = Boolean(actionLabel && !options.waitForAction)
     this.onClose = onClose
     this.region!.append(toast)
     this.revealFocus()
@@ -196,8 +185,7 @@ export class DsToaster extends HTMLElement {
     this.hovered = false
     this.focused = false
     this.previousFocus = null
-    this.currentHasAction = false
-    this.currentIsAcknowledgement = false
+    this.currentHolds = false
     toast.remove()
     if (hadFocus && back?.isConnected) back.focus()
     onAction?.()

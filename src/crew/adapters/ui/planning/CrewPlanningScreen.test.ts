@@ -1371,7 +1371,73 @@ describe('CrewPlanningScreen: a pending « Annuler » and the toasts that follow
     expect(actions(send)).toEqual(['AssignVolunteer', 'UnassignVolunteer'])
     pressToast(region, 'Fermer')
     expect(actions(send)).toEqual(['AssignVolunteer', 'UnassignVolunteer', 'DeletePost'])
+    expect(shownToast(region)).toMatch(/ affecté·e$/)
+    pressToast(region, 'Fermer')
     expect(shownToast(region)).toBe('Tom retiré·e')
+  })
+
+  it('removing someone by mistake, then assigning someone else: the first « Annuler » is still offered', async () => {
+    const { screen, send, region } = deletionPending()
+    await settled()
+    screen.querySelector<HTMLElement>('[data-key="assign:montage-ven-am"]')!.click()
+    screen.querySelector<HTMLElement>('assign-drawer [data-key="remove:tom"]')!.click()
+    await settled()
+    screen.querySelector<HTMLElement>('assign-drawer [data-key^="assign:"]')!.click()
+    await settled()
+    pressToast(region, 'Fermer')
+    expect(shownToast(region)).toBe('Tom retiré·e')
+    pressToast(region, 'Annuler')
+    expect(send).toHaveBeenLastCalledWith('AssignVolunteer', { volunteerId: 'tom', slotId: 'montage-ven-am' })
+    expect(shownToast(region)).toMatch(/ affecté·e$/)
+  })
+
+  it.each([
+    ['whole', null, '2 bénévoles ajouté·es'],
+    ['in part', 'Deux', '1 sur 2 ajouté·es'],
+  ])('a pasted list added %s leaves it open, then says so', async (_, refused, message) => {
+    const { screen, send, region } = deletionPending()
+    await settled()
+    send.mockImplementation((_action, { name }) => name === refused ? Promise.reject(new Error('x')) : Promise.resolve({}))
+    showVolunteersView(screen)
+    button(screen, '+ Ajouter des bénévoles').click()
+    const list = screen.querySelector('bulk-add-volunteers')!
+    list.querySelector('textarea')!.value = 'Un\nDeux'
+    list.querySelector('textarea')!.dispatchEvent(new Event('input'))
+    button(list, 'Ajouter 2 bénévoles').click()
+    await settled()
+    expect(shownToast(region)).toBe('Poste supprimé')
+    expect(actions(send)).toEqual(['CreateVolunteer', 'CreateVolunteer'])
+    pressToast(region, 'Annuler')
+    expect(shownToast(region)).toBe(message)
+    expect(actions(send)).not.toContain('DeletePost')
+  })
+
+  it('a refused assignment leaves it open, then says why', async () => {
+    const { screen, send, region } = deletionPending()
+    await settled()
+    send.mockRejectedValue(new Error('x'))
+    screen.querySelector<HTMLElement>('[data-key="assign:montage-ven-am"]')!.click()
+    screen.querySelector<HTMLElement>('assign-drawer [data-key^="assign:"]')!.click()
+    await settled()
+    expect(shownToast(region)).toBe('Poste supprimé')
+    pressToast(region, 'Annuler')
+    expect(shownToast(region)).toBe('Action impossible.')
+    expect(actions(send)).toEqual(['AssignVolunteer'])
+  })
+
+  it('a refused presence leaves it open, then says why', async () => {
+    const { screen, send, region } = deletionPending()
+    await settled()
+    send.mockRejectedValue(new Error('x'))
+    showVolunteersView(screen)
+    screen.querySelector<HTMLElement>('[data-key="volunteer:tom"]')!.click()
+    const dimanche = screen.querySelector('volunteer-drawer ds-segmented[label="Dimanche"]')!
+    dimanche.querySelector<HTMLButtonElement>('button[aria-checked="false"]:not([value="range"])')!.click()
+    await settled()
+    expect(actions(send)).toEqual(['SetVolunteerPresence'])
+    expect(shownToast(region)).toBe('Poste supprimé')
+    pressToast(region, 'Annuler')
+    expect(shownToast(region)).toBe('Action impossible.')
   })
 })
 

@@ -113,10 +113,10 @@ export class VolunteerDrawer extends HTMLElement {
       err => this.name.setError(refusalMessage(err)))
   }
 
-  /** A refused presence has no field of its own: toast it (never « forbidden »). */
+  /** A refused presence has no field of its own: toast it (never « forbidden »), without replacing an open « Annuler ». */
   private refuse(err: unknown): void {
     const message = refusalMessage(err)
-    if (message !== null) this.toast({ message })
+    if (message !== null) this.toast({ message, waitForAction: true })
   }
 
   private entries(view: CrewView, volunteerId: string): SlotEntry[] {

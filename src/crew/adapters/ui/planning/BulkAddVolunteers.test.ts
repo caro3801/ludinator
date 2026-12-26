@@ -79,7 +79,7 @@ describe('BulkAddVolunteers', () => {
     await flush()
     expect(send.mock.calls).toEqual([['CreateVolunteer', { name: 'Léa' }], ['CreateVolunteer', { name: 'Tom' }]])
     expect(area(panel).value).toBe('')
-    expect(toast).toHaveBeenCalledWith({ message: '2 bénévoles ajouté·es' })
+    expect(toast).toHaveBeenCalledWith({ message: '2 bénévoles ajouté·es', waitForAction: true })
     expect(status(panel).textContent).toBe('Rien à ajouter')
   })
 
@@ -88,7 +88,7 @@ describe('BulkAddVolunteers', () => {
     paste(panel, 'Léa')
     ;(submit(panel) as HTMLButtonElement).click()
     await flush()
-    expect(toast).toHaveBeenCalledWith({ message: '1 bénévole ajouté·e' })
+    expect(toast).toHaveBeenCalledWith({ message: '1 bénévole ajouté·e', waitForAction: true })
   })
 
   it('awaits each command before sending the next', async () => {
@@ -116,7 +116,7 @@ describe('BulkAddVolunteers', () => {
     await flush()
     expect(send).toHaveBeenCalledTimes(2)
     expect(area(panel).value).toBe('B\nC')
-    expect(toast).toHaveBeenCalledWith({ message: '1 sur 3 ajouté·es' })
+    expect(toast).toHaveBeenCalledWith({ message: '1 sur 3 ajouté·es', waitForAction: true })
     expect(panel.querySelector('.ds-field__error')!.textContent).toContain('Un bénévole avec le nom "X" existe déjà.')
     expect(status(panel).textContent).toBe('2 nouveaux')
   })
@@ -150,7 +150,7 @@ describe('BulkAddVolunteers', () => {
       await flush()
       expect(send.mock.calls).toEqual([['CreateVolunteer', { name: 'Léa' }], ['CreateVolunteer', { name: 'Tom' }]])
       expect(area(panel).value).toBe(LONG)
-      expect(toast).toHaveBeenCalledWith({ message: '2 bénévoles ajouté·es' })
+      expect(toast).toHaveBeenCalledWith({ message: '2 bénévoles ajouté·es', waitForAction: true })
       expect(lines(panel)).toEqual(['1 nom trop long.', `Ligne 1 : ${TOO_LONG}`])
     })
 

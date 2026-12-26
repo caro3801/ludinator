@@ -129,7 +129,7 @@ describe('VolunteerDrawer', () => {
     const { drawer, toast } = mount('karim', fixtureA, vi.fn().mockRejectedValue(new Error('internal')))
     drawer.querySelector<HTMLButtonElement>('[aria-label^="Retirer vendredi"]')!.click()
     await flush()
-    expect(toast).toHaveBeenCalledWith({ message: 'Action impossible.' })
+    expect(toast).toHaveBeenCalledWith({ message: 'Action impossible.', waitForAction: true })
     toast.mockClear()
     document.body.replaceChildren()
     const f = mount('karim', fixtureA, vi.fn().mockRejectedValue(new Error('forbidden')))

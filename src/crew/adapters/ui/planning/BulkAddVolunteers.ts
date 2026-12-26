@@ -83,14 +83,15 @@ export class BulkAddVolunteers extends HTMLElement {
       }
     }
     this.sending = false
+    // Both toasts wait for an open « Annuler »: replacing it would send the deletion it can still cancel.
     if (added === toCreate.length) {
       this.leave(kept, text)
       area.setError(null)
-      this.toast({ message: `${added} ${added === 1 ? 'bénévole ajouté·e' : 'bénévoles ajouté·es'}` })
+      this.toast({ message: `${added} ${added === 1 ? 'bénévole ajouté·e' : 'bénévoles ajouté·es'}`, waitForAction: true })
     } else {
       this.leave([...toCreate.slice(added), ...kept], text)
       area.setError(refusalMessage(failure))
-      this.toast({ message: `${added} sur ${toCreate.length} ajouté·es` })
+      this.toast({ message: `${added} sur ${toCreate.length} ajouté·es`, waitForAction: true })
     }
     this.refresh()
     // On the body: the button that had it is disabled while sending. Elsewhere, the person has moved on.

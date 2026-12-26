@@ -284,7 +284,7 @@ describe('AssignDrawer', () => {
     const { drawer, toast } = mount(fixtureA, send)
     button(drawer, 'Affecter Tom').click()
     await flush()
-    expect(toast).toHaveBeenCalledWith({ message: 'Tom est déjà pris sur un créneau qui chevauche.' })
+    expect(toast).toHaveBeenCalledWith({ message: 'Tom est déjà pris sur un créneau qui chevauche.', waitForAction: true })
   })
 
   it('toasts other refusals but never forbidden', async () => {
@@ -292,7 +292,7 @@ describe('AssignDrawer', () => {
     const { drawer, toast } = mount(fixtureA, send)
     button(drawer, 'Affecter Tom').click()
     await flush()
-    expect(toast).toHaveBeenCalledWith({ message: 'Déjà affecté·e à ce créneau.' })
+    expect(toast).toHaveBeenCalledWith({ message: 'Déjà affecté·e à ce créneau.', waitForAction: true })
     toast.mockClear()
     button(drawer, 'Affecter Tom').click()
     await flush()
