@@ -927,6 +927,83 @@ describe('CrewPlanningScreen', () => {
       expect(heading(screen)).toBe('Zoé')
     })
 
+    describe('« Voir la fiche » clicked before the state, then something else', () => {
+      /** Zoé added, her sheet asked, her state not there yet. */
+      async function askTooSoon() {
+        const mounted = openPanel()
+        await addZoe(mounted.screen)
+        lastToast(mounted.screen).onAction!()
+        return mounted.screen
+      }
+
+      it('a post being typed is not replaced by the sheet', async () => {
+        const { screen } = openPanel()
+        await addZoe(screen)
+        drawerOf(screen).close()
+        lastToast(screen).onAction!()
+        showVue(screen, 'posts')
+        button(screen, '+ Nouveau poste').click()
+        const name = screen.querySelector<HTMLInputElement>('post-drawer input')!
+        name.focus()
+        name.value = 'Buvette'
+        screen.view = withZoe
+        expect(heading(screen)).toBe('Nouveau poste')
+        expect(screen.querySelector('post-drawer input')).toBe(name)
+        expect(name.value).toBe('Buvette')
+        expect(document.activeElement).toBe(name)
+        drawerOf(screen).close()
+        screen.view = { ...withZoe }
+        expect(isOpen(screen)).toBe(false)
+      })
+
+      it('nor is the assign panel, nor the sheet of someone else', async () => {
+        for (const [vue, opener, panel] of [
+          ['posts', '[data-key="assign:bar-sam-18"]', 'assign-drawer'],
+          ['volunteers', '[data-key="volunteer:karim"]', 'volunteer-drawer'],
+        ] as const) {
+          document.body.replaceChildren()
+          const { screen } = openPanel()
+          await addZoe(screen)
+          drawerOf(screen).close()
+          lastToast(screen).onAction!()
+          showVue(screen, vue)
+          screen.querySelector<HTMLElement>(opener)!.click()
+          const before = heading(screen)
+          expect(before).not.toBe('Zoé')
+          screen.view = withZoe
+          expect(heading(screen)).toBe(before)
+          expect(screen.querySelector(panel)).not.toBeNull()
+        }
+      })
+
+      it('closing the panel shown since drops it: nothing opens by itself', async () => {
+        const screen = await askTooSoon()
+        drawerOf(screen).close()
+        screen.view = withZoe
+        expect(isOpen(screen)).toBe(false)
+      })
+
+      it('asked with no panel open, the sheet still opens when the person arrives', async () => {
+        const { screen } = openPanel()
+        await addZoe(screen)
+        drawerOf(screen).close()
+        lastToast(screen).onAction!()
+        screen.view = { ...fixtureA }
+        expect(isOpen(screen)).toBe(false)
+        screen.view = withZoe
+        expect(heading(screen)).toBe('Zoé')
+        expect(isOpen(screen)).toBe(true)
+      })
+
+      it('asked again after being dropped, it works', async () => {
+        const screen = await askTooSoon()
+        drawerOf(screen).close()
+        lastToast(screen).onAction!()
+        screen.view = withZoe
+        expect(heading(screen)).toBe('Zoé')
+      })
+    })
+
     it('« Voir la fiche » after closing, from another view: the sheet opens, then the focus goes to that view', async () => {
       const { screen } = openPanel()
       await addZoe(screen)

@@ -92,6 +92,11 @@ export class AddVolunteersDrawer extends HTMLElement {
     this.name?.control.focus()
   }
 
+  /** The person went on with something else: a sheet asked and not there yet must not replace it later. */
+  forgetAskedSheet(): void {
+    this.toOpen = null
+  }
+
   private build(): void {
     const input = el('input')
     input.type = 'text'

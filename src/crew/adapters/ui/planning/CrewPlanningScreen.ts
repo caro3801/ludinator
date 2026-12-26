@@ -393,6 +393,7 @@ export class CrewPlanningScreen extends HTMLElement {
     if (!raw || !this.postsList) return
     const drawer = this.ensureDrawer()
     const postDrawer = this.ensurePostDrawer()
+    this.addVolunteersDrawer?.forgetAskedSheet()
     this.focusKeys = postId ? [`post:${postId}`, 'add-post'] : ['add-post']
     postDrawer.postId = postId
     postDrawer.view = withoutPending(raw, this.deletions)
@@ -408,6 +409,7 @@ export class CrewPlanningScreen extends HTMLElement {
     if (!found) return
     const drawer = this.ensureDrawer()
     const assignDrawer = this.ensureAssignDrawer()
+    this.addVolunteersDrawer?.forgetAskedSheet()
     this.focusKeys = this.vue === 'deroule'
       ? [`deroule:${slotId}`, 'deroule:first-day', 'deroule:view']
       : [`assign:${slotId}`, `post:${found.post.id}`, 'add-post']
@@ -437,6 +439,7 @@ export class CrewPlanningScreen extends HTMLElement {
     // Closed first: what was being edited is saved on blur, and the drawer is announced again with its new title.
     drawer.close()
     const volunteerDrawer = this.ensureVolunteerDrawer()
+    this.addVolunteersDrawer?.forgetAskedSheet()
     // The row and its button exist in Bénévoles only; the other keys are for the other views.
     this.focusKeys = [`volunteer:${volunteerId}`, 'add-volunteer', 'add-post', 'deroule:first-day', 'deroule:view']
     drawer.body.replaceChildren(volunteerDrawer)
@@ -462,6 +465,7 @@ export class CrewPlanningScreen extends HTMLElement {
       this.assignDrawer?.remove()
       this.volunteerDrawer?.remove()
       this.addVolunteersDrawer?.remove()
+      this.addVolunteersDrawer?.forgetAskedSheet()
       const target = this.focusKeys.map(k => this.byKey(k)).find(e => e)
       if (target && document.activeElement !== target) target.focus()
     })
