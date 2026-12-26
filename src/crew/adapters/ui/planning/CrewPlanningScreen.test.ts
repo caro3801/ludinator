@@ -6,6 +6,7 @@ import { fixtureA } from '../../../application/planning/fixtureA'
 import type { CrewView } from '../../../application/planning/CrewView'
 import { fixtureMySlots } from '../../../application/mySlots/fixtureMySlots'
 import type { ToastOptions } from '../../../../design-system/components/DsToaster'
+import '../../../../design-system/components/DsToaster'
 
 function mount(view: CrewView = fixtureA, readonly = false) {
   const screen = document.createElement('crew-planning-screen') as CrewPlanningScreen
@@ -1255,6 +1256,56 @@ describe('CrewPlanningScreen: counts, announcement, empty results', () => {
     const res = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })
     expect(res.violations).toEqual([])
     expect(screen.querySelectorAll('[style]')).toHaveLength(0)
+  })
+})
+
+describe('CrewPlanningScreen: a pending « Annuler » and the toasts that follow it', () => {
+  const settled = () => new Promise<void>(resolve => setTimeout(resolve, 0))
+  const shownToast = (toaster: ParentNode) => toaster.querySelector('.ds-toast__message')?.textContent
+  const pressToast = (toaster: ParentNode, label: string) =>
+    [...toaster.querySelectorAll<HTMLButtonElement>('.ds-toast button')].find(b => b.textContent === label || b.querySelector(`[label="${label}"]`))!.click()
+
+  /** The real toaster, with « Bar » deleted and its « Annuler » still open. */
+  function deletionPending() {
+    const mounted = mount()
+    const toaster = document.createElement('ds-toaster')
+    document.body.append(toaster)
+    mounted.screen.toast = o => toaster.show(o)
+    mounted.screen.querySelector<HTMLElement>('[data-key="post:bar"]')!.click()
+    button(mounted.screen.querySelector('post-drawer')!, 'Supprimer le poste').click()
+    return { ...mounted, region: document }
+  }
+  const actions = (send: ReturnType<typeof vi.fn>) => send.mock.calls.map(([action]) => action)
+
+  it('adding someone leaves « Poste supprimé » and its « Annuler » open, then says so', async () => {
+    const { screen, send, region } = deletionPending()
+    await settled()
+    showVolunteersView(screen)
+    button(screen, '+ Ajouter des bénévoles').click()
+    screen.querySelector<HTMLInputElement>('add-volunteers-drawer input')!.value = 'Zoé'
+    button(screen.querySelector('add-volunteers-drawer')!, 'Ajouter').click()
+    await settled()
+    expect(shownToast(region)).toBe('Poste supprimé')
+    expect(actions(send)).toEqual(['CreateVolunteer'])
+    pressToast(region, 'Annuler')
+    expect(shownToast(region)).toBe('Zoé ajouté·e')
+    expect(actions(send)).toEqual(['CreateVolunteer'])
+  })
+
+  it('assigning then removing someone leaves it open too', async () => {
+    const { screen, send, region } = deletionPending()
+    await settled()
+    screen.querySelector<HTMLElement>('[data-key="assign:montage-ven-am"]')!.click()
+    screen.querySelector<HTMLElement>('assign-drawer [data-key^="assign:"]')!.click()
+    await settled()
+    expect(shownToast(region)).toBe('Poste supprimé')
+    screen.querySelector<HTMLElement>('assign-drawer [data-key="remove:tom"]')!.click()
+    await settled()
+    expect(shownToast(region)).toBe('Poste supprimé')
+    expect(actions(send)).toEqual(['AssignVolunteer', 'UnassignVolunteer'])
+    pressToast(region, 'Fermer')
+    expect(actions(send)).toEqual(['AssignVolunteer', 'UnassignVolunteer', 'DeletePost'])
+    expect(shownToast(region)).toBe('Tom retiré·e')
   })
 })
 

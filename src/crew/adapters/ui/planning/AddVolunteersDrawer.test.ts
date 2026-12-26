@@ -250,7 +250,7 @@ describe('AddVolunteersDrawer', () => {
       calls[2]!.resolve()
       await flush()
       expect(toast.mock.calls.map(([o]) => [o.message, o.waitForAction])).toEqual([
-        ['Zoé ajouté·e', undefined],
+        ['Zoé ajouté·e', true],
         ['2 bénévoles n\'ont pas été ajouté·es : Léa, Paul Roy. Rouvre « Ajouter des bénévoles » pour voir pourquoi.', true],
       ])
     })

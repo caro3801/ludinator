@@ -287,6 +287,63 @@ describe('ds-toaster', () => {
     expect(region(t).textContent).toContain('Annulable')
   })
 
+  it('waitForAction with an action: waits for an open undo, then shows with its own action', () => {
+    const t = make()
+    const undoClose = vi.fn()
+    const onAction = vi.fn()
+    t.show({ message: 'Poste supprimé', actionLabel: 'Annuler', onAction: vi.fn(), onClose: undoClose })
+    t.show({ message: 'Léa ajouté·e', actionLabel: 'Voir la fiche', onAction, waitForAction: true })
+    expect(undoClose).not.toHaveBeenCalled()
+    expect(region(t).textContent).toContain('Poste supprimé')
+    expect(region(t).textContent).not.toContain('Léa')
+    closeButton(t).click()
+    expect(undoClose).toHaveBeenCalledWith('dismiss')
+    expect(toasts(t).length).toBe(1)
+    expect(region(t).textContent).toContain('Léa ajouté·e')
+    // Like any toast with an action, it never times out.
+    vi.advanceTimersByTime(60_000)
+    actionButton(t)!.click()
+    expect(onAction).toHaveBeenCalledTimes(1)
+    expect(toasts(t).length).toBe(0)
+  })
+
+  it('waitForAction with an action: a newer one takes the place of the one shown (chained additions)', () => {
+    const t = make()
+    const firstClose = vi.fn()
+    t.show({ message: 'Léa ajouté·e', actionLabel: 'Voir la fiche', onAction: vi.fn(), waitForAction: true, onClose: firstClose })
+    t.show({ message: 'Tom ajouté·e', actionLabel: 'Voir la fiche', onAction: vi.fn(), waitForAction: true })
+    expect(firstClose).toHaveBeenCalledWith('replaced')
+    expect(region(t).textContent).toContain('Tom ajouté·e')
+    expect(toasts(t).length).toBe(1)
+  })
+
+  it('waitForAction with an action: a newer one also takes the place of the one waiting; a waiting message stays', () => {
+    const t = make()
+    const firstClose = vi.fn()
+    t.show({ message: 'Poste supprimé', actionLabel: 'Annuler', onAction: vi.fn() })
+    t.show({ message: 'Léa ajouté·e', actionLabel: 'Voir la fiche', onAction: vi.fn(), waitForAction: true, onClose: firstClose })
+    t.show({ message: 'Refusé', waitForAction: true })
+    t.show({ message: 'Tom ajouté·e', actionLabel: 'Voir la fiche', onAction: vi.fn(), waitForAction: true })
+    expect(firstClose).toHaveBeenCalledTimes(1)
+    expect(firstClose).toHaveBeenCalledWith('replaced')
+    expect(region(t).textContent).toContain('Poste supprimé')
+    closeButton(t).click()
+    expect(region(t).textContent).toContain('Refusé')
+    vi.advanceTimersByTime(5000)
+    expect(region(t).textContent).toContain('Tom ajouté·e')
+    closeButton(t).click()
+    expect(toasts(t).length).toBe(0)
+  })
+
+  it('waitForAction with an action: a message still waits for it', () => {
+    const t = make()
+    t.show({ message: 'Léa ajouté·e', actionLabel: 'Voir la fiche', onAction: vi.fn(), waitForAction: true })
+    t.show({ message: 'Refusé', waitForAction: true })
+    expect(region(t).textContent).toContain('Léa ajouté·e')
+    closeButton(t).click()
+    expect(region(t).textContent).toContain('Refusé')
+  })
+
   it('waitForAction: reports disconnect for the waiting messages, which never show', () => {
     const t = make()
     const infoClose = vi.fn()

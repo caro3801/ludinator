@@ -130,7 +130,10 @@ export class AddVolunteersDrawer extends HTMLElement {
     this.pending++
     this.syncWaiting()
     this.send('CreateVolunteer', { name }).then(
-      () => this.toast({ message: `${name} ajouté·e`, actionLabel: 'Voir la fiche', onAction: () => this.open(addition) }),
+      // Waits for an open « Annuler »: replacing it would send the deletion it can still cancel.
+      () => this.toast({
+        message: `${name} ajouté·e`, actionLabel: 'Voir la fiche', onAction: () => this.open(addition), waitForAction: true,
+      }),
       err => {
         this.awaited = this.awaited.filter(a => a !== addition)
         this.refuse({ name, reason: refusalMessage(err) })

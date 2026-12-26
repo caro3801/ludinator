@@ -209,6 +209,8 @@ export class AssignDrawer extends HTMLElement {
         message: `${name} affecté·e`,
         actionLabel: 'Annuler',
         onAction: () => this.undoAssign({ volunteerId, slotId }),
+        // Replacing an open « Annuler » would send the deletion it can still cancel.
+        waitForAction: true,
       }),
       err => this.refuse(err, name))
   }

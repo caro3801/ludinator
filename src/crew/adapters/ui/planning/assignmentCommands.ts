@@ -31,6 +31,8 @@ export function unassignWithUndo(
       message: `${name} retiré·e`,
       actionLabel: 'Annuler',
       onAction: () => { deps.send('AssignVolunteer', { volunteerId, slotId }).catch(err => refuseAssignment(deps, err, name)) },
+      // Replacing an open « Annuler » would send the deletion it can still cancel.
+      waitForAction: true,
     }),
     err => refuseAssignment(deps, err, name))
 }
