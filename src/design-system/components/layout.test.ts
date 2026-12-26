@@ -19,6 +19,9 @@ it('an empty container takes no gap; live regions are left alone', () => {
 it('a stack keeps inline bricks at their natural width', () => {
   expect(body(layout(), '.ds-stack > :is(.ds-button:not(.ds-button--block), ds-segmented, ds-status, ds-stepper)')).toMatch(/align-self:\s*flex-start/)
 })
+it('section actions wrap below one another when they lack room', () => {
+  expect(body(layout(), '.ds-section__actions')).toMatch(/flex-wrap:\s*wrap/)
+})
 it('an empty field error takes no space but stays rendered (live region)', () => {
   const rule = body(field(), '.ds-field__error:empty')
   expect(rule).toMatch(/margin-block-start:\s*calc\(-1 \* var\(--space-1\)\)/)

@@ -295,7 +295,7 @@ select.ds-field__input {
 
 /* source: src/design-system/components/notice.css */
 /* Blocking message for a page state, or the inline confirmation of an irreversible action:
-   section + h2 title + body + actions. A passing message (« Crew réinitialisé ») is a toast. */
+   section + title (h2, or h3 inside a section) + body + actions. A passing message (« Crew réinitialisé ») is a toast. */
 .ds-notice {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -341,7 +341,7 @@ select.ds-field__input {
 .ds-section { display: flex; flex-direction: column; gap: var(--space-2); }
 .ds-section__header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .ds-section__meta { font-size: var(--font-size-sm); color: var(--color-text-muted); }
-.ds-section__actions { display: flex; gap: var(--space-2); margin-inline-start: auto; }
+.ds-section__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-inline-start: auto; }
 .ds-stack { display: flex; flex-direction: column; gap: var(--space-4); }
 .ds-stack--tight { gap: var(--space-2); }
 /* Inline bricks keep their natural width in a stack (a column stretches its children). */

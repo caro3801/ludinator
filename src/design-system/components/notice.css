@@ -1,5 +1,5 @@
 /* Blocking message for a page state, or the inline confirmation of an irreversible action:
-   section + h2 title + body + actions. A passing message (« Crew réinitialisé ») is a toast. */
+   section + title (h2, or h3 inside a section) + body + actions. A passing message (« Crew réinitialisé ») is a toast. */
 .ds-notice {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

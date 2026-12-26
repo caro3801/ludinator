@@ -36,6 +36,8 @@
   text-decoration: none;
   background: transparent;
   border: 0;
+  /* A long word (an e-mail) breaks rather than running under the actions. */
+  overflow-wrap: anywhere;
 }
 /* A field needs room for its text: on a phone the action wraps under it. */
 .ds-list__item:has(> .ds-field) { flex-basis: min(100%, 16rem); }

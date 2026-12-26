@@ -72,6 +72,9 @@ export class AdminAccounts extends HTMLElement {
   /** The select values the admin chose, kept across re-renders; '' = « Créer ». */
   private readonly choices = new Map<string, string>()
   private pendingHeading?: HTMLElement
+  /** Announces the loading: the same node for the view's whole life, on the page before its text changes. */
+  private readonly status = el('p', 'ds-visually-hidden')
+  private statusTimer?: ReturnType<typeof setTimeout>
   private readonly ids = `admin-accounts-${++viewIds}`
 
   get crew(): CrewAccountsState {
@@ -85,6 +88,8 @@ export class AdminAccounts extends HTMLElement {
 
   connectedCallback(): void {
     this.classList.add('ds-sections')
+    this.status.setAttribute('role', 'status')
+    if (!this.contains(this.status)) this.prepend(this.status)
     if (this.api) this.render()
     void this.load()
   }
@@ -92,6 +97,13 @@ export class AdminAccounts extends HTMLElement {
   private async load(): Promise<void> {
     if (!this.api) return
     const token = ++this.loadToken
+    if (!this.accounts) {
+      this.failure = null
+      this.render()
+      // In a later task: a region inserted with its text would not be announced.
+      clearTimeout(this.statusTimer)
+      this.statusTimer = setTimeout(() => this.setStatus('Chargement des comptes…'), 0)
+    }
     try {
       const accounts = await this.api.list()
       if (token !== this.loadToken) return
@@ -102,7 +114,23 @@ export class AdminAccounts extends HTMLElement {
       this.accounts = null
       this.failure = error instanceof Error ? error : new Error('unknown')
     }
+    clearTimeout(this.statusTimer)
+    this.setStatus('')
     this.render()
+  }
+
+  /** « Réessayer » is gone with the error: the focus lands on the outcome, unless the admin moved on meanwhile. */
+  private async retry(): Promise<void> {
+    await this.load()
+    const active = document.activeElement
+    if (active && active !== document.body && !this.contains(active)) return
+    this.byFocusKey(this.failure ? 'error' : 'pending')?.focus()
+  }
+
+  /** Empty, the region is out of the flow (no gap) but still rendered: `display: none` would silence it. */
+  private setStatus(text: string): void {
+    this.status.textContent = text
+    this.status.classList.toggle('ds-visually-hidden', !text)
   }
 
   /** The volunteers an account's select offers: the unlinked ones plus the account's own current one. */
@@ -123,23 +151,19 @@ export class AdminAccounts extends HTMLElement {
   private render(): void {
     const active = document.activeElement
     const focused = active && this.contains(active) ? (active as HTMLElement).dataset.focusKey : undefined
-    this.replaceChildren(...this.content())
+    // The status region is never removed, not even to be put back.
+    for (const child of [...this.childNodes]) if (child !== this.status) child.remove()
+    this.append(...this.content())
     // Re-rendering replaces the nodes: put the focus back on the equivalent one.
     if (focused) this.byFocusKey(focused)?.focus()
   }
 
   private content(): Node[] {
     if (this.failure) return [this.errorNotice(this.failure)]
-    if (!this.accounts) return [this.loadingText()]
+    if (!this.accounts) return []
     const pending = this.accounts.filter(a => a.role === null)
     const granted = this.accounts.filter(a => a.role !== null)
     return [this.pendingSection(pending), this.grantedSection(granted)]
-  }
-
-  private loadingText(): HTMLElement {
-    const text = el('p', undefined, 'Chargement des comptes…')
-    text.setAttribute('role', 'status')
-    return text
   }
 
   private byFocusKey(key: string): HTMLElement | undefined {
@@ -156,7 +180,7 @@ export class AdminAccounts extends HTMLElement {
     icon.classList.add('ds-notice__icon')
     const retry = el('button', 'ds-button ds-button--secondary', 'Réessayer')
     retry.type = 'button'
-    retry.addEventListener('click', () => void this.load())
+    retry.addEventListener('click', () => void this.retry())
     const body = error instanceof AccountsApiError && error.status === NOT_CONFIGURED
       ? "Le compte technique Keycloak n'est pas configuré."
       : 'Vérifie la connexion puis réessaie.'

@@ -291,12 +291,15 @@ describe('spacing comes from the layout bricks', () => {
   it('its lists keep no gap of their own (login.css loads last and would win)', () => {
     for (const name of ['providers', 'authenticators']) expect(css()).not.toMatch(new RegExp(`\\.kc-login__${name}\\s*\\{[^}]*gap:`))
   })
+  it('a long e-mail used as username wraps', () => {
+    expect(css()).toMatch(/\.kc-login__username\s*\{[^}]*overflow-wrap:\s*anywhere/)
+  })
   it('a form holding only hidden inputs takes no gap', () => {
     expect(css()).toMatch(/\.ds-stack > form:not\(:has\(:not\(\[type="hidden"\]\)\)\)\s*\{\s*display:\s*none/)
   })
   it('the sign-out page is ours: a stack with the message, the button and the way back', () => {
     const page = template('logout-confirm.ftl')
     expect(page).toContain('<div id="kc-logout-confirm" class="ds-stack">')
-    for (const part of ['msg("logoutConfirmHeader")', 'name="session_code" value="${logoutConfirm.code}"', 'action="${url.logoutConfirmAction}"', 'name="confirmLogout"', 'msg("doLogout")', 'msg("backToApplication")']) expect(page).toContain(part)
+    for (const part of ['msg("logoutConfirmHeader")', 'name="session_code" value="${logoutConfirm.code}"', 'action="${url.logoutConfirmAction}"', 'name="confirmLogout"', 'msg("doLogout")', 'msg("backToApplication")', '!logoutConfirm.skipLink']) expect(page).toContain(part)
   })
 })

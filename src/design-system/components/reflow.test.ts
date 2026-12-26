@@ -16,6 +16,7 @@ it.each([
   ['components/list.css', '.ds-list > li', 'flex-wrap: wrap'],
   ['components/list.css', '.ds-list__item', 'flex: 1 1 5rem'],
   ['components/list.css', '.ds-list__item', 'min-inline-size: 0'],
+  ['components/list.css', '.ds-list__item', 'overflow-wrap: anywhere'],
   ['components/list.css', '.ds-list__actions', 'flex-wrap: wrap'],
   ['components/list.css', '.ds-list__item--open::after', 'content: ""'],
   ['components/list.css', '.ds-list__item--open::after', 'border-color: var(--color-text-muted)'],

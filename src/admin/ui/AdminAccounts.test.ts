@@ -404,7 +404,104 @@ describe('AdminAccounts — accounts', () => {
 
 describe('AdminAccounts — loading and errors', () => {
   const loadingTexts = (view: HTMLElement): string[] =>
-    [...view.querySelectorAll('p[role="status"]')].map(p => p.textContent ?? '')
+    [...view.querySelectorAll('p[role="status"]')].map(p => p.textContent ?? '').filter(Boolean)
+  const region = (view: HTMLElement): HTMLElement => {
+    const regions = [...view.querySelectorAll<HTMLElement>('p[role="status"]')]
+    expect(regions).toHaveLength(1)
+    return regions[0]!
+  }
+  const DOWN = new AccountsApiError(502)
+  const errorTitle = (view: HTMLElement): Element | null => view.querySelector('.ds-notice--danger .ds-notice__title')
+
+  /** Mounts on a failed first load; `answer` / `fail` settle the retry. */
+  async function mountFailed() {
+    let answer!: (accounts: Account[]) => void
+    let fail!: (error: Error) => void
+    const list = vi.fn<AccountsApi['list']>().mockRejectedValueOnce(DOWN)
+      .mockReturnValueOnce(new Promise((resolve, reject) => { answer = resolve; fail = reject }))
+    const { view } = await mount({ list })
+    return { view, answer: (accounts: Account[]) => answer(accounts), fail: (error: Error) => fail(error) }
+  }
+
+  it('the live region is on the page, empty, before it says anything, and stays the same node', async () => {
+    let answer!: (accounts: Account[]) => void
+    const view = document.createElement('admin-accounts') as AdminAccounts
+    view.api = { list: () => new Promise(resolve => { answer = resolve }), grantStaff: vi.fn() }
+    document.body.append(view)
+    const status = region(view)
+    expect(status.textContent).toBe('')
+    await flush()
+    expect(status.textContent).toBe('Chargement des comptes…')
+    expect(status.classList.contains('ds-visually-hidden')).toBe(false)
+    const removed: Node[] = []
+    const observer = new MutationObserver(records => records.forEach(r => removed.push(...r.removedNodes)))
+    observer.observe(view, { childList: true })
+    view.crew = { volunteers: [], accountLinks: [] }
+    answer([LEA])
+    await flush()
+    view.crew = { volunteers: [], accountLinks: [] }
+    await flush()
+    observer.disconnect()
+    expect(removed.length).toBeGreaterThan(0)
+    expect(removed).not.toContain(status)
+    expect(region(view)).toBe(status)
+    expect(status.textContent).toBe('')
+    // Out of the flow while empty: no gap in the page, but still rendered.
+    expect(status.classList.contains('ds-visually-hidden')).toBe(true)
+  })
+
+  it('says nothing without an api, even when crew arrives', async () => {
+    const view = document.createElement('admin-accounts') as AdminAccounts
+    document.body.append(view)
+    view.crew = { volunteers: [], accountLinks: [] }
+    await flush()
+    expect(view.textContent).toBe('')
+  })
+
+  it('« Réessayer » replaces the error with the loading text, then focuses the pending heading', async () => {
+    const { view, answer } = await mountFailed()
+    button(view, 'Réessayer').focus()
+    button(view, 'Réessayer').click()
+    await flush()
+    expect(errorTitle(view)).toBeNull()
+    expect(loadingTexts(view)).toEqual(['Chargement des comptes…'])
+    answer([LEA])
+    await flush()
+    expect(loadingTexts(view)).toEqual([])
+    expect(document.activeElement?.textContent).toBe('Comptes en attente')
+  })
+
+  it('« Réessayer » failing again shows the error and focuses its title', async () => {
+    const { view, fail } = await mountFailed()
+    button(view, 'Réessayer').focus()
+    button(view, 'Réessayer').click()
+    await flush()
+    expect(errorTitle(view)).toBeNull()
+    fail(DOWN)
+    await flush()
+    expect(loadingTexts(view)).toEqual([])
+    expect(errorTitle(view)!.textContent).toBe('Impossible de charger les comptes.')
+    expect(document.activeElement).toBe(errorTitle(view))
+  })
+
+  it('a retry leaves the focus alone when the admin moved on meanwhile', async () => {
+    const { view, answer } = await mountFailed()
+    button(view, 'Réessayer').click()
+    const elsewhere = document.createElement('input')
+    document.body.append(elsewhere)
+    elsewhere.focus()
+    answer([LEA])
+    await flush()
+    expect(view.textContent).toContain('Léa Martin')
+    expect(document.activeElement).toBe(elsewhere)
+  })
+
+  it('the first load never moves the focus, whether it succeeds or fails', async () => {
+    await mount()
+    expect(document.activeElement).toBe(document.body)
+    await mount({ list: vi.fn<AccountsApi['list']>().mockRejectedValue(DOWN) })
+    expect(document.activeElement).toBe(document.body)
+  })
 
   it('says it is loading until the accounts arrive', async () => {
     let answer!: (accounts: Account[]) => void
