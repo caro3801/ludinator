@@ -37,6 +37,13 @@ it.each([
   expect(body(css(file), selector)).toContain(declaration)
 })
 
+it('a toast is compact when the text is enlarged on a phone: its buttons share a row, a drawer keeps room for its fields', () => {
+  const narrow = css('components/toast.css').split('@media (max-width: 20rem)')[1] ?? ''
+  expect(narrow).toMatch(/\.ds-toast \{ gap: var\(--space-1\); padding: var\(--space-2\) var\(--space-1\); \}/)
+  expect(narrow).toMatch(/\.ds-toast > \.ds-toast__action \{ padding-inline: var\(--space-1\); \}/)
+  expect(narrow).toMatch(/\.ds-drawer > \.ds-toaster__region:not\(:empty\) \{ padding: 0; \}/)
+})
+
 const LONE = '.ds-list > li:has(> :is(.ds-list__item, .ds-list__add):only-child)'
 const ACTION_ROW = '.ds-list > li:has(> :is(.ds-button, .ds-list__actions, .ds-stack))'
 

@@ -415,6 +415,33 @@ describe('ds-toaster with an open modal ds-drawer', () => {
     expect(dialog.querySelector('.ds-toast')).not.toBeNull()
   })
 
+  it('brings the focused field back in view: the toast takes its height from the drawer', () => {
+    const { t, drawer } = setup()
+    const field = document.createElement('div')
+    field.className = 'ds-field'
+    const input = document.createElement('input')
+    field.append(input)
+    drawer.body.append(field)
+    drawer.open()
+    input.focus()
+    const scrolled: Array<[Element, unknown]> = []
+    for (const e of [field, input]) e.scrollIntoView = options => { scrolled.push([e, options]) }
+    t.show({ message: 'Léa ajouté·e', actionLabel: 'Voir la fiche' })
+    // The whole field with its error if it fits, the control in any case.
+    expect(scrolled).toEqual([[field, { block: 'nearest' }], [input, { block: 'nearest' }]])
+    expect(document.activeElement).toBe(input)
+  })
+
+  it('never scrolls the page itself', () => {
+    const t = make()
+    const input = document.createElement('input')
+    document.body.append(input)
+    input.focus()
+    input.scrollIntoView = vi.fn()
+    t.show({ message: 'm' })
+    expect(input.scrollIntoView).not.toHaveBeenCalled()
+  })
+
   it('the action still works from inside the dialog', () => {
     const { t, drawer, dialog } = setup()
     const onAction = vi.fn()

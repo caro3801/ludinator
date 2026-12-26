@@ -149,7 +149,17 @@ export class DsToaster extends HTMLElement {
     this.currentHasAction = Boolean(actionLabel)
     this.onClose = onClose
     this.region!.append(toast)
+    this.revealFocus()
     this.syncTimer()
+  }
+
+  /** In a dialog the toast takes its height from the body (toast.css): the focused field must stay in view. */
+  private revealFocus(): void {
+    const active = document.activeElement
+    if (!active || this.region!.contains(active) || !this.region!.closest('dialog')?.contains(active)) return
+    // The whole field with its error if it fits, the control in any case. (No scrollIntoView in jsdom.)
+    active.closest('.ds-field')?.scrollIntoView?.({ block: 'nearest' })
+    active.scrollIntoView?.({ block: 'nearest' })
   }
 
   private syncTimer(): void {

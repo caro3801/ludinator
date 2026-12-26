@@ -152,6 +152,7 @@ export class CrewPlanningScreen extends HTMLElement {
   /** Set by a reported connection change only: while the page connects, the planning is loading. */
   set online(online: boolean) {
     this.isOnline = online
+    if (this.addVolunteersDrawer) this.addVolunteersDrawer.online = online
     this.syncLoading()
   }
 
@@ -225,6 +226,7 @@ export class CrewPlanningScreen extends HTMLElement {
     this.addVolunteersDrawer = document.createElement('add-volunteers-drawer')
     this.addVolunteersDrawer.send = (action, payload) => this.send(action, payload)
     this.addVolunteersDrawer.toast = o => this.toast(o)
+    this.addVolunteersDrawer.online = this.isOnline
     this.addVolunteersDrawer.addEventListener(VIEW_VOLUNTEER, e => {
       if (this.isReadonly) return
       this.openVolunteer((e as CustomEvent<{ volunteerId: string }>).detail.volunteerId)

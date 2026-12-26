@@ -45,6 +45,21 @@ it('an empty field error takes no space but stays rendered (live region)', () =>
   expect(rule).toMatch(/margin-block-start:\s*calc\(-1 \* var\(--space-1\)\)/)
   expect(rule).not.toMatch(/display/)
 })
+it('an empty status takes no space in a section but stays rendered (live region)', () => {
+  const rule = body(layout(), '.ds-section > [role="status"]:empty')
+  expect(rule).toMatch(/position:\s*absolute/)
+  expect(rule).not.toMatch(/display/)
+})
+it('in a drawer the toast has its own place under the body: it never lies over a field or a button', () => {
+  const toast = readFileSync('src/design-system/components/toast.css', 'utf8')
+  const region = body(toast, '.ds-drawer > .ds-toaster__region')
+  expect(region).toMatch(/position:\s*static/)
+  expect(region).toMatch(/flex:\s*none/)
+  // A click beside the toast must not reach the dialog, which takes it for its backdrop and closes.
+  expect(region).toMatch(/pointer-events:\s*auto/)
+  expect(body(toast, '.ds-drawer > .ds-toaster__region:not(:empty)')).toMatch(/padding:\s*var\(--space-2\) var\(--space-4\)/)
+  expect(body(toast, '.ds-drawer > .ds-toaster__region > .ds-toast')).toMatch(/max-inline-size:\s*100%/)
+})
 it('a field row keeps the button next to the input, whatever the error says', () => {
   expect(body(field(), '.ds-field__row')).toMatch(/display:\s*flex/)
   expect(body(field(), '.ds-field__row')).toMatch(/flex-wrap:\s*wrap/)

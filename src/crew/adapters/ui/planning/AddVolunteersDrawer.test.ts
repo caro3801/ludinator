@@ -35,6 +35,7 @@ const sections = (p: ParentNode) => [...p.querySelectorAll<HTMLElement>(':scope 
 const nameField = (p: ParentNode) => p.querySelector<HTMLInputElement>('input')!
 const area = (p: ParentNode) => p.querySelector('textarea')!
 const error = (p: ParentNode) => sections(p)[0]!.querySelector('.ds-field__error')!
+const offlineStatus = (p: ParentNode) => sections(p)[0]!.querySelector(':scope > [role="status"]')!
 const addButton = (p: ParentNode) => [...p.querySelectorAll('button')].find(b => b.textContent === 'Ajouter')!
 const submitList = (p: ParentNode) => [...p.querySelectorAll('button')].find(b => b.textContent?.startsWith('Ajouter '))!
 
@@ -140,6 +141,170 @@ describe('AddVolunteersDrawer', () => {
     })
   })
 
+  describe('several refusals', () => {
+    const taken = (name: string) => `Un bénévole avec le nom "${name}" existe déjà.`
+
+    it('two pending names both refused: both reasons are shown, each name comes back in turn', async () => {
+      const { send, calls } = manualSend()
+      const { panel } = mount(send)
+      add(panel, 'Léa')
+      add(panel, 'Paul Roy')
+      calls[0]!.reject(taken('Léa'))
+      calls[1]!.reject(taken('Paul Roy'))
+      await flush()
+      expect(nameField(panel).value).toBe('Léa')
+      expect(error(panel).textContent).toBe(`${taken('Léa')} ${taken('Paul Roy')}`)
+      add(panel, 'Léa Martin')
+      expect(send).toHaveBeenLastCalledWith('CreateVolunteer', { name: 'Léa Martin' })
+      expect(nameField(panel).value).toBe('Paul Roy')
+      expect(error(panel).textContent).toBe(taken('Paul Roy'))
+      add(panel, 'Paul Roy 2')
+      expect(nameField(panel).value).toBe('')
+      expect(error(panel).textContent).toBe('')
+      expect(nameField(panel).hasAttribute('aria-invalid')).toBe(false)
+    })
+
+    it('selects the name given back, so typing the next one replaces it', async () => {
+      const { panel } = mount(vi.fn().mockRejectedValue(new Error(taken('Léa'))))
+      add(panel, 'Léa')
+      await flush()
+      expect([nameField(panel).selectionStart, nameField(panel).selectionEnd]).toEqual([0, 3])
+    })
+
+    it('brings the reason in view for whoever is in the field, not for someone typing the list', async () => {
+      const { send, calls } = manualSend()
+      const { panel } = mount(send)
+      const scrolled: Element[] = []
+      for (const e of [error(panel), nameField(panel)]) e.scrollIntoView = () => { scrolled.push(e) }
+      add(panel, 'Léa')
+      add(panel, 'Paul Roy')
+      calls[0]!.reject(taken('Léa'))
+      await flush()
+      expect(scrolled).toEqual([error(panel), nameField(panel)])
+      area(panel).focus()
+      calls[1]!.reject(taken('Paul Roy'))
+      await flush()
+      expect(scrolled).toHaveLength(2)
+      expect(document.activeElement).toBe(area(panel))
+    })
+
+    it('says which name a reason is about when the reason does not quote it', async () => {
+      const { send, calls } = manualSend()
+      const { panel } = mount(send)
+      add(panel, 'Léa')
+      add(panel, 'Paul Roy')
+      typeIn(nameField(panel), 'An')
+      calls[0]!.reject('boom')
+      calls[1]!.reject('boom')
+      await flush()
+      expect(nameField(panel).value).toBe('An')
+      expect(error(panel).textContent).toBe('Léa : Action impossible. Paul Roy : Action impossible.')
+      add(panel, 'Ana')
+      expect(nameField(panel).value).toBe('Léa')
+    })
+
+    it('an emptied field drops the name given back and gives the next one', async () => {
+      const { send, calls } = manualSend()
+      const { panel } = mount(send)
+      add(panel, 'Léa')
+      add(panel, 'Paul Roy')
+      calls[0]!.reject(taken('Léa'))
+      calls[1]!.reject(taken('Paul Roy'))
+      await flush()
+      add(panel, '')
+      expect(nameField(panel).value).toBe('Paul Roy')
+      add(panel, '')
+      expect(error(panel).textContent).toBe('Indique un nom.')
+      expect(send).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  describe('refused while the panel is closed', () => {
+    const taken = (name: string) => `Un bénévole avec le nom "${name}" existe déjà.`
+
+    it('says it in a toast that spares an open « Annuler », and keeps the name in the field', async () => {
+      const { send, calls } = manualSend()
+      const { panel, toast } = mount(send)
+      const parent = panel.parentElement!
+      add(panel, 'Léa')
+      panel.remove()
+      calls[0]!.reject(taken('Léa'))
+      await flush()
+      expect(toast.mock.calls).toEqual([[{
+        message: 'Léa n\'a pas été ajouté·e : un bénévole avec le nom "Léa" existe déjà.', waitForAction: true,
+      }]])
+      parent.append(panel)
+      expect(nameField(panel).value).toBe('Léa')
+      expect(error(panel).textContent).toBe(taken('Léa'))
+    })
+
+    it('says several refusals in one toast, once every answer is there: a toast would replace the one before', async () => {
+      const { send, calls } = manualSend()
+      const { panel, toast } = mount(send)
+      for (const name of ['Léa', 'Paul Roy', 'Zoé']) add(panel, name)
+      panel.remove()
+      calls[0]!.reject(taken('Léa'))
+      calls[1]!.reject(taken('Paul Roy'))
+      await flush()
+      expect(toast).not.toHaveBeenCalled()
+      calls[2]!.resolve()
+      await flush()
+      expect(toast.mock.calls.map(([o]) => [o.message, o.waitForAction])).toEqual([
+        ['Zoé ajouté·e', undefined],
+        ['2 bénévoles n\'ont pas été ajouté·es : Léa, Paul Roy. Rouvre « Ajouter des bénévoles » pour voir pourquoi.', true],
+      ])
+    })
+
+    it('says nothing more once the panel was reopened, nor for « forbidden », which the shell announces', async () => {
+      const { send, calls } = manualSend()
+      const { panel, toast } = mount(send)
+      const parent = panel.parentElement!
+      add(panel, 'Léa')
+      add(panel, 'Paul Roy')
+      panel.remove()
+      calls[0]!.reject(taken('Léa'))
+      await flush()
+      parent.append(panel)
+      panel.remove()
+      calls[1]!.reject('forbidden')
+      await flush()
+      expect(toast).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('offline', () => {
+    it('says in the panel how many additions wait, never « ajouté·e »', async () => {
+      const { send, calls } = manualSend()
+      const { panel } = mount(send)
+      const status = offlineStatus(panel)
+      panel.online = false
+      expect(status.textContent).toBe('')
+      add(panel, 'Ana')
+      expect(status.textContent).toBe('Hors ligne : 1 ajout en attente, envoyé au retour de la connexion.')
+      add(panel, 'Zoé')
+      expect(status.textContent).toBe('Hors ligne : 2 ajouts en attente, envoyés au retour de la connexion.')
+      panel.online = true
+      expect(status.textContent).toBe('')
+      calls[0]!.resolve()
+      await flush()
+      panel.online = false
+      expect(status.textContent).toContain('1 ajout en attente')
+      calls[1]!.reject('boom')
+      await flush()
+      expect(status.textContent).toBe('')
+      expect(offlineStatus(panel)).toBe(status)
+    })
+
+    it('knows the connection given before it is first shown', () => {
+      const panel = document.createElement('add-volunteers-drawer') as AddVolunteersDrawer
+      panel.send = () => new Promise(() => {})
+      panel.online = false
+      document.body.append(panel)
+      add(panel, 'Ana')
+      expect(offlineStatus(panel).textContent).toContain('1 ajout en attente')
+    })
+  })
+
   describe('« Voir la fiche »', () => {
     it('offers the sheet of the person just added, not of a namesake', async () => {
       const { panel, toast, opened } = mount()
@@ -213,7 +378,7 @@ describe('AddVolunteersDrawer', () => {
     it('knows the existing names and sends through the panel', async () => {
       const { panel, send, toast } = mount()
       typeIn(area(panel), 'Léa\n\n  léa \nTom\nZoé\nAna')
-      expect(panel.querySelector('[role="status"]')!.textContent).toBe('2 nouveaux, 3 déjà présents, 1 ligne vide')
+      expect(panel.querySelector('bulk-add-volunteers [role="status"]')!.textContent).toBe('2 nouveaux, 3 déjà présents, 1 ligne vide')
       submitList(panel).click()
       await flush()
       expect(send.mock.calls.map(c => c[1])).toEqual([{ name: 'Zoé' }, { name: 'Ana' }])

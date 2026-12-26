@@ -964,6 +964,35 @@ describe('CrewPlanningScreen', () => {
       expect(isOpen(screen)).toBe(false)
     })
 
+    it('says in the panel that an addition waits for the connection', () => {
+      const { screen } = openPanel()
+      const text = () => screen.querySelector('add-volunteers-drawer')!.textContent
+      screen.send = () => new Promise(() => {})
+      screen.online = false
+      expect(text()).not.toContain('Hors ligne')
+      nameField(screen).value = 'Zoé'
+      button(drawerOf(screen), 'Ajouter').click()
+      expect(text()).toContain('Hors ligne : 1 ajout en attente')
+      screen.online = true
+      expect(text()).not.toContain('Hors ligne')
+    })
+
+    it('a refusal that arrives after closing is said in a toast', async () => {
+      const { screen } = openPanel()
+      let refuse!: (err: Error) => void
+      screen.send = () => new Promise((_, reject) => { refuse = reject })
+      nameField(screen).value = 'Zoé'
+      button(drawerOf(screen), 'Ajouter').click()
+      drawerOf(screen).close()
+      refuse(new Error('Un bénévole avec le nom "Zoé" existe déjà.'))
+      await settled()
+      expect(lastToast(screen)).toEqual({
+        message: 'Zoé n\'a pas été ajouté·e : un bénévole avec le nom "Zoé" existe déjà.', waitForAction: true,
+      })
+      addButton(screen).click()
+      expect(nameField(screen).value).toBe('Zoé')
+    })
+
     it('never gives the focus to a hidden « + Ajouter des bénévoles »', () => {
       const { screen } = mount()
       showVolunteersView(screen)

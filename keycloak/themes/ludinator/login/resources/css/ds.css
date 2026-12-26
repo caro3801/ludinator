@@ -343,6 +343,8 @@ select.ds-field__input {
 .ds-sections { display: flex; flex-direction: column; gap: var(--space-6); }
 .ds-sections--nested { gap: var(--space-5); }
 .ds-section { display: flex; flex-direction: column; gap: var(--space-2); }
+/* Empty status in a section: out of the flow so it takes no gap, but still rendered (live region). */
+.ds-section > [role="status"]:empty { position: absolute; }
 .ds-section__header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .ds-section__meta { font-size: var(--font-size-sm); color: var(--color-text-muted); }
 /* Count inside a title. On a phone it is always on its own line, even when it would fit beside the title:

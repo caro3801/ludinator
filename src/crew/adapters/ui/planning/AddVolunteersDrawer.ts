@@ -18,10 +18,31 @@ interface Addition {
   id: string | null
 }
 
-function section(id: string, title: string, content: HTMLElement): HTMLElement {
+/** A name the server refused, to be corrected; `reason` is null when the shell announces it (« forbidden »). */
+interface Refusal {
+  name: string
+  reason: string | null
+}
+
+function waitingText(count: number): string {
+  return count === 1
+    ? 'Hors ligne : 1 ajout en attente, envoyé au retour de la connexion.'
+    : `Hors ligne : ${count} ajouts en attente, envoyés au retour de la connexion.`
+}
+
+function refusedText(refusals: readonly Refusal[]): string {
+  const [first] = refusals
+  if (refusals.length === 1 && first?.reason) {
+    return `${first.name} n'a pas été ajouté·e : ${first.reason.charAt(0).toLowerCase()}${first.reason.slice(1)}`
+  }
+  const names = refusals.map(r => r.name).join(', ')
+  return `${refusals.length} bénévoles n'ont pas été ajouté·es : ${names}. Rouvre « Ajouter des bénévoles » pour voir pourquoi.`
+}
+
+function section(id: string, title: string, ...content: HTMLElement[]): HTMLElement {
   const heading = el('h3', undefined, title)
   heading.id = id
-  const node = el('section', 'ds-section', heading, content)
+  const node = el('section', 'ds-section', heading, ...content)
   node.setAttribute('aria-labelledby', id)
   return node
 }
@@ -41,7 +62,18 @@ export class AddVolunteersDrawer extends HTMLElement {
   private awaited: Addition[] = []
   /** « Voir la fiche » asked before the person showed up. */
   private toOpen: Addition | null = null
+  /** Refused names not dealt with yet, oldest first. */
+  private refused: Refusal[] = []
+  /** The one put back in the field: sending the field, or emptying it, deals with it. */
+  private returned: Refusal | null = null
+  /** Refused while the panel was closed, and not said yet. */
+  private untold: Refusal[] = []
+  /** Names sent from the field and not answered yet. */
+  private pending = 0
+  private isOnline = true
   private name?: Field<HTMLInputElement>
+  /** Permanent live region: only its text changes. */
+  private readonly waitingStatus = el('p')
   private readonly list: BulkAddVolunteers = document.createElement('bulk-add-volunteers')
 
   /** To be set for every state, even while the panel is closed: « Voir la fiche » may wait for one. */
@@ -52,9 +84,16 @@ export class AddVolunteersDrawer extends HTMLElement {
     if (this.toOpen?.id) this.open(this.toOpen)
   }
 
+  set online(online: boolean) {
+    this.isOnline = online
+    this.syncWaiting()
+  }
+
   connectedCallback(): void {
     this.classList.add('ds-sections')
     if (!this.name) this.build()
+    // The panel shows the refusals itself.
+    this.untold = []
   }
 
   focusName(): void {
@@ -77,28 +116,89 @@ export class AddVolunteersDrawer extends HTMLElement {
     this.name = field('Nom', input, undefined, add)
     this.list.send = (action, payload) => this.send(action, payload)
     this.list.toast = o => this.toast(o)
+    this.waitingStatus.setAttribute('role', 'status')
     this.replaceChildren(
-      section('add-volunteers-one', 'Un·e bénévole', this.name.root),
+      section('add-volunteers-one', 'Un·e bénévole', this.name.root, this.waitingStatus),
       section('add-volunteers-list', 'Coller une liste', this.list))
   }
 
   private addOne(): void {
-    const { control, setError } = this.name!
+    const { control } = this.name!
     const name = control.value.trim()
     control.focus()
-    if (name === '') return setError('Indique un nom.')
     control.value = ''
-    // Cleared here, not on agreement: the agreement for this name must not hide the refusal of another one.
-    setError(null)
+    // Here, not on agreement: the agreement for this name must not hide the refusal of another one.
+    this.showRefusals()
+    if (name === '') {
+      if (this.refused.length === 0) this.showError('Indique un nom.')
+      return
+    }
     const addition: Addition = { name, known: new Set(this.seen), id: null }
     this.awaited.push(addition)
+    this.pending++
+    this.syncWaiting()
     this.send('CreateVolunteer', { name }).then(
       () => this.toast({ message: `${name} ajouté·e`, actionLabel: 'Voir la fiche', onAction: () => this.open(addition) }),
       err => {
         this.awaited = this.awaited.filter(a => a !== addition)
-        setError(refusalMessage(err))
-        if (control.value === '') control.value = name
-      })
+        this.refuse({ name, reason: refusalMessage(err) })
+      }).finally(() => {
+      this.pending--
+      this.syncWaiting()
+      this.tellRefusals()
+    })
+  }
+
+  private refuse(refusal: Refusal): void {
+    this.refused.push(refusal)
+    if (!this.isConnected && refusal.reason !== null) this.untold.push(refusal)
+    this.showRefusals()
+  }
+
+  /**
+   * Every reason under the field, and the oldest refused name back in it if it is empty: the text typed since
+   * is never overwritten, the other names follow one by one.
+   */
+  private showRefusals(): void {
+    const { control } = this.name!
+    if (control.value === '') {
+      this.refused = this.refused.filter(r => r !== this.returned)
+      this.returned = this.refused[0] ?? null
+      if (this.returned) {
+        control.value = this.returned.name
+        // Selected: whoever goes on with the next name replaces it instead of typing after it.
+        control.select()
+      }
+    }
+    const reasons = this.refused.flatMap(r => r.reason === null ? [] : [this.reasonOf(r, r.reason)])
+    this.showError(reasons.length > 0 ? reasons.join(' ') : null)
+  }
+
+  private showError(message: string | null): void {
+    const { control, root, setError } = this.name!
+    setError(message)
+    // With enlarged text the error may be below what is visible. Only for whoever is in this field.
+    if (message === null || document.activeElement !== control) return
+    root.querySelector('.ds-field__error')?.scrollIntoView?.({ block: 'nearest' })
+    control.scrollIntoView?.({ block: 'nearest' })
+  }
+
+  /** The reason, with the name it is about unless it is quoted or obvious. */
+  private reasonOf(refusal: Refusal, reason: string): string {
+    const obvious = refusal === this.returned && this.refused.length === 1
+    return obvious || reason.includes(`"${refusal.name}"`) ? reason : `${refusal.name} : ${reason}`
+  }
+
+  /** Once every answer is there: a toast without action is replaced by the next one, before it can be read. */
+  private tellRefusals(): void {
+    if (this.pending > 0 || this.untold.length === 0) return
+    this.toast({ message: refusedText(this.untold), waitForAction: true })
+    this.untold = []
+  }
+
+  private syncWaiting(): void {
+    const text = this.isOnline || this.pending === 0 ? '' : waitingText(this.pending)
+    if (this.waitingStatus.textContent !== text) this.waitingStatus.textContent = text
   }
 
   /** Gives each awaited addition its person: same name, id unknown when sent, one person per addition. */
