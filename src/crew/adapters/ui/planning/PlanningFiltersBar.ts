@@ -22,8 +22,8 @@ const SORT_OPTIONS: { [V in keyof PlanningSort]: ReadonlyArray<[PlanningSort[V],
   posts: [['name', 'Nom (A → Z)'], ['todo', "À compléter d'abord"]],
   volunteers: [
     ['name', 'Nom (A → Z)'],
-    ['hours-asc', "Heures : moins chargé·es d'abord"],
-    ['hours-desc', "Heures : plus chargé·es d'abord"],
+    ['hours-asc', "Moins d'heures d'abord"],
+    ['hours-desc', "Plus d'heures d'abord"],
     ['conflicts', "Conflits d'abord"],
   ],
 }

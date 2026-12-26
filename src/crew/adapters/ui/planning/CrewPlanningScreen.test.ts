@@ -413,7 +413,7 @@ describe('CrewPlanningScreen', () => {
 
       showVolunteersView(screen)
       expect(options(screen)).toEqual([
-        'Nom (A → Z)', "Heures : moins chargé·es d'abord", "Heures : plus chargé·es d'abord", "Conflits d'abord",
+        'Nom (A → Z)', "Moins d'heures d'abord", "Plus d'heures d'abord", "Conflits d'abord",
       ])
       expect(menu(screen).value).toBe('hours-desc')
       expect(volunteerNames(screen)).toEqual(['Karim', 'Inès', 'Max', 'Léa', 'Tom', 'Paul'])
