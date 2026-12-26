@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { fixtureA } from './fixtureA'
 import { toCrewView, type CrewView } from './CrewView'
 import { knownDays, slotStatus, todoCount, type PlanningFilters } from './filters'
-import { postsView } from './postsView'
+import { postSummary, postsView } from './postsView'
 import { volunteersView } from './volunteersView'
 import { deroule } from './deroule'
 import { pickerGroups } from './picker'
@@ -70,6 +70,23 @@ describe('postsView', () => {
   it('search matches post name or assignee, normalized', () => {
     expect(postsView(fixtureA, f({ search: 'LEA' })).map((p) => p.post.id)).toEqual(['bar'])
     expect(postsView(fixtureA, f({ search: 'monta' })).map((p) => p.post.id)).toEqual(['montage'])
+  })
+  it('postsView counts what is left to fill per post, whatever « À compléter » and the search hide', () => {
+    const row = (filters: Partial<PlanningFilters>, id: string) =>
+      postsView(fixtureA, { days: new Set(), todoOnly: false, search: '', ...filters }).find(r => r.post.id === id)!
+    expect(row({}, 'bar')).toMatchObject({ todo: 3, missing: 8, hasSlots: true })
+    expect(row({ todoOnly: true }, 'bar')).toMatchObject({ todo: 3, missing: 8 })
+    expect(row({ days: new Set(['samedi']) }, 'bar')).toMatchObject({ todo: 2, missing: 5 })
+    expect(row({ search: 'léa' }, 'bar')).toMatchObject({ todo: 3, missing: 8 })
+    expect(row({}, 'parking')).toMatchObject({ todo: 0, missing: 0, hasSlots: false })
+    expect(postSummary(row({}, 'bar'))).toBe('min 3 · 3 à compléter')
+    expect(postSummary(row({}, 'accueil'))).toBe('min 1 · complet')
+    expect(postSummary(row({}, 'parking'))).toBe('min 2')
+  })
+  it('an overstaffed slot does not make up for the people missing on another one', () => {
+    const crowded = ['lea', 'tom', 'ines', 'paul', 'max'].map((volunteerId, i) => ({ id: `c${i}`, volunteerId, slotId: 'bar-sam-16' }))
+    const v: CrewView = { ...fixtureA, schedule: { ...fixtureA.schedule!, assignments: crowded } }
+    expect(postsView(v, none).find((p) => p.post.id === 'bar')).toMatchObject({ todo: 2, missing: 6 })
   })
 })
 

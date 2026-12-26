@@ -34,6 +34,11 @@ function chip(root: ParentNode, label: string): HTMLButtonElement {
   return found
 }
 
+/** Labels of the buttons that are not hidden (the header button is kept, hidden, when it has no use). */
+function shownButtons(root: ParentNode): string[] {
+  return [...root.querySelectorAll('button')].filter(b => !b.closest('[hidden]')).map(b => b.textContent?.trim() ?? '')
+}
+
 function rowsText(root: ParentNode): string[] {
   return [...root.querySelectorAll('posts-view-list li')].map(li => li.textContent?.replace(/\s+/g, ' ').trim() ?? '')
 }
@@ -52,16 +57,17 @@ beforeAll(() => {
 
 afterEach(() => document.body.replaceChildren())
 
-const showVolunteersView = (screen: ParentNode) =>
-  [...screen.querySelectorAll('ds-segmented')][1]!.querySelector<HTMLButtonElement>('button[value="volunteers"]')!.click()
+const showVue = (screen: ParentNode, vue: 'posts' | 'volunteers' | 'deroule') =>
+  screen.querySelector<HTMLButtonElement>(`ds-segmented[label="Vue"] button[value="${vue}"]`)!.click()
+const showVolunteersView = (screen: ParentNode) => showVue(screen, 'volunteers')
 
 describe('CrewPlanningScreen', () => {
   it('stacks its content with the design-system gap', () => {
     const { screen } = mount()
     expect(screen.classList.contains('ds-stack')).toBe(true)
-    expect(screen.querySelector('planning-filters-bar')!.parentElement!.classList.contains('ds-stack')).toBe(true)
-    expect(screen.querySelector('planning-filters-bar')!.classList.contains('ds-stack')).toBe(true)
-    expect(screen.querySelector('posts-view-list')!.classList.contains('ds-stack')).toBe(true)
+    const pane = screen.querySelector('ds-segmented[label="Vue"]')!.parentElement!
+    expect(pane.classList.contains('ds-stack')).toBe(true)
+    expect(pane.lastElementChild!.matches('section.ds-section')).toBe(true)
   })
 
   it('starts with a single visually hidden h1 « Crew » (the page has no other heading of level 1)', () => {
@@ -111,8 +117,7 @@ describe('CrewPlanningScreen', () => {
     document.body.replaceChildren()
     const ro = mount(fixtureA, true).screen
     expect(chip(ro, 'À compléter (5)').getAttribute('aria-pressed')).toBe('false')
-    expect([...ro.querySelectorAll('button')].map(b => b.textContent?.trim()))
-      .not.toContain('+ Nouveau poste')
+    expect(shownButtons(ro)).not.toContain('+ Nouveau poste')
     expect(ro.querySelectorAll('[aria-label^="Affecter sur"]')).toHaveLength(0)
   })
 
@@ -171,12 +176,12 @@ describe('CrewPlanningScreen', () => {
     input.dispatchEvent(new Event('input', { bubbles: true }))
     expect(document.activeElement).toBe(input)
     expect(screen.querySelectorAll('posts-view-list .ds-list')).toHaveLength(1)
-    expect(rowsText(screen).join('|')).toContain('Cuisine')
+    expect(screen.querySelector('posts-view-list h3')!.textContent).toBe('Cuisine')
   })
 
   it('shows Aucun créneau for a post without slot', () => {
     const { screen } = mount()
-    const parking = [...screen.querySelectorAll('posts-view-list ul')].find(ul => ul.textContent?.includes('Parking'))!
+    const parking = [...screen.querySelectorAll('posts-view-list > section')].find(s => s.querySelector('h3')!.textContent === 'Parking')!
     expect(parking.textContent).toContain('Aucun créneau')
   })
 
@@ -199,16 +204,13 @@ describe('CrewPlanningScreen', () => {
     expect(heard).toHaveBeenCalledWith({ slotId: 'bar-sam-18' })
   })
 
-  it('post button and + Nouveau poste emit open-post', () => {
+  it('« Modifier » and + Nouveau poste emit open-post', () => {
     const { screen } = mount()
     const heard = vi.fn()
     screen.addEventListener('open-post', e => heard((e as CustomEvent).detail))
-    const header = [...screen.querySelectorAll('button')].find(b => b.textContent?.includes('Bar'))!
-    expect(header.textContent).toContain('min 3')
-    header.click()
+    screen.querySelector<HTMLButtonElement>('[aria-label="Modifier Bar"]')!.click()
     button(screen, '+ Nouveau poste').click()
     expect(heard.mock.calls).toEqual([[{ postId: 'bar' }], [{ postId: null }]])
-    expect(button(screen, '+ Nouveau poste').classList.contains('ds-list__add')).toBe(true)
   })
 
   it('shows Aucun poste pour l\'instant. and the button for an empty list', () => {
@@ -234,15 +236,17 @@ describe('CrewPlanningScreen', () => {
     input.dispatchEvent(new Event('input', { bubbles: true }))
     expect(ro.textContent).toContain('Aucun créneau ne correspond aux filtres.')
     expect(ro.textContent).not.toContain('Aucun poste pour l\'instant.')
-    expect([...ro.querySelectorAll('button')].map(b => b.textContent?.trim())).not.toContain('+ Nouveau poste')
+    expect(shownButtons(ro)).not.toContain('+ Nouveau poste')
   })
 
-  it('read-only: post headers are static rows, not buttons', () => {
+  it('read-only: no « Modifier », no « + Nouveau poste », the titles stay', () => {
     const { screen } = mount(fixtureA, true)
     expect(screen.querySelectorAll('posts-view-list button')).toHaveLength(0)
-    const header = [...screen.querySelectorAll('posts-view-list div.ds-list__item')].find(d => d.textContent?.includes('Bar'))!
-    expect(header.querySelector('.ds-list__title')!.textContent).toBe('Bar')
-    expect(header.querySelector('.ds-list__meta')!.textContent).toBe('min 3')
+    expect(screen.querySelectorAll('posts-view-list .ds-section__actions')).toHaveLength(0)
+    expect(shownButtons(screen)).not.toContain('+ Nouveau poste')
+    expect([...screen.querySelectorAll('posts-view-list h3')].map(h => h.textContent))
+      .toEqual(['Accueil', 'Bar', 'Cuisine', 'Montage', 'Parking'])
+    expect(screen.querySelector('posts-view-list .ds-section__meta')!.textContent).toBe('min 1 · complet')
   })
 
   it('shows a conflict status', () => {
@@ -282,18 +286,99 @@ describe('CrewPlanningScreen', () => {
     for (const cls of ['btn', 'card', 'nav-link', 'tab-pane']) expect(screen.querySelector(`.${cls}`)).toBeNull()
   })
 
-  it('marks the rows that open something', () => {
-    const header = (root: ParentNode) => root.querySelector('posts-view-list .ds-list__item')!
-    expect(header(mount().screen).classList.contains('ds-list__item--open')).toBe(true)
-    document.body.replaceChildren()
-    expect(mount(fixtureA, true).screen.querySelector('posts-view-list .ds-list__item--open')).toBeNull()
+  it('no row of the posts opens anything: the chevron is left out', () => {
+    expect(mount().screen.querySelector('posts-view-list .ds-list__item--open')).toBeNull()
+  })
+
+  it('shows each post as a section: its name as a title, then only its slots in the list', () => {
+    const { screen } = mount()
+    const posts = [...screen.querySelectorAll('posts-view-list > section.ds-section')]
+    expect(posts.map(s => s.querySelector('h3')!.textContent)).toEqual(['Bar', 'Montage', 'Parking'])
+    const bar = posts[0]!
+    expect(document.getElementById(bar.getAttribute('aria-labelledby')!)!.textContent).toBe('Bar')
+    expect(bar.querySelector('h3 button, h3 a')).toBeNull()
+    expect(bar.querySelector('.ds-section__header .ds-section__meta')!.textContent).toBe('min 3 · 3 à compléter')
+    const edit = bar.querySelector<HTMLButtonElement>('.ds-section__actions button')!
+    expect([edit.textContent, edit.getAttribute('aria-label'), edit.dataset.key]).toEqual(['Modifier', 'Modifier Bar', 'post:bar'])
+    expect(bar.querySelectorAll('.ds-list > li')).toHaveLength(3)
+    expect(bar.querySelector('.ds-list')!.textContent).not.toContain('Bar')
+    expect(posts[2]!.querySelector('.ds-list')!.textContent).toBe('Aucun créneau')
+  })
+
+  it('puts the title and « + Nouveau poste » above the toolbar, the toolbar right above the posts', () => {
+    const { screen } = mount()
+    const section = screen.querySelector('planning-filters-bar')!.parentElement!
+    expect(section.matches('section.ds-section')).toBe(true)
+    expect(document.getElementById(section.getAttribute('aria-labelledby')!)!.tagName).toBe('H2')
+    expect(section.querySelector(':scope > .ds-section__header > h2')!.textContent).toMatch(/^Postes/)
+    const add = section.querySelector<HTMLButtonElement>(':scope > .ds-section__header button[data-key="add-post"]')!
+    expect([add.textContent, add.className]).toEqual(['+ Nouveau poste', 'ds-button ds-button--secondary'])
+    expect(section.querySelector('planning-filters-bar')!.classList.contains('ds-toolbar')).toBe(true)
+    expect(section.querySelector('planning-filters-bar')!.nextElementSibling!.querySelector('posts-view-list')).not.toBeNull()
+    expect(screen.querySelector('posts-view-list')!.className).toBe('ds-sections ds-sections--nested')
+  })
+
+  it('titles the section after the view, with « + Nouveau poste » in Postes only, on the same nodes', () => {
+    const { screen } = mount()
+    const bar = screen.querySelector('planning-filters-bar')!
+    const title = bar.parentElement!.querySelector('h2')!
+    const add = button(screen, '+ Nouveau poste')
+    const seen = (['posts', 'volunteers', 'deroule', 'posts'] as const).map(vue => {
+      showVue(screen, vue)
+      screen.view = { ...fixtureA }
+      return [title.textContent, add.hidden]
+    })
+    expect(seen).toEqual([['Postes', false], ['Bénévoles', true], ['Déroulé', true], ['Postes', false]])
+    expect(title.isConnected && add.isConnected && bar.isConnected).toBe(true)
+  })
+
+  it('offers « + Nouveau poste » only once there is a state to add to', () => {
+    const screen = document.createElement('crew-planning-screen') as CrewPlanningScreen
+    document.body.append(screen)
+    expect(shownButtons(screen)).not.toContain('+ Nouveau poste')
+    screen.view = fixtureA
+    expect(shownButtons(screen)).toContain('+ Nouveau poste')
+  })
+
+  it('two posts with the same name: each « Modifier » opens its own post', () => {
+    const twin = { ...fixtureA.posts.find(p => p.id === 'bar')!, id: 'bar2', slots: [] }
+    const { screen } = mount({ ...fixtureA, posts: [...fixtureA.posts, twin] })
+    const heard = vi.fn()
+    screen.addEventListener('open-post', e => heard((e as CustomEvent).detail.postId))
+    const edits = [...screen.querySelectorAll<HTMLButtonElement>('[aria-label="Modifier Bar"]')]
+    expect(edits).toHaveLength(2)
+    for (const edit of edits) edit.click()
+    expect(heard.mock.calls.flat().sort()).toEqual(['bar', 'bar2'])
+  })
+
+  it('gives each post title its own valid id, whatever the post id holds', () => {
+    const ids = ['a b', 'a_b', 'a\tb', 'a%20b', 'é"<', '\ud800', 'A', 'a']
+    const { screen } = mount({ ...fixtureA, posts: ids.map(id => ({ id, name: 'Bar', minVolunteers: 1, location: '', slots: [] })) })
+    const titles = [...screen.querySelectorAll('posts-view-list h3')]
+    expect(new Set(titles.map(t => t.id)).size).toBe(ids.length)
+    for (const title of titles) {
+      expect(title.id).toMatch(/^[A-Za-z][\w-]*$/)
+      expect(title.closest('section')!.getAttribute('aria-labelledby')).toBe(title.id)
+    }
+  })
+
+  it('keeps the search text and its focus when a new state arrives', () => {
+    const { screen } = mount()
+    const input = screen.querySelector<HTMLInputElement>('input[type="search"]')!
+    input.focus()
+    input.value = 'bar'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    screen.view = { ...fixtureA }
+    expect(screen.querySelector('input[type="search"]')).toBe(input)
+    expect(input.value).toBe('bar')
+    expect(document.activeElement).toBe(input)
   })
 
   describe('post drawer', () => {
     const toastOf = (screen: CrewPlanningScreen) => screen.toast as unknown as ReturnType<typeof vi.fn>
     const lastToast = (screen: CrewPlanningScreen) => toastOf(screen).mock.calls.at(-1)![0] as ToastOptions
     const header = (screen: ParentNode, name: string) =>
-      [...screen.querySelectorAll<HTMLButtonElement>('posts-view-list [data-key^="post:"]')].find(b => b.textContent?.includes(name))!
+      [...screen.querySelectorAll<HTMLButtonElement>('posts-view-list [data-key^="post:"]')].find(b => b.getAttribute('aria-label') === `Modifier ${name}`)!
     const drawerOf = (screen: ParentNode) => screen.querySelector('ds-drawer') as HTMLElement & { close(): void }
 
     it('opens a drawer headed by the post name with the post drawer inside', () => {
@@ -435,6 +520,15 @@ describe('CrewPlanningScreen', () => {
       screen.view = { ...fixtureA, posts: fixtureA.posts.filter(p => p.id !== 'bar') }
       drawerOf(screen).close()
       expect(document.activeElement).toBe(button(screen, '+ Nouveau poste'))
+    })
+
+    it('never gives the focus to a hidden + Nouveau poste', () => {
+      const { screen } = mount()
+      header(screen, 'Bar').click()
+      const focused = vi.spyOn(button(screen, '+ Nouveau poste'), 'focus')
+      screen.readonly = true
+      drawerOf(screen).close()
+      expect(focused).not.toHaveBeenCalled()
     })
 
     it('feeds the drawer the latest view', () => {

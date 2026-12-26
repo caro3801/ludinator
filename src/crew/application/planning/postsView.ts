@@ -13,6 +13,19 @@ export interface SlotRow {
 export interface PostRows {
   post: { id: string; name: string; min: number; location: string }
   slots: SlotRow[]
+  /** Slots under their minimum within the filtered days (as `todoCount`: todoOnly and search do not apply). */
+  todo: number
+  /** People missing on those same slots. */
+  missing: number
+  /** The post has at least one slot, whatever the filters. */
+  hasSlots: boolean
+}
+
+/** Header summary of a post: its minimum, then what is left to fill (nothing for a post without any slot). */
+export function postSummary({ post, todo, hasSlots }: PostRows): string {
+  const min = `min ${post.min}`
+  if (!hasSlots) return min
+  return `${min} · ${todo === 0 ? 'complet' : `${todo} à compléter`}`
 }
 
 /**
@@ -26,9 +39,15 @@ export function postsView(view: CrewView, filters: PlanningFilters): PostRows[] 
   for (const post of view.posts) {
     const nameMatch = textMatches(filters.search, post.name)
     const slots: SlotRow[] = []
+    let todo = 0
+    let missing = 0
     for (const slot of [...post.slots].sort(compareSlotsByDay)) {
       if (!dayMatches(filters, slot.window.day)) continue
       const status = slotStatus(view, slot.id)
+      if (!status.complete) {
+        todo++
+        missing += status.min - status.assigned
+      }
       if (filters.todoOnly && status.complete) continue
       const names = assigneeNames(view, slot.id)
       if (!nameMatch && !names.some((n) => textMatches(filters.search, n))) continue
@@ -38,7 +57,10 @@ export function postsView(view: CrewView, filters: PlanningFilters): PostRows[] 
       if (post.slots.length > 0 && (filtering || !nameMatch)) continue
       if (!nameMatch) continue
     }
-    rows.push({ post: { id: post.id, name: post.name, min: post.minVolunteers, location: post.location }, slots })
+    rows.push({
+      post: { id: post.id, name: post.name, min: post.minVolunteers, location: post.location },
+      slots, todo, missing, hasSlots: post.slots.length > 0,
+    })
   }
   return rows.sort((a, b) => a.post.name.localeCompare(b.post.name, 'fr'))
 }

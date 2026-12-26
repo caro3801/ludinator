@@ -37,6 +37,7 @@ export interface CrewScreenUser {
 
 const SECTION_LABELS: Record<Section, string> = { mine: 'Mes créneaux', planning: 'Planning', stats: 'Statistiques' }
 type PlanningVue = 'posts' | 'volunteers' | 'deroule'
+const VUE_LABELS: Record<PlanningVue, string> = { posts: 'Postes', volunteers: 'Bénévoles', deroule: 'Déroulé' }
 
 function segmentedButtons(options: ReadonlyArray<[string, string]>): HTMLButtonElement[] {
   return options.map(([v, text]) => {
@@ -55,7 +56,7 @@ function segmented(label: string, value: string, options: ReadonlyArray<[string,
 
 /**
  * Crew planning screen: « Crew » sub-tabs (Mes créneaux / Planning / Statistiques), the « Vue » switch
- * (Postes / Bénévoles / Déroulé), the shared filters and the active view.
+ * (Postes / Bénévoles / Déroulé), then one section: title and action of the active view, shared filters, view.
  * Emits `open-post` ({ postId | null }), `open-volunteer` ({ volunteerId | null }) and
  * `assign` ({ slotId }). `open-post` opens the post drawer and `assign` the assign drawer (admin only); deletions announced by a toast
  * stay hidden until the toast closes (see PendingDeletions).
@@ -82,6 +83,8 @@ export class CrewPlanningScreen extends HTMLElement {
   private volunteersList?: VolunteersViewList
   private derouleView?: DerouleView
   private statsView?: CrewStatsView
+  private vueTitle?: HTMLElement
+  private addPost?: HTMLButtonElement
   private vuePane?: HTMLElement
   private drawer?: DsDrawer
   private postDrawer?: PostDrawer
@@ -153,7 +156,7 @@ export class CrewPlanningScreen extends HTMLElement {
       this.section = (e as CustomEvent<{ value: Section }>).detail.value
       this.showSection()
     })
-    const vue = segmented('Vue', this.vue, [['posts', 'Postes'], ['volunteers', 'Bénévoles'], ['deroule', 'Déroulé']])
+    const vue = segmented('Vue', this.vue, Object.entries(VUE_LABELS))
     vue.addEventListener('change', e => {
       this.vue = (e as CustomEvent<{ value: PlanningVue }>).detail.value
       this.showVue()
@@ -169,10 +172,6 @@ export class CrewPlanningScreen extends HTMLElement {
       this.update()
     })
     this.postsList = document.createElement('posts-view-list')
-    this.postsList.addEventListener('open-post', e => {
-      if (this.isReadonly) return
-      this.openPost((e as CustomEvent<{ postId: string | null }>).detail.postId)
-    })
     this.postsList.addEventListener('assign', e => {
       if (this.isReadonly) return
       this.openAssign((e as CustomEvent<{ slotId: string }>).detail.slotId)
@@ -193,12 +192,40 @@ export class CrewPlanningScreen extends HTMLElement {
     this.vuePane = el('div')
 
     this.minePane = el('div')
-    this.planningPane = el('div', 'ds-stack', vue, this.noticeSlot, this.bar, this.vuePane)
+    this.planningPane = el('div', 'ds-stack', vue, this.noticeSlot, this.buildVueSection(this.bar, this.vuePane))
     this.statsPane = el('div', undefined, this.statsView)
     // The page's h1: the shell has none, and the « Crew » segmented control only names itself.
     this.replaceChildren(el('h1', 'ds-visually-hidden', 'Crew'), crew, this.minePane, this.planningPane, this.statsPane)
     this.showSection()
     this.showVue()
+  }
+
+  /** The section of the active view, built once: only its title, its button's visibility and the view change. */
+  private buildVueSection(bar: PlanningFiltersBar, vuePane: HTMLElement): HTMLElement {
+    const title = el('h2')
+    title.id = 'planning-vue-title'
+    this.vueTitle = title
+    const add = el('button', 'ds-button ds-button--secondary', '+ Nouveau poste')
+    add.type = 'button'
+    add.dataset.key = 'add-post'
+    add.addEventListener('click', () =>
+      add.dispatchEvent(new CustomEvent('open-post', { detail: { postId: null }, bubbles: true })))
+    this.addPost = add
+    const header = el('div', 'ds-section__header', title, el('div', 'ds-section__actions', add))
+    const section = el('section', 'ds-section', header, bar, vuePane)
+    section.setAttribute('aria-labelledby', title.id)
+    // From « + Nouveau poste » (header) and each « Modifier » (posts list).
+    section.addEventListener('open-post', e => {
+      if (this.isReadonly) return
+      this.openPost((e as CustomEvent<{ postId: string | null }>).detail.postId)
+    })
+    return section
+  }
+
+  private syncVueHeader(): void {
+    if (!this.vueTitle || !this.addPost) return
+    this.vueTitle.textContent = VUE_LABELS[this.vue]
+    this.addPost.hidden = this.vue !== 'posts' || this.isReadonly || !this.currentView
   }
 
   private showSection(): void {
@@ -228,12 +255,14 @@ export class CrewPlanningScreen extends HTMLElement {
     this.vuePane.replaceChildren(
       this.vue === 'posts' ? this.postsList : this.vue === 'volunteers' ? this.volunteersList : this.derouleView)
     this.bar.slotFiltersHidden = this.vue === 'volunteers'
+    this.syncVueHeader()
   }
 
   private update(): void {
     const raw = this.currentView
     if (!raw || !this.bar || !this.postsList || !this.volunteersList || !this.derouleView || !this.statsView || !this.noticeSlot) return
     this.syncSections()
+    this.syncVueHeader()
     this.mySlots.view = raw
     const view = withoutPending(raw, this.deletions)
     this.days = knownDays(view, this.days)
@@ -295,8 +324,9 @@ export class CrewPlanningScreen extends HTMLElement {
     drawer.open(this.byKey(this.focusKeys[0]) ?? undefined)
   }
 
-  /** The current element with this `data-key`, in whichever list holds it. */
+  /** The current element with this `data-key`, in the section header or whichever list holds it; never a hidden one. */
   private byKey(key: string): HTMLElement | null {
+    if (key === this.addPost?.dataset.key) return this.addPost.hidden ? null : this.addPost
     return this.postsList?.byKey(key) ?? this.volunteersList?.byKey(key) ?? this.derouleView?.byKey(key) ?? null
   }
 
