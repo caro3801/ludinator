@@ -85,7 +85,7 @@ export class AdminEdition extends HTMLElement {
     input.setAttribute('aria-describedby', errorId)
     input.addEventListener('input', () => this.clearError())
     this.input = input
-    const label = el('label', 'ds-field__label', 'Ajouter un jour')
+    const label = el('label', 'ds-field__label', 'Jour du festival')
     label.htmlFor = inputId
     const errorText = el('span')
     const error = el('p', 'ds-field__error')
@@ -93,12 +93,13 @@ export class AdminEdition extends HTMLElement {
     error.setAttribute('aria-live', 'polite')
     this.error = error
     this.errorText = errorText
-    const add = el('button', 'ds-button ds-button--primary', 'Ajouter')
+    const add = el('button', 'ds-button ds-button--primary', 'Ajouter le jour')
     add.type = 'button'
     add.addEventListener('click', () => void this.add())
-    const field = el('div', 'ds-field', label, input, error)
+    const field = el('div', 'ds-field', label, el('div', 'ds-field__row', input, add), error)
 
-    const section = el('section', undefined, heading, el('p', undefined, CURRENT_EDITION.label), this.list, field, add)
+    const content = el('div', 'ds-stack', el('p', undefined, CURRENT_EDITION.label), this.list, field)
+    const section = el('section', 'ds-section', heading, content)
     section.setAttribute('aria-labelledby', heading.id)
     this.replaceChildren(section)
     this.renderList()

@@ -80,8 +80,8 @@ describe('AdminPanel — edition section', () => {
     panel.ws = { sendNow: vi.fn() }
     panel.user = ADMIN
     document.body.append(panel)
-    expect([...panel.children].slice(0, 4).map(c => c.tagName)).toEqual(['H1', 'ADMIN-ACCOUNTS', 'ADMIN-EDITION', 'H2'])
-    expect(panel.children[3]!.textContent).toBe('Réinitialiser un module')
+    expect([...panel.children].slice(0, 4).map(c => c.tagName)).toEqual(['H1', 'ADMIN-ACCOUNTS', 'ADMIN-EDITION', 'SECTION'])
+    expect(panel.children[3]!.querySelector('h2')!.textContent).toBe('Réinitialiser un module')
   })
 
   it('never shows it to staff', () => {
@@ -100,6 +100,26 @@ describe('AdminPanel — reset list', () => {
     const heading = panel.querySelector('h2')!
     expect(heading.textContent).toBe('Réinitialiser un module')
     expect(heading.nextElementSibling?.tagName).toBe('UL')
+  })
+})
+
+describe('AdminPanel — sections', () => {
+  it('is a column of named sections', () => {
+    const { panel } = mount(ADMIN)
+    expect(panel.classList.contains('ds-sections')).toBe(true)
+    const sections = [...panel.querySelectorAll(':scope > section.ds-section')]
+    expect(sections.map(s => document.getElementById(s.getAttribute('aria-labelledby')!)?.textContent))
+      .toEqual(['Réinitialiser un module', 'Données personnelles'])
+  })
+
+  it('opens each confirmation in the section of its button, one at a time', () => {
+    const { panel } = mount(ADMIN)
+    const [reset, data] = [...panel.querySelectorAll('section.ds-section')]
+    button(panel, 'Réinitialiser Crew').click()
+    expect(reset!.querySelector('.ds-list + .ds-notice-slot > .ds-notice h3')).not.toBeNull()
+    button(panel, 'Effacer les noms des participant·es').click()
+    expect(reset!.querySelector('.ds-notice')).toBeNull()
+    expect(data!.querySelectorAll('.ds-notice')).toHaveLength(1)
   })
 })
 

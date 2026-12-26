@@ -234,6 +234,16 @@ describe('AdminAccounts — pending accounts', () => {
   })
 })
 
+describe('AdminAccounts — layout', () => {
+  it('spaces its two sections like the page', async () => {
+    const { view } = await mount({ accounts: [LEA, SAM] })
+    expect(view.classList.contains('ds-sections')).toBe(true)
+    const sections = [...view.querySelectorAll('section')]
+    expect(sections).toHaveLength(2)
+    expect(sections.every(s => s.classList.contains('ds-section'))).toBe(true)
+  })
+})
+
 describe('AdminAccounts — accounts', () => {
   const crewLinked = {
     volunteers: [{ id: 'v1', name: 'Sam Volontaire' }, { id: 'v2', name: 'Libre' }],

@@ -30,7 +30,7 @@ function input(view: HTMLElement): HTMLInputElement {
 
 async function add(view: HTMLElement, iso: string): Promise<void> {
   input(view).value = iso
-  button(view, 'Ajouter').click()
+  button(view, 'Ajouter le jour').click()
   await flush()
 }
 
@@ -45,6 +45,15 @@ describe('AdminEdition', () => {
     expect(view.querySelector('h2')!.textContent).toBe('Édition')
     expect(view.textContent).toContain('Édition 2026')
     expect(view.textContent).toContain('Aucun jour configuré.')
+  })
+
+  it('puts « Ajouter le jour » on the row of the date input, the error under it', () => {
+    const { view } = mount(['2026-07-04'])
+    const row = view.querySelector('.ds-field > .ds-field__row')!
+    expect([...row.children].map(c => c.tagName)).toEqual(['INPUT', 'BUTTON'])
+    expect(row.nextElementSibling!.classList.contains('ds-field__error')).toBe(true)
+    expect(view.querySelector('section.ds-section > h2 + .ds-stack > .ds-list')).not.toBeNull()
+    expect(view.querySelector('label')!.textContent).toBe('Jour du festival')
   })
 
   it('lists the days sorted, with a Retirer button named after the day', () => {
@@ -68,7 +77,7 @@ describe('AdminEdition', () => {
 
   it('sends nothing for an empty input or an already listed date', async () => {
     const { view, send } = mount(['2026-07-04'])
-    button(view, 'Ajouter').click()
+    button(view, 'Ajouter le jour').click()
     await add(view, '2026-07-04')
     expect(send).not.toHaveBeenCalled()
   })
@@ -148,7 +157,7 @@ describe('AdminEdition', () => {
       const { view, notify } = mount([], vi.fn())
       view.ws = client
       input(view).value = '2026-07-04'
-      button(view, 'Ajouter').click()
+      button(view, 'Ajouter le jour').click()
       const ws = await reconnect()
       expect(ws.commands().map(c => c.action)).toEqual(['SetEditionDays'])
       ws.drop()

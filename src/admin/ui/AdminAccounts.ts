@@ -84,6 +84,7 @@ export class AdminAccounts extends HTMLElement {
   }
 
   connectedCallback(): void {
+    this.classList.add('ds-sections')
     void this.load()
   }
 
@@ -164,7 +165,7 @@ export class AdminAccounts extends HTMLElement {
     heading.tabIndex = -1
     heading.dataset.focusKey = id
     if (id === 'pending') this.pendingHeading = heading
-    const section = el('section', undefined, heading, ...content)
+    const section = el('section', 'ds-section', heading, ...content)
     section.setAttribute('aria-labelledby', heading.id)
     return section
   }
