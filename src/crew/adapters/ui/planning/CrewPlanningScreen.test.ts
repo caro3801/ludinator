@@ -1402,6 +1402,213 @@ describe('CrewPlanningScreen: counts, announcement, empty results', () => {
   })
 })
 
+describe('CrewPlanningScreen: a new post whose panel closes before the answer', () => {
+  const settled = () => new Promise<void>(resolve => setTimeout(resolve, 0))
+  const post = (id: string, name: string, minVolunteers = 1, location = '') => ({ id, name, minVolunteers, location, slots: [] })
+  const withPosts = (...posts: CrewView['posts'][number][]): CrewView => ({ ...fixtureA, posts: [...fixtureA.posts, ...posts] })
+  const input = (screen: ParentNode, label: string) => {
+    const lab = [...screen.querySelectorAll<HTMLLabelElement>('post-drawer label')].find(l => l.textContent === label)!
+    return screen.querySelector<HTMLInputElement>(`#${lab.htmlFor}`)!
+  }
+  const type = (field: HTMLInputElement, value: string) => {
+    field.focus()
+    field.value = value
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  const enter = (field: HTMLInputElement) => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+  const close = async (screen: ParentNode) => {
+    ;(screen.querySelector('ds-drawer') as HTMLElement & { close(): void }).close()
+    await settled()
+  }
+
+  /** The panel of a new post « Buvette », sent and not answered yet. */
+  function creating(view: CrewView = fixtureA) {
+    const { screen } = mount(view)
+    const creations: Array<{ resolve: (answer?: unknown) => void; reject: (err: Error) => void }> = []
+    const send = vi.fn((action: string, _payload: unknown) => action === 'CreatePost'
+      ? new Promise<unknown>((resolve, reject) => creations.push({ resolve: (answer = {}) => resolve(answer), reject }))
+      : Promise.resolve({}))
+    screen.send = send
+    const create = (name: string) => {
+      button(screen, '+ Nouveau poste').click()
+      type(input(screen, 'Nom'), name)
+      enter(input(screen, 'Nom'))
+    }
+    create('Buvette')
+    /** The server's order: its agreement, then the state holding the post. */
+    const agree = async (state: CrewView, i = 0, answer?: unknown) => {
+      creations[i]!.resolve(answer)
+      await settled()
+      screen.view = state
+    }
+    const sent = () => send.mock.calls.filter(([action]) => action !== 'CreatePost')
+    return { screen, send, creations, create, agree, sent }
+  }
+
+  it('saves the name, the minimum and the place typed since, once the post is there', async () => {
+    const { screen, agree, sent } = creating()
+    type(input(screen, 'Nom'), 'Buvette nord')
+    type(input(screen, 'Minimum'), '4')
+    expect(input(screen, 'Lieu').disabled).toBe(false)
+    type(input(screen, 'Lieu'), ' Grande tente ')
+    await close(screen)
+    expect(sent()).toEqual([])
+    await agree(withPosts(post('new', 'Buvette')))
+    const expected = [
+      ['UpdatePostName', { postId: 'new', name: 'Buvette nord' }],
+      ['UpdatePostMinVolunteers', { postId: 'new', minVolunteers: 4 }],
+      ['UpdatePostLocation', { postId: 'new', location: 'Grande tente' }],
+    ]
+    expect(sent()).toEqual(expected)
+    screen.view = withPosts(post('new', 'Buvette'))
+    expect(sent()).toEqual(expected)
+  })
+
+  it('sends nothing more when nothing changed since', async () => {
+    const { screen, agree, sent } = creating()
+    await close(screen)
+    await agree(withPosts(post('new', 'Buvette')))
+    expect(sent()).toEqual([])
+  })
+
+  it('saves the place typed before the answer in the open panel too', async () => {
+    const { screen, agree, sent } = creating()
+    type(input(screen, 'Lieu'), 'Nord')
+    input(screen, 'Minimum').focus()
+    await agree(withPosts(post('new', 'Buvette')))
+    expect(sent()).toEqual([['UpdatePostLocation', { postId: 'new', location: 'Nord' }]])
+    expect(input(screen, 'Lieu').value).toBe('Nord')
+  })
+
+  it('saves them on the created post, not on the one opened since', async () => {
+    const { screen, agree, sent } = creating()
+    type(input(screen, 'Minimum'), '4')
+    await close(screen)
+    screen.querySelector<HTMLElement>('[data-key="post:bar"]')!.click()
+    await agree(withPosts(post('new', 'Buvette')))
+    expect(sent()).toEqual([['UpdatePostMinVolunteers', { postId: 'new', minVolunteers: 4 }]])
+    expect(input(screen, 'Nom').value).toBe('Bar')
+    expect(input(screen, 'Minimum').value).toBe('3')
+    expect(screen.querySelector('ds-drawer')!.getAttribute('heading')).toBe('Bar')
+  })
+
+  it('keeps two new posts apart', async () => {
+    const { screen, create, agree, sent } = creating()
+    type(input(screen, 'Minimum'), '4')
+    await close(screen)
+    create('Vestiaire')
+    type(input(screen, 'Minimum'), '2')
+    await agree(withPosts(post('new', 'Buvette')))
+    expect(sent()).toEqual([['UpdatePostMinVolunteers', { postId: 'new', minVolunteers: 4 }]])
+    expect(input(screen, 'Nom').value).toBe('Vestiaire')
+    expect(screen.querySelector('ds-drawer')!.getAttribute('heading')).toBe('Nouveau poste')
+    input(screen, 'Nom').focus()
+    await agree(withPosts(post('new', 'Buvette', 4), post('new-2', 'Vestiaire')), 1)
+    expect(sent().slice(1)).toEqual([['UpdatePostMinVolunteers', { postId: 'new-2', minVolunteers: 2 }]])
+    expect(screen.querySelector('ds-drawer')!.getAttribute('heading')).toBe('Vestiaire')
+  })
+
+  describe('never writes to a namesake', () => {
+    it('that was there before', async () => {
+      const { screen, agree, sent } = creating(withPosts(post('old', 'Buvette')))
+      type(input(screen, 'Minimum'), '4')
+      await close(screen)
+      screen.view = withPosts(post('old', 'Buvette'))
+      expect(sent()).toEqual([])
+      await agree(withPosts(post('old', 'Buvette'), post('new', 'Buvette')))
+      expect(sent()).toEqual([['UpdatePostMinVolunteers', { postId: 'new', minVolunteers: 4 }]])
+    })
+
+    it('that someone else created while this one was waiting (offline)', async () => {
+      const { screen, agree, sent } = creating()
+      type(input(screen, 'Minimum'), '4')
+      await close(screen)
+      screen.view = withPosts(post('other', 'Buvette'))
+      await agree(withPosts(post('other', 'Buvette'), post('new', 'Buvette')))
+      expect(sent()).toEqual([['UpdatePostMinVolunteers', { postId: 'new', minVolunteers: 4 }]])
+    })
+
+    it('hidden by its deletion, then restored', async () => {
+      const { screen, create, creations, sent } = creating(withPosts(post('old', 'Buvette')))
+      creations[0]!.reject(new Error('boom'))
+      await close(screen)
+      chip(screen, 'À compléter (5)').click()
+      screen.querySelector<HTMLElement>('[data-key="post:old"]')!.click()
+      button(screen.querySelector('post-drawer')!, 'Supprimer le poste').click()
+      const undo = (screen.toast as ReturnType<typeof vi.fn>).mock.calls.at(-1)![0] as ToastOptions
+      create('Buvette')
+      type(input(screen, 'Minimum'), '4')
+      await close(screen)
+      creations[1]!.resolve()
+      await settled()
+      undo.onAction!()
+      undo.onClose!('action')
+      screen.view = withPosts(post('old', 'Buvette'))
+      expect(sent()).toEqual([])
+    })
+  })
+
+  it('finds the post in the state already there when the command had run before the connection was lost', async () => {
+    const { screen, creations, sent } = creating()
+    type(input(screen, 'Minimum'), '4')
+    await close(screen)
+    screen.view = withPosts(post('new', 'Buvette'))
+    expect(sent()).toEqual([])
+    creations[0]!.resolve({ duplicate: true })
+    await settled()
+    expect(sent()).toEqual([['UpdatePostMinVolunteers', { postId: 'new', minVolunteers: 4 }]])
+  })
+
+  it('says in a toast that the creation was refused, when the panel is closed only', async () => {
+    const { screen, creations, create } = creating()
+    await close(screen)
+    creations[0]!.reject(new Error('boom'))
+    await settled()
+    expect(screen.toast).toHaveBeenCalledTimes(1)
+    expect(screen.toast).toHaveBeenCalledWith({ message: 'Poste « Buvette » non créé : action impossible.', waitForAction: true })
+    create('Vestiaire')
+    creations[1]!.reject(new Error('boom'))
+    await settled()
+    expect(screen.toast).toHaveBeenCalledTimes(1)
+    expect(input(screen, 'Nom').closest('.ds-field')!.textContent).toContain('Action impossible.')
+  })
+
+  it('leaves « forbidden » to the shell', async () => {
+    const { screen, creations } = creating()
+    await close(screen)
+    creations[0]!.reject(new Error('forbidden'))
+    await settled()
+    expect(screen.toast).not.toHaveBeenCalled()
+  })
+
+  it('says which values could not be saved after closing', async () => {
+    const { screen, send, agree } = creating()
+    type(input(screen, 'Minimum'), '0')
+    type(input(screen, 'Lieu'), 'x'.repeat(121))
+    await close(screen)
+    await agree(withPosts(post('new', 'Buvette')))
+    expect(send).toHaveBeenCalledTimes(1)
+    expect((screen.toast as ReturnType<typeof vi.fn>).mock.calls.map(([o]) => o)).toEqual([
+      // In one toast: a second one would replace the first before it can be read.
+      {
+        message: "Minimum de « Buvette » non enregistré : le minimum doit être un nombre entier d'au moins 1."
+          + ' Lieu de « Buvette » non enregistré : le lieu ne doit pas dépasser 120 caractères.',
+        waitForAction: true,
+      },
+    ])
+  })
+
+  it('says it too when the server refuses the value', async () => {
+    const { screen, send, agree } = creating()
+    type(input(screen, 'Minimum'), '4')
+    await close(screen)
+    send.mockRejectedValueOnce(new Error('Post not found: new'))
+    await agree(withPosts(post('new', 'Buvette')))
+    await settled()
+    expect(screen.toast).toHaveBeenCalledWith({ message: "Minimum de « Buvette » non enregistré : cet élément n'existe plus.", waitForAction: true })
+  })
+})
+
 describe('CrewPlanningScreen: a pending « Annuler » and the toasts that follow it', () => {
   const settled = () => new Promise<void>(resolve => setTimeout(resolve, 0))
   const shownToast = (toaster: ParentNode) => toaster.querySelector('.ds-toast__message')?.textContent

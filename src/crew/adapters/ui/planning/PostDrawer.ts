@@ -1,7 +1,9 @@
+import type { ToastOptions } from '../../../../design-system/components/DsToaster'
 import type { CrewView, PostView, SlotView } from '../../../application/planning/CrewView'
 import { conflictingVolunteerId } from '../../../domain/errors/ConflictError'
 import { festivalDays } from '../../../../shared/edition/editionDays'
-import { el, field, neighbourRow, section, type Field } from '../../../../shared/ui/dom'
+import { withReason } from '../../../../shared/text/withReason'
+import { el, field, neighbourRow, section, shellToast, type Field } from '../../../../shared/ui/dom'
 import { rawRefusal, refusalMessage } from './refusals'
 import type { DeletionRequester } from './pendingDeletions'
 import { slotForm, validateSlotDraft, type SlotDraft, type SlotErrors, type SlotForm } from './slotForm'
@@ -12,9 +14,31 @@ export const HEADING_CHANGE = 'heading-change'
 /** Same bound as the Post aggregate. */
 const MAX_LOCATION = 120
 
+const MIN_REFUSED = "Le minimum doit être un nombre entier d'au moins 1."
+const LOCATION_REFUSED = 'Le lieu ne doit pas dépasser 120 caractères.'
+
 const CREATION_HINT = 'Le poste est créé dès que tu valides son nom. Tu pourras ensuite ajouter ses créneaux.'
 
 type Editing = { kind: 'new' } | { kind: 'slot'; slotId: string }
+
+/** What the fields hold, as typed. */
+interface Typed { name: string; min: string; location: string }
+
+/** A post being created: the server's agreement carries no id, a received state gives it. */
+interface Creation {
+  name: string
+  /** Ids that cannot be this post. */
+  known: ReadonlySet<string>
+  agreed: boolean
+  /** What was typed when the panel was left; null while it is shown. */
+  left: Typed | null
+}
+
+/** An integer ≥ 1, or null. */
+function parseMin(raw: string): number | null {
+  const value = Number(raw)
+  return raw.trim() !== '' && Number.isInteger(value) && value >= 1 ? value : null
+}
 
 const slotLabel = (slot: SlotView): string => `${slot.window.day} ${slot.window.startTime}–${slot.window.endTime}`
 
@@ -23,14 +47,22 @@ const slotLabel = (slot: SlotView): string => `${slot.window.day} ${slot.window.
  * slots (add, edit in place, delete), copy of another post's slots, deletion of the post. These last
  * three only show once the post exists.
  * Re-renders keep the open slot form and the focused control.
+ * Closed before a new post is there, it saves on that post what was typed since: it must get every state.
  */
 export class PostDrawer extends HTMLElement {
   send: (action: string, payload: unknown) => Promise<unknown> = () => Promise.reject(new Error('not connected'))
+  /** Injectable for tests; defaults to the shell's toaster. */
+  toast: (options: ToastOptions) => void = shellToast
   deletions?: DeletionRequester
 
   private currentView: CrewView | null = null
   private currentId: string | null = null
-  private adopting: { name: string; known: ReadonlySet<string> } | null = null
+  /** Every post id received so far: one hidden by a pending deletion, then restored, is not new. */
+  private readonly seen = new Set<string>()
+  /** The creation this panel follows. */
+  private creation: Creation | null = null
+  /** Every creation whose post has not shown up yet, oldest first. */
+  private awaited: Creation[] = []
   /** The rename not answered yet: leaving the field after Enter must not send it again. */
   private renaming: { name: string } | null = null
   /** The error under « Nom » is « Indique un nom. », not a refusal. */
@@ -58,8 +90,9 @@ export class PostDrawer extends HTMLElement {
   get postId(): string | null { return this.currentId }
 
   set postId(id: string | null) {
+    this.leaveCreation()
+    this.creation = null
     this.currentId = id
-    this.adopting = null
     this.renaming = null
     this.asksName = false
     this.editing = null
@@ -69,12 +102,20 @@ export class PostDrawer extends HTMLElement {
     this.refresh()
   }
 
+  /** To be set for every state, even while the panel is closed: a new post may be awaited. */
   set view(view: CrewView) {
     this.currentView = view
-    this.refresh(this.checkAdoption())
+    const adopted = this.checkAdoption()
+    for (const { id } of view.posts) this.seen.add(id)
+    if (this.isConnected) this.refresh(adopted)
+  }
+
+  disconnectedCallback(): void {
+    this.leaveCreation()
   }
 
   connectedCallback(): void {
+    if (this.creation) this.creation.left = null
     if (!this.content) this.build()
     this.refresh()
   }
@@ -94,6 +135,7 @@ export class PostDrawer extends HTMLElement {
     this.min = text('Minimum', 'number')
     this.min.control.value = '1'
     this.location = text('Lieu', 'text', 'Ex. Grande tente, côté scène')
+    this.location.control.disabled = true
     this.location.control.addEventListener('blur', () => this.saveLocation())
     this.name.control.addEventListener('blur', () => this.saveName())
     this.name.control.addEventListener('keydown', e => {
@@ -153,7 +195,7 @@ export class PostDrawer extends HTMLElement {
 
   /** As leaving the field, which says nothing about a new post left without a name. */
   private enterName(): void {
-    if (this.currentId === null && !this.adopting && this.name.control.value.trim() === '') {
+    if (this.currentId === null && !this.creation && this.name.control.value.trim() === '') {
       this.asksName = true
       return this.name.setError('Indique un nom.')
     }
@@ -164,7 +206,7 @@ export class PostDrawer extends HTMLElement {
     const name = this.name.control.value.trim()
     const post = this.post
     if (!post) {
-      if (!name || this.adopting || this.currentId !== null) return
+      if (!name || this.creation || this.currentId !== null) return
       this.create(name)
     } else if (name !== (this.renaming?.name ?? post.name)) {
       if (!name) return this.name.setError('Le nom est obligatoire.')
@@ -177,12 +219,8 @@ export class PostDrawer extends HTMLElement {
 
   /** The minimum typed, or null (and the field flagged) when it is not an integer ≥ 1. */
   private readMin(): number | null {
-    const raw = this.min.control.value.trim()
-    const value = Number(raw)
-    if (raw === '' || !Number.isInteger(value) || value < 1) {
-      this.min.setError("Le minimum doit être un nombre entier d'au moins 1.")
-      return null
-    }
+    const value = parseMin(this.min.control.value)
+    if (value === null) this.min.setError(MIN_REFUSED)
     return value
   }
 
@@ -190,41 +228,101 @@ export class PostDrawer extends HTMLElement {
     const minVolunteers = this.readMin()
     if (minVolunteers === null) return
     this.min.setError(null)
-    this.adopting = { name, known: new Set((this.currentView?.posts ?? []).map(p => p.id)) }
-    void this.run(this.name, this.send('CreatePost', { name, minVolunteers }))
-      .then(ok => { if (!ok) this.adopting = null; else if (this.checkAdoption()) this.refresh(true) })
+    const creation: Creation = { name, known: new Set(this.seen), agreed: false, left: null }
+    this.creation = creation
+    this.awaited.push(creation)
+    this.location.control.disabled = false
+    this.send('CreatePost', { name, minVolunteers }).then(
+      answer => this.agree(creation, answer),
+      err => this.refuseCreation(creation, refusalMessage(err)))
+  }
+
+  private agree(creation: Creation, answer: unknown): void {
+    creation.agreed = true
+    if (!creation.left) this.name.setError(null)
+    if ((answer as { duplicate?: boolean } | null)?.duplicate) {
+      // It had already run (connection lost before the answer): no state follows, the post is in one received since.
+      if (this.checkAdoption()) this.refresh(true)
+      return
+    }
+    // The state holding the post follows the agreement: a namesake already there, even since the command was sent, is not it.
+    creation.known = new Set(this.seen)
+  }
+
+  private refuseCreation(creation: Creation, reason: string | null): void {
+    this.awaited = this.awaited.filter(c => c !== creation)
+    if (this.creation === creation) this.creation = null
+    if (creation.left) this.tell(`Poste « ${creation.name} » non créé`, reason)
+    else this.name.setError(reason)
+  }
+
+  /** The panel is closed, or shows another post: what was typed waits for the created post. */
+  private leaveCreation(): void {
+    if (!this.creation) return
+    this.creation.left ??= { name: this.name.control.value, min: this.min.control.value, location: this.location.control.value }
   }
 
   /**
-   * The new post appears in a later view: take its id (a post that already had the name is not it), and save
-   * what was typed since; a field still focused is saved on blur. True when the post was just found.
+   * An agreed post appears in a state: same name, id unknown before; two of them, and neither is trusted.
+   * Saves what was typed since. True when it is the post shown: it takes its id, and a field still focused is saved on blur.
    */
   private checkAdoption(): boolean {
-    if (!this.adopting) return false
-    const { name, known } = this.adopting
-    const created = this.currentView?.posts.find(p => p.name === name && !known.has(p.id))
-    if (!created) return false
-    this.currentId = created.id
-    this.adopting = null
-    if (document.activeElement !== this.name.control) this.saveName()
-    if (document.activeElement !== this.min.control) this.saveMin()
-    return true
+    let shown = false
+    for (const creation of this.awaited.filter(c => c.agreed)) {
+      const [post, other] = (this.currentView?.posts ?? []).filter(p => p.name === creation.name && !creation.known.has(p.id))
+      if (!post || other) continue
+      this.awaited = this.awaited.filter(c => c !== creation)
+      if (creation.left) {
+        this.saveLeft(post, creation.left)
+        continue
+      }
+      this.currentId = post.id
+      this.creation = null
+      if (document.activeElement !== this.name.control) this.saveName()
+      if (document.activeElement !== this.min.control) this.saveMin()
+      if (document.activeElement !== this.location.control) this.saveLocation()
+      shown = true
+    }
+    return shown
+  }
+
+  /** Same checks as the fields; they are gone, so a refusal is said in a toast. */
+  private saveLeft(post: PostView, typed: Typed): void {
+    const outcome = (label: string) => `${label} de « ${post.name} » non enregistré`
+    const invalid: string[] = []
+    const save = (label: string, action: string, payload: object) => {
+      this.send(action, { postId: post.id, ...payload }).catch(err => this.tell(outcome(label), refusalMessage(err)))
+    }
+    const name = typed.name.trim()
+    const minVolunteers = parseMin(typed.min)
+    const location = typed.location.trim()
+    if (name && name !== post.name) save('Nom', 'UpdatePostName', { name })
+    if (minVolunteers === null) invalid.push(withReason(outcome('Minimum'), MIN_REFUSED))
+    else if (minVolunteers !== post.minVolunteers) save('Minimum', 'UpdatePostMinVolunteers', { minVolunteers })
+    if (location.length > MAX_LOCATION) invalid.push(withReason(outcome('Lieu'), LOCATION_REFUSED))
+    else if (location !== post.location) save('Lieu', 'UpdatePostLocation', { location })
+    // In one toast: a second one would replace the first before it can be read.
+    if (invalid.length > 0) this.toast({ message: invalid.join(' '), waitForAction: true })
+  }
+
+  /** `reason` is null for « forbidden », which the shell announces. */
+  private tell(outcome: string, reason: string | null): void {
+    if (reason !== null) this.toast({ message: withReason(outcome, reason), waitForAction: true })
   }
 
   private saveMin(): void {
     const post = this.post
-    if (!post) return
     const value = this.readMin()
     if (value === null) return
-    if (value === post.minVolunteers) return this.min.setError(null)
+    if (!post || value === post.minVolunteers) return this.min.setError(null)
     void this.run(this.min, this.send('UpdatePostMinVolunteers', { postId: post.id, minVolunteers: value }))
   }
 
   private saveLocation(): void {
     const post = this.post
     const location = this.location.control.value.trim()
-    if (!post || location === post.location) return
-    if (location.length > MAX_LOCATION) return this.location.setError('Le lieu ne doit pas dépasser 120 caractères.')
+    if (location.length > MAX_LOCATION) return this.location.setError(LOCATION_REFUSED)
+    if (!post || location === post.location) return this.location.setError(null)
     void this.run(this.location, this.send('UpdatePostLocation', { postId: post.id, location }))
   }
 
@@ -406,7 +504,7 @@ export class PostDrawer extends HTMLElement {
     }
     const exists = post !== null
     if (exists) this.name.removeHint()
-    this.location.control.disabled = !exists
+    if (exists) this.location.control.disabled = false
     for (const part of this.existingOnly) part.hidden = !exists
     this.renderCopy()
     this.renderSlots()

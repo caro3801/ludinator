@@ -367,8 +367,8 @@ export class CrewPlanningScreen extends HTMLElement {
     this.days = knownDays(view, this.days)
     this.syncVueHeader(view)
     const filters = this.filters
-    // Only the drawer shown in the ds-drawer: a closed one must not rename the drawer (I1).
-    if (this.postDrawer?.isConnected) this.postDrawer.view = view
+    // Even closed: a new post may be awaited (it renders, and names the drawer, only when shown).
+    if (this.postDrawer) this.postDrawer.view = view
     this.bar.setState({ view, filters, vue: this.vue, sort: this.sort })
     // One render per update; the lists not shown are detached and skip it.
     const state = { view, filters, readonly: this.isReadonly }
@@ -509,6 +509,7 @@ export class CrewPlanningScreen extends HTMLElement {
     if (this.postDrawer) return this.postDrawer
     const postDrawer = document.createElement('post-drawer')
     postDrawer.send = (action, payload) => this.send(action, payload)
+    postDrawer.toast = o => this.toast(o)
     postDrawer.deletions = {
       request: (item, message, refused) => {
         this.deletions.request(item, message, refused)
