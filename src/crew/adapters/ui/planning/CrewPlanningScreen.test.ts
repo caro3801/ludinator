@@ -164,8 +164,7 @@ describe('CrewPlanningScreen', () => {
     expect(listRenders).toHaveBeenCalledTimes(1)
     expect(todoRenders).toHaveBeenCalledTimes(1)
     showVolunteersView(screen)
-    const rows = screen.querySelector('volunteers-view-list')!.firstElementChild!
-    const rowRenders = vi.spyOn(rows, 'replaceChildren')
+    const rowRenders = vi.spyOn(screen.querySelector('volunteers-view-list')!, 'replaceChildren')
     screen.view = { ...fixtureA }
     expect(rowRenders).toHaveBeenCalledTimes(1)
   })
@@ -323,17 +322,20 @@ describe('CrewPlanningScreen', () => {
     expect(screen.querySelector('posts-view-list')!.className).toBe('ds-sections ds-sections--nested')
   })
 
-  it('titles the section after the view, with « + Nouveau poste » in Postes only, on the same nodes', () => {
+  it('titles the section after the view, with one action at a time, on the same nodes', () => {
     const { screen } = mount()
     const bar = screen.querySelector('planning-filters-bar')!
     const title = bar.parentElement!.querySelector('h2')!
     const add = button(screen, '+ Nouveau poste')
+    const addVolunteers = button(screen, '+ Ajouter des bénévoles')
     const seen = (['posts', 'volunteers', 'deroule', 'posts'] as const).map(vue => {
       showVue(screen, vue)
       screen.view = { ...fixtureA }
-      return [title.textContent, add.hidden]
+      return [title.textContent, add.hidden, addVolunteers.hidden]
     })
-    expect(seen).toEqual([['Postes (3 sur 5)', false], ['Bénévoles (6)', true], ['Déroulé', true], ['Postes (3 sur 5)', false]])
+    expect(seen).toEqual([
+      ['Postes (3 sur 5)', false, true], ['Bénévoles (6)', true, false], ['Déroulé', true, true], ['Postes (3 sur 5)', false, true],
+    ])
     expect(title.isConnected && add.isConnected && bar.isConnected).toBe(true)
   })
 
@@ -782,20 +784,12 @@ describe('CrewPlanningScreen', () => {
       expect(drawerOf(screen).getAttribute('heading')).toBe('Bar')
     })
 
-    it('read-only: no add zone and no clickable row', () => {
+    it('read-only: no add button and no clickable row', () => {
       const { screen } = mount(fixtureA, true)
       showVolunteers(screen)
       expect(screen.querySelector('volunteers-view-list button')).toBeNull()
+      expect(shownButtons(screen)).not.toContain('+ Ajouter des bénévoles')
       expect(screen.querySelector('ds-drawer')).toBeNull()
-    })
-
-    it('chain add sends through the screen', () => {
-      const { screen, send } = mount()
-      showVolunteers(screen)
-      const input = screen.querySelector<HTMLInputElement>('[data-key="add-volunteer"]')!
-      input.value = 'Léa2'
-      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
-      expect(send).toHaveBeenCalledWith('CreateVolunteer', { name: 'Léa2' })
     })
 
     it('deletion: closes the drawer, hides the volunteer, sends DeleteVolunteer when the toast closes', () => {
@@ -825,7 +819,7 @@ describe('CrewPlanningScreen', () => {
       expect(row(screen, 'karim')).not.toBeNull()
     })
 
-    it('returns the focus to the volunteer row on close, else to the add field', () => {
+    it('returns the focus to the volunteer row on close, else to « + Ajouter des bénévoles »', () => {
       const { screen } = mount()
       showVolunteers(screen)
       const old = row(screen, 'tom')!
@@ -838,7 +832,7 @@ describe('CrewPlanningScreen', () => {
       row(screen, 'tom')!.click()
       screen.view = { ...fixtureA, volunteers: fixtureA.volunteers.filter(v => v.id !== 'tom') }
       drawerOf(screen).close()
-      expect(document.activeElement).toBe(screen.querySelector('[data-key="add-volunteer"]'))
+      expect(document.activeElement).toBe(button(screen, '+ Ajouter des bénévoles'))
     })
 
     it('has no axe violation, no style attribute, no Bootstrap class', async () => {
@@ -850,6 +844,144 @@ describe('CrewPlanningScreen', () => {
       expect(screen.querySelectorAll('[style]')).toHaveLength(0)
     })
   })
+  describe('add volunteers panel', () => {
+    const toastOf = (screen: CrewPlanningScreen) => screen.toast as unknown as ReturnType<typeof vi.fn>
+    const lastToast = (screen: CrewPlanningScreen) => toastOf(screen).mock.calls.at(-1)![0] as ToastOptions
+    const drawerOf = (screen: ParentNode) => screen.querySelector('ds-drawer') as HTMLElement & { close(): void }
+    const isOpen = (screen: ParentNode) => screen.querySelector('ds-drawer dialog')?.hasAttribute('open') ?? false
+    const heading = (screen: ParentNode) => drawerOf(screen).getAttribute('heading')
+    const addButton = (screen: ParentNode) => button(screen, '+ Ajouter des bénévoles')
+    const row = (screen: ParentNode, id: string) => screen.querySelector<HTMLElement>(`volunteers-view-list [data-key="volunteer:${id}"]`)
+    const nameField = (screen: ParentNode) => screen.querySelector<HTMLInputElement>('add-volunteers-drawer input')!
+    const settled = () => new Promise<void>(resolve => setTimeout(resolve, 0))
+    const withZoe: CrewView = { ...fixtureA, volunteers: [...fixtureA.volunteers, { id: 'zoe', name: 'Zoé' }] }
+
+    function openPanel(view: CrewView = fixtureA) {
+      const mounted = mount(view)
+      showVolunteersView(mounted.screen)
+      addButton(mounted.screen).focus()
+      addButton(mounted.screen).click()
+      return mounted
+    }
+    async function addZoe(screen: CrewPlanningScreen) {
+      nameField(screen).value = 'Zoé'
+      button(drawerOf(screen), 'Ajouter').click()
+      await settled()
+    }
+
+    it('opens from the header of Bénévoles, with the focus in the name', () => {
+      const { screen } = openPanel()
+      const add = addButton(screen)
+      expect([add.dataset.key, add.className]).toEqual(['add-volunteer', 'ds-button ds-button--secondary'])
+      expect(add.closest('.ds-section__actions')).toBe(button(screen, '+ Nouveau poste').closest('.ds-section__actions'))
+      expect(heading(screen)).toBe('Ajouter des bénévoles')
+      expect(isOpen(screen)).toBe(true)
+      expect(screen.querySelector('.ds-drawer__body > add-volunteers-drawer')).not.toBeNull()
+      expect(document.activeElement).toBe(nameField(screen))
+    })
+
+    it('is the way in when there is nobody yet', () => {
+      const { screen } = openPanel({ ...fixtureA, volunteers: [], schedule: null })
+      expect(screen.querySelector('volunteers-view-list')!.textContent).toBe("Aucun bénévole pour l'instant.")
+      expect(isOpen(screen)).toBe(true)
+    })
+
+    it('sends through the screen, and keeps the typed text after closing; the focus goes back to the button', () => {
+      const { screen, send } = openPanel()
+      nameField(screen).value = 'Zoé'
+      button(drawerOf(screen), 'Ajouter').click()
+      expect(send).toHaveBeenCalledWith('CreateVolunteer', { name: 'Zoé' })
+      nameField(screen).value = 'An'
+      screen.view = { ...fixtureA }
+      drawerOf(screen).close()
+      expect(document.activeElement).toBe(addButton(screen))
+      screen.view = { ...fixtureA }
+      addButton(screen).click()
+      expect(nameField(screen).value).toBe('An')
+    })
+
+    it('« Voir la fiche » shows the sheet in the same drawer; closing gives the focus to the row', async () => {
+      const { screen } = openPanel()
+      const drawer = drawerOf(screen)
+      await addZoe(screen)
+      screen.view = withZoe
+      lastToast(screen).onAction!()
+      await settled()
+      expect(screen.querySelectorAll('ds-drawer')).toHaveLength(1)
+      expect(drawerOf(screen)).toBe(drawer)
+      expect(isOpen(screen)).toBe(true)
+      expect(heading(screen)).toBe('Zoé')
+      expect([...screen.querySelector('.ds-drawer__body')!.children].map(c => c.localName)).toEqual(['volunteer-drawer'])
+      drawer.close()
+      expect(document.activeElement).toBe(row(screen, 'zoe'))
+    })
+
+    it('« Voir la fiche » clicked before the state: the sheet opens when the person arrives', async () => {
+      const { screen } = openPanel()
+      await addZoe(screen)
+      lastToast(screen).onAction!()
+      expect(heading(screen)).toBe('Ajouter des bénévoles')
+      screen.view = withZoe
+      expect(heading(screen)).toBe('Zoé')
+    })
+
+    it('« Voir la fiche » after closing, from another view: the sheet opens, then the focus goes to that view', async () => {
+      const { screen } = openPanel()
+      await addZoe(screen)
+      screen.view = withZoe
+      drawerOf(screen).close()
+      showVue(screen, 'posts')
+      lastToast(screen).onAction!()
+      expect(isOpen(screen)).toBe(true)
+      expect(heading(screen)).toBe('Zoé')
+      drawerOf(screen).close()
+      expect(document.activeElement).toBe(button(screen, '+ Nouveau poste'))
+    })
+
+    it('« Voir la fiche » over the sheet of someone else shows the right name in the field', async () => {
+      const { screen, send } = openPanel()
+      await addZoe(screen)
+      screen.view = withZoe
+      drawerOf(screen).close()
+      row(screen, 'karim')!.click()
+      screen.querySelector<HTMLInputElement>('volunteer-drawer input')!.focus()
+      lastToast(screen).onAction!()
+      expect(screen.querySelector<HTMLInputElement>('volunteer-drawer input')!.value).toBe('Zoé')
+      expect(send).toHaveBeenCalledTimes(1)
+    })
+
+    it('« Voir la fiche » opens nothing in read-only, nor for someone deleted since', async () => {
+      const { screen } = openPanel()
+      await addZoe(screen)
+      screen.view = withZoe
+      drawerOf(screen).close()
+      screen.readonly = true
+      lastToast(screen).onAction!()
+      expect(isOpen(screen)).toBe(false)
+      screen.readonly = false
+      screen.view = { ...fixtureA }
+      lastToast(screen).onAction!()
+      expect(isOpen(screen)).toBe(false)
+    })
+
+    it('never gives the focus to a hidden « + Ajouter des bénévoles »', () => {
+      const { screen } = mount()
+      showVolunteersView(screen)
+      row(screen, 'karim')!.click()
+      const focused = vi.spyOn(addButton(screen), 'focus')
+      screen.readonly = true
+      drawerOf(screen).close()
+      expect(focused).not.toHaveBeenCalled()
+    })
+
+    it('has no axe violation, no style attribute', async () => {
+      const { screen } = openPanel()
+      const res = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })
+      expect(res.violations).toEqual([])
+      expect(screen.querySelectorAll('[style]')).toHaveLength(0)
+    })
+  })
+
   describe('déroulé and statistiques', () => {
     const drawerOf = (screen: ParentNode) => screen.querySelector('ds-drawer') as HTMLElement & { close(): void }
     const showDeroule = (screen: ParentNode) => {

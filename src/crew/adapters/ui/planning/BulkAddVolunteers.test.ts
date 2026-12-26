@@ -62,6 +62,16 @@ describe('BulkAddVolunteers', () => {
     expect(status(panel).textContent).toBe('1 nouveau, 1 déjà présent')
   })
 
+  it('leaves an unchanged preview alone when a state arrives: nothing to announce again', () => {
+    const { panel } = mount()
+    paste(panel, 'Léa\nTom')
+    const update = vi.spyOn(status(panel), 'replaceChildren')
+    panel.existingNames = ['Ana']
+    expect(update).not.toHaveBeenCalled()
+    panel.existingNames = ['Ana', 'Tom']
+    expect(status(panel).textContent).toBe('1 nouveau, 1 déjà présent')
+  })
+
   it('sends one CreateVolunteer per name, in order, then clears and toasts', async () => {
     const { panel, send, toast } = mount()
     paste(panel, 'Léa\n\n  léa \nTom')
@@ -69,16 +79,16 @@ describe('BulkAddVolunteers', () => {
     await flush()
     expect(send.mock.calls).toEqual([['CreateVolunteer', { name: 'Léa' }], ['CreateVolunteer', { name: 'Tom' }]])
     expect(area(panel).value).toBe('')
-    expect(toast).toHaveBeenCalledWith({ message: '2 bénévoles ajoutés' })
+    expect(toast).toHaveBeenCalledWith({ message: '2 bénévoles ajouté·es' })
     expect(status(panel).textContent).toBe('Rien à ajouter')
   })
 
-  it('toasts « 1 bénévole ajouté » for one name', async () => {
+  it('toasts « 1 bénévole ajouté·e » for one name', async () => {
     const { panel, toast } = mount()
     paste(panel, 'Léa')
     ;(submit(panel) as HTMLButtonElement).click()
     await flush()
-    expect(toast).toHaveBeenCalledWith({ message: '1 bénévole ajouté' })
+    expect(toast).toHaveBeenCalledWith({ message: '1 bénévole ajouté·e' })
   })
 
   it('awaits each command before sending the next', async () => {
@@ -106,7 +116,7 @@ describe('BulkAddVolunteers', () => {
     await flush()
     expect(send).toHaveBeenCalledTimes(2)
     expect(area(panel).value).toBe('B\nC')
-    expect(toast).toHaveBeenCalledWith({ message: '1 sur 3 ajoutés' })
+    expect(toast).toHaveBeenCalledWith({ message: '1 sur 3 ajouté·es' })
     expect(panel.querySelector('.ds-field__error')!.textContent).toContain('Un bénévole avec le nom "X" existe déjà.')
     expect(status(panel).textContent).toBe('2 nouveaux')
   })
@@ -140,7 +150,7 @@ describe('BulkAddVolunteers', () => {
       await flush()
       expect(send.mock.calls).toEqual([['CreateVolunteer', { name: 'Léa' }], ['CreateVolunteer', { name: 'Tom' }]])
       expect(area(panel).value).toBe(LONG)
-      expect(toast).toHaveBeenCalledWith({ message: '2 bénévoles ajoutés' })
+      expect(toast).toHaveBeenCalledWith({ message: '2 bénévoles ajouté·es' })
       expect(lines(panel)).toEqual(['1 nom trop long.', `Ligne 1 : ${TOO_LONG}`])
     })
 

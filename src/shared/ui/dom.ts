@@ -33,13 +33,18 @@ export interface Field<C extends FieldControl = FieldControl> {
   setError(message: string | null): void
 }
 
-/** A design-system field: label, control, optional hint, and its single permanent error region. */
-export function field<C extends FieldControl>(label: string, control: C, hint?: string): Field<C> {
+/** A control and its button on one row, inside a field, between the label and the error. */
+export function fieldRow(control: FieldControl, button: HTMLButtonElement): HTMLElement {
+  return el('div', 'ds-field__row', control, button)
+}
+
+/** A design-system field: label, control (with its button, if any), optional hint, and its single permanent error region. */
+export function field<C extends FieldControl>(label: string, control: C, hint?: string, button?: HTMLButtonElement): Field<C> {
   const id = `ds-f-${nextFieldId++}`
   control.id = id
   control.classList.add('ds-field__input')
   const describedBy: string[] = []
-  const children: HTMLElement[] = [el('label', 'ds-field__label', label), control]
+  const children: HTMLElement[] = [el('label', 'ds-field__label', label), button ? fieldRow(control, button) : control]
   ;(children[0] as HTMLLabelElement).htmlFor = id
   if (hint) {
     const p = el('p', 'ds-field__hint', hint)

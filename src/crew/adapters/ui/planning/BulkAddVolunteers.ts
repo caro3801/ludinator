@@ -56,8 +56,12 @@ export class BulkAddVolunteers extends HTMLElement {
     if (!this.area) return
     const parsed = parseVolunteerList(this.area.control.value, this.names)
     // Each line ends with a full stop so screen readers pause between them (the <br> alone gives no pause).
-    this.preview!.replaceChildren(parsed.tooLong.length > 0 ? `${parsed.summary}.` : parsed.summary,
-      ...parsed.tooLong.flatMap(({ line }) => [el('br'), `Ligne ${line} : ${VOLUNTEER_NAME_TOO_LONG}`]))
+    const lines = [parsed.tooLong.length > 0 ? `${parsed.summary}.` : parsed.summary,
+      ...parsed.tooLong.map(({ line }) => `Ligne ${line} : ${VOLUNTEER_NAME_TOO_LONG}`)]
+    // Every received state comes here: the same text again must not be announced again.
+    if (this.preview!.textContent !== lines.join('')) {
+      this.preview!.replaceChildren(...lines.flatMap((line, i) => i === 0 ? [line] : [el('br'), line]))
+    }
     this.submitButton!.textContent = addLabel(parsed.toCreate.length)
     this.submitButton!.disabled = this.sending || parsed.toCreate.length === 0
   }
@@ -84,11 +88,11 @@ export class BulkAddVolunteers extends HTMLElement {
     if (added === toCreate.length) {
       area.control.value = kept.join('\n')
       area.setError(null)
-      this.toast({ message: `${added} ${added === 1 ? 'bénévole ajouté' : 'bénévoles ajoutés'}` })
+      this.toast({ message: `${added} ${added === 1 ? 'bénévole ajouté·e' : 'bénévoles ajouté·es'}` })
     } else {
       area.control.value = [...toCreate.slice(added), ...kept].join('\n')
       area.setError(refusalMessage(failure))
-      this.toast({ message: `${added} sur ${toCreate.length} ajoutés` })
+      this.toast({ message: `${added} sur ${toCreate.length} ajouté·es` })
     }
     this.refresh()
     area.control.focus()

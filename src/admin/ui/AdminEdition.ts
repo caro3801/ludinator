@@ -1,6 +1,7 @@
 import type { WsClient } from '../../client/WsClient'
 import { frenchDateLabel } from '../../shared/edition/editionDays'
 import { CURRENT_EDITION } from '../../shared/edition'
+import { fieldRow } from '../../shared/ui/dom'
 import type { NotifyWithAction } from './AdminAccounts'
 
 const FORBIDDEN = 'forbidden'
@@ -97,7 +98,7 @@ export class AdminEdition extends HTMLElement {
     const add = el('button', 'ds-button ds-button--primary', 'Ajouter le jour')
     add.type = 'button'
     add.addEventListener('click', () => void this.add())
-    const field = el('div', 'ds-field', label, el('div', 'ds-field__row', input, add), error)
+    const field = el('div', 'ds-field', label, fieldRow(input, add), error)
 
     const content = el('div', 'ds-stack', el('p', undefined, CURRENT_EDITION.label), this.list, field)
     const section = el('section', 'ds-section', heading, content)

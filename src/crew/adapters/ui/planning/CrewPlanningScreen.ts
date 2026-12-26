@@ -21,6 +21,8 @@ import type { PostsViewList } from './PostsViewList'
 import './PostsViewList'
 import type { VolunteersViewList } from './VolunteersViewList'
 import './VolunteersViewList'
+import { VIEW_VOLUNTEER, type AddVolunteersDrawer } from './AddVolunteersDrawer'
+import './AddVolunteersDrawer'
 import type { VolunteerDrawer } from './VolunteerDrawer'
 import './VolunteerDrawer'
 import type { DerouleView } from './DerouleView'
@@ -98,11 +100,14 @@ export class CrewPlanningScreen extends HTMLElement {
   private vueSection?: HTMLElement
   private vueTitle?: HTMLElement
   private addPost?: HTMLButtonElement
+  private addVolunteers?: HTMLButtonElement
   private vuePane?: HTMLElement
   private drawer?: DsDrawer
   private postDrawer?: PostDrawer
   private assignDrawer?: AssignDrawer
   private volunteerDrawer?: VolunteerDrawer
+  /** Kept with its typed text while closed; it follows every state to find the people it added. */
+  private addVolunteersDrawer?: AddVolunteersDrawer
   /** Where the focus goes when the drawer closes: the opener, then each fallback that still exists. */
   private focusKeys: string[] = []
   private readonly deletions = new PendingDeletions({
@@ -213,9 +218,14 @@ export class CrewPlanningScreen extends HTMLElement {
       this.openAssign((e as CustomEvent<{ slotId: string }>).detail.slotId)
     })
     this.volunteersList = document.createElement('volunteers-view-list')
-    this.volunteersList.send = (action, payload) => this.send(action, payload)
-    this.volunteersList.toast = o => this.toast(o)
     this.volunteersList.addEventListener('open-volunteer', e => {
+      if (this.isReadonly) return
+      this.openVolunteer((e as CustomEvent<{ volunteerId: string }>).detail.volunteerId)
+    })
+    this.addVolunteersDrawer = document.createElement('add-volunteers-drawer')
+    this.addVolunteersDrawer.send = (action, payload) => this.send(action, payload)
+    this.addVolunteersDrawer.toast = o => this.toast(o)
+    this.addVolunteersDrawer.addEventListener(VIEW_VOLUNTEER, e => {
       if (this.isReadonly) return
       this.openVolunteer((e as CustomEvent<{ volunteerId: string }>).detail.volunteerId)
     })
@@ -239,7 +249,7 @@ export class CrewPlanningScreen extends HTMLElement {
     this.showVue()
   }
 
-  /** The section of the active view, built once: only its title, its button's visibility and the view change. */
+  /** The section of the active view, built once: only its title, its buttons' visibility and the view change. */
   private buildVueSection(bar: PlanningFiltersBar, vuePane: HTMLElement): HTMLElement {
     const title = el('h2')
     title.id = 'planning-vue-title'
@@ -250,7 +260,12 @@ export class CrewPlanningScreen extends HTMLElement {
     add.addEventListener('click', () =>
       add.dispatchEvent(new CustomEvent('open-post', { detail: { postId: null }, bubbles: true })))
     this.addPost = add
-    const header = el('div', 'ds-section__header', el('div', 'ds-section__heading', title), el('div', 'ds-section__actions', add))
+    const addVolunteers = el('button', 'ds-button ds-button--secondary', '+ Ajouter des bénévoles')
+    addVolunteers.type = 'button'
+    addVolunteers.dataset.key = 'add-volunteer'
+    addVolunteers.addEventListener('click', () => this.openAddVolunteers())
+    this.addVolunteers = addVolunteers
+    const header = el('div', 'ds-section__header', el('div', 'ds-section__heading', title), el('div', 'ds-section__actions', add, addVolunteers))
     const section = el('section', 'ds-section', header, this.countStatus, bar, vuePane)
     section.setAttribute('aria-labelledby', title.id)
     section.addEventListener(CLEAR_FILTERS, () => this.clearFilters())
@@ -264,13 +279,15 @@ export class CrewPlanningScreen extends HTMLElement {
 
   /** `view`: the state without the pending deletions, null before the first one. */
   private syncVueHeader(view: CrewView | null): void {
-    if (!this.vueTitle || !this.addPost) return
+    if (!this.vueTitle || !this.addPost || !this.addVolunteers) return
     this.count = view && countOf(this.vue, view, this.filters)
     const label = VUE_LABELS[this.vue]
     this.vueTitle.replaceChildren(...(this.count && this.vue !== 'deroule'
       ? [`${label} `, el('span', 'ds-section__count', countTitle(this.count))]
       : [label]))
-    this.addPost.hidden = this.vue !== 'posts' || this.isReadonly || !this.currentView
+    const editable = !this.isReadonly && this.currentView !== null
+    this.addPost.hidden = this.vue !== 'posts' || !editable
+    this.addVolunteers.hidden = this.vue !== 'volunteers' || !editable
   }
 
   /** After a search or filter change only: a state received from someone else must not talk over the user. */
@@ -365,6 +382,8 @@ export class CrewPlanningScreen extends HTMLElement {
     // Even closed: a pending « Annuler » waits for the view holding the assignment (it renders only when shown).
     if (this.assignDrawer) this.assignDrawer.view = view
     this.noticeSlot.replaceChildren(...(view.editionDays.length === 0 && !this.isReadonly ? [this.daysNotice()] : []))
+    // Last: a « Voir la fiche » waiting for this state opens the sheet.
+    if (this.addVolunteersDrawer) this.addVolunteersDrawer.view = view
   }
 
   private openPost(postId: string | null): void {
@@ -396,22 +415,40 @@ export class CrewPlanningScreen extends HTMLElement {
     drawer.open(this.byKey(this.focusKeys[0]) ?? undefined)
   }
 
+  private openAddVolunteers(): void {
+    if (!this.addVolunteersDrawer) return
+    const drawer = this.ensureDrawer()
+    this.focusKeys = ['add-volunteer']
+    drawer.body.replaceChildren(this.addVolunteersDrawer)
+    drawer.setAttribute('heading', 'Ajouter des bénévoles')
+    drawer.open(this.addVolunteers)
+    this.addVolunteersDrawer.focusName()
+  }
+
+  /** From a row, or from the « Voir la fiche » of a toast: then in any view, over an open drawer, or too late. */
   private openVolunteer(volunteerId: string): void {
     const raw = this.currentView
     if (!raw || !this.volunteersList) return
+    const view = withoutPending(raw, this.deletions)
+    if (!view.volunteers.some(v => v.id === volunteerId)) return
     const drawer = this.ensureDrawer()
+    // Closed first: what was being edited is saved on blur, and the drawer is announced again with its new title.
+    drawer.close()
     const volunteerDrawer = this.ensureVolunteerDrawer()
-    this.focusKeys = [`volunteer:${volunteerId}`, 'add-volunteer']
+    // The row and its button exist in Bénévoles only; the other keys are for the other views.
+    this.focusKeys = [`volunteer:${volunteerId}`, 'add-volunteer', 'add-post', 'deroule:first-day', 'deroule:view']
     drawer.body.replaceChildren(volunteerDrawer)
     volunteerDrawer.volunteerId = volunteerId
-    volunteerDrawer.view = withoutPending(raw, this.deletions)
+    volunteerDrawer.view = view
     drawer.open(this.byKey(this.focusKeys[0]) ?? undefined)
   }
 
-  /** The current element with this `data-key`, in the section header or whichever list holds it; never a hidden one. */
+  /** The current element with this `data-key`, in the section header or the list shown; never a hidden one. */
   private byKey(key: string): HTMLElement | null {
-    if (key === this.addPost?.dataset.key) return this.addPost.hidden ? null : this.addPost
-    return this.postsList?.byKey(key) ?? this.volunteersList?.byKey(key) ?? this.derouleView?.byKey(key) ?? null
+    const found = [this.addPost, this.addVolunteers].find(b => b?.dataset.key === key)
+      ?? this.postsList?.byKey(key) ?? this.volunteersList?.byKey(key) ?? this.derouleView?.byKey(key)
+    // A list not shown is detached but keeps its last rows.
+    return found?.isConnected && !found.closest('[hidden]') ? found : null
   }
 
   private ensureDrawer(): DsDrawer {
@@ -422,6 +459,7 @@ export class CrewPlanningScreen extends HTMLElement {
       this.postDrawer?.remove()
       this.assignDrawer?.remove()
       this.volunteerDrawer?.remove()
+      this.addVolunteersDrawer?.remove()
       const target = this.focusKeys.map(k => this.byKey(k)).find(e => e)
       if (target && document.activeElement !== target) target.focus()
     })
