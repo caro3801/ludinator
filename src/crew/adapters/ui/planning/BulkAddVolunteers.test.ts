@@ -30,6 +30,10 @@ function paste(p: ParentNode, text: string) {
 afterEach(() => document.body.replaceChildren())
 
 describe('BulkAddVolunteers', () => {
+  it('stacks its content with the design-system gap', () => {
+    expect(mount().panel.classList.contains('ds-stack')).toBe(true)
+  })
+
   it('has a labelled textarea, a permanent status and a disabled button when empty', () => {
     const { panel } = mount()
     const label = panel.querySelector('label')!

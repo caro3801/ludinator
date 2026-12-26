@@ -36,6 +36,12 @@ function enter(input: HTMLInputElement) {
 afterEach(() => document.body.replaceChildren())
 
 describe('VolunteersViewList', () => {
+  it('stacks its content with the design-system gap', () => {
+    const { list } = mount()
+    expect(list.classList.contains('ds-stack')).toBe(true)
+    expect(addButton(list).parentElement!.classList.contains('ds-stack')).toBe(true)
+  })
+
   it('lists one button row per volunteer: name, hours and presence', () => {
     const { list } = mount()
     const karim = list.byKey('volunteer:karim')!

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { validateSlotDraft } from './slotForm'
+import { slotForm, validateSlotDraft } from './slotForm'
 
 describe('validateSlotDraft', () => {
   it('accepts a complete slot', () => {
@@ -25,5 +25,21 @@ describe('validateSlotDraft', () => {
     expect(validateSlotDraft({ day: 'samedi', startTime: '12:00', endTime: '12:00' })).toEqual({
       endTime: "L'heure de fin doit suivre l'heure de début.",
     })
+  })
+})
+
+describe('slotForm', () => {
+  it('stacks its content with the design-system gap', () => {
+    const { root } = slotForm({
+      days: [{ name: 'samedi', date: '2026-07-04' }],
+      draft: { day: 'samedi', startTime: '09:00', endTime: '12:00' },
+      errors: {},
+      submitLabel: 'Ajouter',
+      onSubmit: () => {},
+      onCancel: () => {},
+    })
+    expect(root.classList.contains('ds-stack')).toBe(true)
+    const cancel = [...root.querySelectorAll('button')].find(b => b.textContent === 'Annuler')!
+    expect(cancel.parentElement!.classList.contains('ds-actions')).toBe(true)
   })
 })

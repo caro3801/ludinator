@@ -135,6 +135,7 @@ export class CrewPlanningScreen extends HTMLElement {
   private readonly onPageHide = (): void => this.deletions.commitAll()
 
   connectedCallback(): void {
+    this.classList.add('ds-stack')
     if (!this.planningPane) this.build()
     // Leaving the page (link, tab switch to Fest, reload) must not silently cancel a pending deletion.
     window.addEventListener('pagehide', this.onPageHide)
@@ -192,7 +193,7 @@ export class CrewPlanningScreen extends HTMLElement {
     this.vuePane = el('div')
 
     this.minePane = el('div')
-    this.planningPane = el('div', undefined, vue, this.noticeSlot, this.bar, this.vuePane)
+    this.planningPane = el('div', 'ds-stack', vue, this.noticeSlot, this.bar, this.vuePane)
     this.statsPane = el('div', undefined, this.statsView)
     // The page's h1: the shell has none, and the « Crew » segmented control only names itself.
     this.replaceChildren(el('h1', 'ds-visually-hidden', 'Crew'), crew, this.minePane, this.planningPane, this.statsPane)

@@ -47,6 +47,15 @@ const titles = (root: ParentNode) => [...root.querySelectorAll('.ds-list__title'
 afterEach(() => document.body.replaceChildren())
 
 describe('AssignDrawer', () => {
+  it('stacks its content with the design-system gap', () => {
+    const { drawer } = mount()
+    expect(drawer.classList.contains('ds-stack')).toBe(true)
+    button(drawer, 'Affecter Paul quand même').click()
+    const actions = button(drawer, 'Annuler').parentElement!
+    expect(actions.classList.contains('ds-actions')).toBe(true)
+    expect(actions.parentElement!.classList.contains('ds-stack')).toBe(true)
+  })
+
   it('announces its heading and summarises who is there and what is missing', () => {
     const heading = vi.fn()
     const { drawer } = mount()

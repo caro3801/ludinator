@@ -13,6 +13,10 @@ function mount(): OpenSlotsDrawer {
 afterEach(() => document.body.replaceChildren())
 
 describe('OpenSlotsDrawer', () => {
+  it('stacks its content with the design-system gap', () => {
+    expect(mount().classList.contains('ds-stack')).toBe(true)
+  })
+
   it('says when everything is full', () => {
     const d = mount()
     d.slots = []

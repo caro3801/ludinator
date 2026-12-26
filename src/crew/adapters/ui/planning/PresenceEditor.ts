@@ -46,6 +46,7 @@ export class PresenceEditor extends HTMLElement {
   }
 
   connectedCallback(): void {
+    this.classList.add('ds-stack')
     this.render()
   }
 
@@ -87,7 +88,7 @@ export class PresenceEditor extends HTMLElement {
     })
     const children: HTMLElement[] = [seg]
     if (this.modeOf(day) === 'range') children.push(this.rangeFields(day))
-    const group = el('div', undefined, ...children)
+    const group = el('div', 'ds-stack', ...children)
     group.setAttribute('role', 'group')
     group.setAttribute('aria-label', day)
     return group
@@ -109,7 +110,7 @@ export class PresenceEditor extends HTMLElement {
     if (error) to.setError(error)
     const commit = () => this.commitRange(day, from.control.value, to.control.value, to)
     for (const control of [from.control, to.control]) control.addEventListener('change', commit)
-    return el('div', undefined, from.root, to.root)
+    return el('div', 'ds-stack', from.root, to.root)
   }
 
   private choose(day: string, kind: Presence['kind']): void {

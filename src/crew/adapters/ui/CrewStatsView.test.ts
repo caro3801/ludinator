@@ -19,6 +19,10 @@ const text = (n: Element) => [...n.querySelectorAll('.ds-list__title, .ds-list__
 afterEach(() => document.body.replaceChildren())
 
 describe('CrewStatsView', () => {
+  it('stacks its content with the design-system gap', () => {
+    expect(mount().classList.contains('ds-stack')).toBe(true)
+  })
+
   it('has the two sections', () => {
     const el = mount()
     expect([...el.querySelectorAll('h2')].map(h => h.textContent)).toEqual(['Heures par bénévole', 'Remplissage des postes'])

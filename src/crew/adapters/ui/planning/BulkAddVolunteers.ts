@@ -28,6 +28,7 @@ export class BulkAddVolunteers extends HTMLElement {
   }
 
   connectedCallback(): void {
+    this.classList.add('ds-stack')
     if (!this.area) this.build()
   }
 

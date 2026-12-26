@@ -57,6 +57,7 @@ export class AssignDrawer extends HTMLElement {
   }
 
   connectedCallback(): void {
+    this.classList.add('ds-stack')
     this.render()
   }
 
@@ -187,7 +188,7 @@ export class AssignDrawer extends HTMLElement {
       this.render()
       this.byKey(`force:${p.id}`)?.focus()
     })
-    return el('div', undefined, text, el('div', undefined, yes, no))
+    return el('div', 'ds-stack', text, el('div', 'ds-actions', yes, no))
   }
 
   private confirm(id: string): void {

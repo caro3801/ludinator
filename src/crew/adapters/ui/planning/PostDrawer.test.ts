@@ -49,6 +49,10 @@ function errorOf(drawer: PostDrawer, label: string) {
 afterEach(() => document.body.replaceChildren())
 
 describe('PostDrawer', () => {
+  it('stacks its content with the design-system gap', () => {
+    expect(mount('bar').drawer.lastElementChild!.classList.contains('ds-stack')).toBe(true)
+  })
+
   it('prefills the fields of an existing post', () => {
     const { drawer } = mount('bar')
     expect(input(drawer, 'Nom').value).toBe('Bar')

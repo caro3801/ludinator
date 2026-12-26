@@ -57,6 +57,7 @@ export class VolunteersViewList extends HTMLElement {
   }
 
   connectedCallback(): void {
+    this.classList.add('ds-stack')
     this.render()
   }
 
@@ -138,7 +139,7 @@ export class VolunteersViewList extends HTMLElement {
     this.toggle.type = 'button'
     this.toggle.setAttribute('aria-expanded', 'false')
     this.toggle.addEventListener('click', () => this.togglePanel())
-    this.addZone = el('div', undefined, this.name.root, add, el('ul', 'ds-list', el('li', undefined, this.toggle)), this.panelSlot)
+    this.addZone = el('div', 'ds-stack', this.name.root, add, el('ul', 'ds-list', el('li', undefined, this.toggle)), this.panelSlot)
   }
 
   private addOne(): void {

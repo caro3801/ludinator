@@ -53,6 +53,13 @@ afterEach(() => {
 })
 
 describe('MySlotsScreen', () => {
+  it('stacks its content with the design-system gap', () => {
+    const screen = mount()
+    expect(screen.firstElementChild!.classList.contains('ds-stack')).toBe(true)
+    // Not the host: the empty overlays container would open a gap.
+    expect(screen.classList.contains('ds-stack')).toBe(false)
+  })
+
   it('greets with the first name and shows the edition', () => {
     const screen = mount()
     expect(screen.querySelector('h2')!.textContent).toBe('Bonjour Léa')

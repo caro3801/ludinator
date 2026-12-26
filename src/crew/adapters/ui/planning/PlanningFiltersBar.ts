@@ -55,6 +55,7 @@ export class PlanningFiltersBar extends HTMLElement {
   }
 
   connectedCallback(): void {
+    this.classList.add('ds-stack')
     if (!this.input) this.build()
     this.sync()
   }

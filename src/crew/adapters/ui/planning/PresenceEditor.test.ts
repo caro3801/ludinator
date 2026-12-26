@@ -42,6 +42,14 @@ function setTime(input: HTMLInputElement, value: string) {
 afterEach(() => document.body.replaceChildren())
 
 describe('PresenceEditor', () => {
+  it('stacks its content with the design-system gap', () => {
+    const { editor } = mount({ samedi: { kind: 'range', from: '10:00', to: '12:00' } })
+    expect(editor.classList.contains('ds-stack')).toBe(true)
+    const group = editor.querySelector('[role="group"][aria-label="samedi"]')!
+    expect(group.classList.contains('ds-stack')).toBe(true)
+    expect(group.querySelector('input[type="time"]')!.closest('.ds-field')!.parentElement!.classList.contains('ds-stack')).toBe(true)
+  })
+
   it('has one segmented per day, labelled by the capitalized day, with the three choices', () => {
     const { editor } = mount()
     const segs = [...editor.querySelectorAll('ds-segmented')]

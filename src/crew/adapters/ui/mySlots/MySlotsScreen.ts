@@ -52,7 +52,7 @@ export class MySlotsScreen extends HTMLElement {
   sendPresence: (payload: unknown) => Promise<unknown> = () => Promise.reject(new Error('not connected'))
 
   private currentView: CrewView | null = null
-  private content = el('div')
+  private content = el('div', 'ds-stack')
   private overlays = el('div')
   private busy = new Set<string>()
   private changeFrom: string | null = null

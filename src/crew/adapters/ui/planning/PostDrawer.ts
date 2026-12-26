@@ -109,7 +109,7 @@ export class PostDrawer extends HTMLElement {
     })
 
     this.missing = el('p', undefined, "Ce poste n'existe plus.")
-    this.content = el('div', undefined,
+    this.content = el('div', 'ds-stack',
       this.name.root, this.min.root, this.location.root,
       el('h3', undefined, 'Créneaux'), this.slotsEl, this.noDays, this.addButton,
       this.copy.root, this.copyButton,

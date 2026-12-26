@@ -22,6 +22,10 @@ function mount(view: CrewView = fixtureA, readonly = false, filters: PlanningFil
 afterEach(() => document.body.replaceChildren())
 
 describe('DerouleView', () => {
+  it('stacks its content with the design-system gap', () => {
+    expect(mount().classList.contains('ds-stack')).toBe(true)
+  })
+
   it('has one h2 per day, in order, with the date when the edition has dates', () => {
     const list = mount()
     expect([...list.querySelectorAll('h2')].map(h => h.textContent)).toEqual([

@@ -43,6 +43,10 @@ function setTime(el: HTMLInputElement, value: string) {
 afterEach(() => document.body.replaceChildren())
 
 describe('VolunteerDrawer', () => {
+  it('stacks its content with the design-system gap', () => {
+    expect(mount('paul').drawer.lastElementChild!.classList.contains('ds-stack')).toBe(true)
+  })
+
   it('announces the volunteer name as heading and prefills the name', () => {
     const { drawer } = mount('karim')
     const heard = vi.fn()

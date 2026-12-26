@@ -94,7 +94,7 @@ export class VolunteerDrawer extends HTMLElement {
       if (this.currentId) this.deletions?.request({ kind: 'volunteer', id: this.currentId }, 'Bénévole supprimé')
     })
     this.missing = el('p', undefined, "Ce bénévole n'existe plus.")
-    this.content = el('div', undefined,
+    this.content = el('div', 'ds-stack',
       this.name.root,
       el('h3', undefined, 'Compte'), this.account,
       el('h3', undefined, 'Présence'), this.presenceEditor, this.noDays,

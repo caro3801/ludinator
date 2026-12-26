@@ -56,6 +56,14 @@ const showVolunteersView = (screen: ParentNode) =>
   [...screen.querySelectorAll('ds-segmented')][1]!.querySelector<HTMLButtonElement>('button[value="volunteers"]')!.click()
 
 describe('CrewPlanningScreen', () => {
+  it('stacks its content with the design-system gap', () => {
+    const { screen } = mount()
+    expect(screen.classList.contains('ds-stack')).toBe(true)
+    expect(screen.querySelector('planning-filters-bar')!.parentElement!.classList.contains('ds-stack')).toBe(true)
+    expect(screen.querySelector('planning-filters-bar')!.classList.contains('ds-stack')).toBe(true)
+    expect(screen.querySelector('posts-view-list')!.classList.contains('ds-stack')).toBe(true)
+  })
+
   it('starts with a single visually hidden h1 « Crew » (the page has no other heading of level 1)', () => {
     const { screen } = mount()
     const h1s = screen.querySelectorAll('h1')
