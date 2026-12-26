@@ -33,6 +33,7 @@ it.each([
   expect(body(css(file), selector)).toContain(declaration)
 })
 
+const LONE = '.ds-list > li:has(> :is(.ds-list__item, .ds-list__add):only-child)'
 const ACTION_ROW = '.ds-list > li:has(> :is(.ds-button, .ds-list__actions, .ds-stack))'
 
 it.each([
@@ -47,6 +48,10 @@ it.each([
   ['components/list.css', ACTION_ROW, /justify-content:\s*flex-end/],
   ['components/list.css', `${ACTION_ROW} > .ds-list__item`, /padding-block:\s*0/],
   ['components/list.css', `${ACTION_ROW} > .ds-list__item`, /padding-inline-start:\s*var\(--space-2\)/],
+  // A row that is only one item or « + » button: its hover background fills the row, corners included.
+  ['components/list.css', LONE, /padding-inline-end:\s*0/],
+  ['components/list.css', '.ds-list > li:first-child > :is(.ds-list__item, .ds-list__add):only-child', /border-start-start-radius:[^;]*;\s*border-start-end-radius:/],
+  ['components/list.css', '.ds-list > li:last-child > :is(.ds-list__item, .ds-list__add):only-child', /border-end-start-radius:[^;]*;\s*border-end-end-radius:/],
   ['components/list.css', '.ds-list > li > .ds-list__actions', /justify-content:\s*flex-end/],
   ['components/list.css', '.ds-list > li > .ds-stack', /flex:\s*1 1 100%/],
   ['components/list.css', '.ds-list__item:has(> .ds-field)', /flex-basis:\s*min\(100%, 16rem\)/],

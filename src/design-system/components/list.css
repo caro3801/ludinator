@@ -43,6 +43,17 @@
 .ds-list__item:has(> .ds-field) { flex-basis: min(100%, 16rem); }
 .ds-list__item > ds-status { align-self: flex-start; }
 .ds-list > li:has(> :is(.ds-button, .ds-list__actions, .ds-stack)) > .ds-list__item { padding-block: 0; padding-inline-start: var(--space-2); }
+/* A row that is only one item or « + » button: it fills the row, so its hover background reaches the
+   frame on every side and follows its inner curve. */
+.ds-list > li:has(> :is(.ds-list__item, .ds-list__add):only-child) { padding-inline-end: 0; }
+.ds-list > li:first-child > :is(.ds-list__item, .ds-list__add):only-child {
+  border-start-start-radius: calc(var(--radius-md) - var(--border-width));
+  border-start-end-radius: calc(var(--radius-md) - var(--border-width));
+}
+.ds-list > li:last-child > :is(.ds-list__item, .ds-list__add):only-child {
+  border-end-start-radius: calc(var(--radius-md) - var(--border-width));
+  border-end-end-radius: calc(var(--radius-md) - var(--border-width));
+}
 button.ds-list__item, a.ds-list__item { cursor: pointer; }
 button.ds-list__item:hover, a.ds-list__item:hover { background: var(--color-accent-subtle); }
 /* A row that opens a sheet, a drawer or a page: a chevron drawn with two borders, so nothing is read aloud. */
