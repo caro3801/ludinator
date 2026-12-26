@@ -353,8 +353,9 @@ select.ds-field__input {
 }
 .ds-section__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-inline-start: auto; }
 /* Title and summary in one block that wraps inside itself: the actions stay on the first line of the title.
-   The rem basis sends the actions below it once enlarged text leaves too little room. */
-.ds-section__heading { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-2); flex: 1 1 5rem; min-inline-size: 0; }
+   They go below it when what is left is narrower than its longest word, or than the rem basis (enlarged text). */
+.ds-section__heading { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-2); flex: 1 1 5rem; max-inline-size: 100%; }
+.ds-section__heading > :is(h2, h3) { overflow-wrap: break-word; max-inline-size: 100%; }
 .ds-section__heading, .ds-section__heading + .ds-section__actions { align-self: baseline; }
 .ds-stack { display: flex; flex-direction: column; gap: var(--space-4); }
 .ds-stack--tight { gap: var(--space-2); }

@@ -71,7 +71,7 @@ Le focus est dessiné globalement par `base.css` (`:focus-visible` : contour `--
 
 ## Titres et texte agrandi
 
-`base.css` fixe la taille des titres par jeton : `h1` `--font-size-2xl`, `h2` `--font-size-xl`, `h3` `--font-size-lg` ; un mot long se coupe (`overflow-wrap: anywhere`) au lieu d'élargir la page. Quand le texte du navigateur est agrandi, les briques se replient (listes, en-têtes de section, segmented, chiffres clés, stepper) au lieu de défiler horizontalement (garde-fou : `components/reflow.test.ts`).
+`base.css` fixe la taille des titres par jeton : `h1` `--font-size-2xl`, `h2` `--font-size-xl`, `h3` `--font-size-lg` ; un mot long se coupe (`overflow-wrap: anywhere`) au lieu d'élargir la page. Quand le texte du navigateur est agrandi, les briques se replient (listes, en-têtes de section, segmented, chiffres clés, stepper, toast) au lieu de défiler horizontalement (garde-fou : `components/reflow.test.ts`).
 
 ## Mise en page et espacement
 
@@ -88,7 +88,7 @@ L'espace entre les blocs vient du `gap` du conteneur, jamais d'une marge posée 
 | `ds-sections--nested` | sous-sections d'une section (avec `ds-sections`) | `--space-5` |
 | `ds-section` | un titre puis son contenu | colonne, `--space-2` |
 | `ds-section__header` | titre, résumé, actions | rangée qui se replie, centrée, `--space-2` |
-| `ds-section__heading` | titre et résumé groupés, à côté des actions | prend la place restante et se replie sur elle-même : les actions restent sur la première ligne du titre ; en texte agrandi, quand il reste moins de 5rem à côté d'elles, elles passent dessous |
+| `ds-section__heading` | titre et résumé groupés, à côté des actions | prend la place restante et se replie sur elle-même : les actions restent sur la première ligne du titre ; elles passent dessous quand la place restante est plus étroite que le mot le plus long du titre, ou que 5rem (texte agrandi) ; un mot n'est coupé que s'il dépasse la ligne entière |
 | `ds-section__count` | compte dans un titre, « (3 sur 5) » (`span` dans le `h2` ou `h3`, lui-même dans `ds-section__heading` s'il y a des actions) | `--font-size-sm`, `--color-text-muted` ; sous 40rem, toujours sur sa propre ligne : la hauteur de l'en-tête ne change pas avec le compte |
 | `ds-section__meta` | résumé discret | `--font-size-sm`, `--color-text-muted` |
 | `ds-section__actions` | actions de la section, à droite | rangée, `--space-2` |
@@ -319,7 +319,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 | `catalogue/catalogue.test.ts` — puce, section repliable, zone de texte | Sections « Puce de filtre » (active avec icône `check`, inactive sans, `--warning` avec `warning`, groupe nommé), « Section repliable » (`details > summary` + chevron), « Zone de texte » ; `chip.css` : cible `--target-min`, gras si pressée ; `disclosure.css` : marqueur natif masqué, chevron tourné ouvert ; `field.css` : `textarea` de 6 lignes minimum. |
 | `catalogue/catalogue.test.ts` — chiffres clés | Section « Chiffres clés » (`dl.ds-figures`, `dt`/`dd` par élément) ; `figures.css` : surface et bordure en jetons, libellé `--color-text-muted`, nombre `--font-size-2xl` en `tabular-nums`, marge du `dd` remise à zéro. |
 | `catalogue/catalogue.test.ts` — tableau, histogramme | Section « Tableau » (`caption`, `th scope="col"` / `scope="row"`, total en `tfoot`, cellules `.ds-table__num`, enveloppe `.ds-table-scroll` focalisable et nommée par la légende) ; `table.css` : `border-collapse`, `tabular-nums`, surface en jeton, nombres alignés en fin, total en gras ; section « Histogramme » (deux séries, légende texte, résumé « pic de … ») ; `bar-chart.css` : séries en `--color-series-1|2`, texte d'axe en 12 unités SVG (grandit avec le graphique) / `--color-text-muted`, enveloppe qui défile, aucune animation ; `DsBarChart` enregistré par `index.ts`. |
-| `components/reflow.test.ts` | Tailles des titres en jetons, repli avec le texte agrandi (titres, segmented, listes, chiffres clés, stepper, grilles du catalogue, message), séparateurs du segmented, marges des lignes avec action, champ et statut dans une ligne, chevron de `.ds-list__item--open`. |
+| `components/reflow.test.ts` | Tailles des titres en jetons, repli avec le texte agrandi (titres, segmented, listes, chiffres clés, stepper, toast, grilles du catalogue, message), séparateurs du segmented, marges des lignes avec action, champ et statut dans une ligne, chevron de `.ds-list__item--open`. |
 | `components/layout.test.ts` | Écarts des briques de mise en page, conteneurs vides (régions live épargnées), largeur naturelle dans une pile, erreur de champ vide sans place, `ds-field__row`, champs de barre d'outils rétrécissables, `.ds-notice-slot` porteur de la gouttière (aucune dans une `.ds-page`), import par `index.css`. |
 | `tokens/tokens.test.ts` — séries | Chaque série ≥ 3:1 contre `--color-surface` et `--color-bg`, et les deux séries ≥ 1,5:1 entre elles, dans les deux thèmes. |
 | `components/DsBarChart.test.ts` | Barres empilées proportionnelles, résumé exact (singulier, égalité, aucune entrée), légende, aucun attribut `style`/`fill`/`stroke`/`font-size`, enveloppe focalisable, axe sans violation. |

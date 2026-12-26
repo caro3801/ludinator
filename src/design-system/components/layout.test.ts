@@ -22,10 +22,15 @@ it('a stack keeps inline bricks at their natural width', () => {
 it('section actions wrap below one another when they lack room', () => {
   expect(body(layout(), '.ds-section__actions')).toMatch(/flex-wrap:\s*wrap/)
 })
-it('a section heading shrinks and wraps inside itself beside the actions; enlarged text sends them below', () => {
+it('a section heading wraps inside itself beside the actions, which go below rather than cut one of its words', () => {
   const heading = body(layout(), '.ds-section__heading')
   expect(heading).toMatch(/flex:\s*1 1 5rem/)
-  expect(heading).toMatch(/min-inline-size:\s*0/)
+  // Its automatic minimum is its longest word (a word is only cut when wider than the whole line).
+  expect(heading).not.toMatch(/min-inline-size/)
+  expect(heading).toMatch(/max-inline-size:\s*100%/)
+  const title = body(layout(), '.ds-section__heading > :is(h2, h3)')
+  expect(title).toMatch(/overflow-wrap:\s*break-word/)
+  expect(title).toMatch(/max-inline-size:\s*100%/)
   expect(heading).toMatch(/flex-wrap:\s*wrap/)
   expect(body(layout(), '.ds-section__heading, .ds-section__heading + .ds-section__actions')).toMatch(/align-self:\s*baseline/)
 })

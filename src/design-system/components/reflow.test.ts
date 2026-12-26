@@ -21,6 +21,9 @@ it.each([
   ['components/list.css', '.ds-list__item--open::after', 'content: ""'],
   ['components/list.css', '.ds-list__item--open::after', 'border-color: var(--color-text-muted)'],
   ['components/layout.css', '.ds-section__heading', 'flex: 1 1 5rem'],
+  // Toast: with enlarged text the message keeps a readable width, its buttons go below.
+  ['components/toast.css', '.ds-toast', 'flex-wrap: wrap'],
+  ['components/toast.css', '.ds-toast__message', 'flex: 1 1 5rem'],
   ['components/figures.css', '.ds-figures__item', 'flex: 1 1 auto'],
   ['components/figures.css', '.ds-figures__item', 'min-inline-size: min-content'],
   ['components/stepper.css', 'ds-stepper', 'min-inline-size: 0'],
