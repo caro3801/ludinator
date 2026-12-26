@@ -8,6 +8,7 @@ const TOP_ROOM = 20 // the total written above the tallest bar
 const AXIS_ROOM = 24 // the bar labels under the baseline
 const TOTAL_GAP = 4
 const AXIS_BASELINE = 16
+const UNITS_PER_REM = 16 // natural size of the picture: it follows the browser text size
 
 export interface BarChartDatum {
   readonly label: string
@@ -41,7 +42,8 @@ function text(className: string, x: number, y: number, content: string): SVGText
  * Stacked bar chart of two series (e.g. adults / children per hour). Light DOM:
  * a <figure> with a text legend and an <svg role="img"> summarised by its aria-label.
  * The chart is a picture: the data itself must also be given as a table (.ds-table) next to it.
- * Geometry lives in SVG attributes; colours and text sizes come from classes and tokens (bar-chart.css).
+ * Geometry lives in SVG attributes; colours and text sizes come from classes (bar-chart.css). The svg is sized
+ * in rem (16 units = 1rem), so bars and text grow together with the browser text size.
  */
 export class DsBarChart extends HTMLElement {
   static observedAttributes = ['label', 'series']
@@ -124,7 +126,12 @@ export class DsBarChart extends HTMLElement {
     const width = Math.max(1, data.length) * SLOT_WIDTH
     const height = TOP_ROOM + BAR_CHART_PLOT_HEIGHT + AXIS_ROOM
     const baseline = TOP_ROOM + BAR_CHART_PLOT_HEIGHT
-    const root = svg('svg', { viewBox: `0 0 ${width} ${height}`, width, height, role: 'img' })
+    const root = svg('svg', {
+      viewBox: `0 0 ${width} ${height}`,
+      width: `${width / UNITS_PER_REM}rem`,
+      height: `${height / UNITS_PER_REM}rem`,
+      role: 'img',
+    })
     root.setAttribute('aria-label', summary(label, data))
     root.append(svg('line', { class: 'ds-bar-chart__baseline', x1: 0, y1: baseline, x2: width, y2: baseline, 'aria-hidden': 'true' }))
     const max = Math.max(0, ...data.map(total))

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it } from 'vitest'
 import axe from 'axe-core'
 import { BAR_CHART_PLOT_HEIGHT, type BarChartDatum, type DsBarChart } from './DsBarChart'
@@ -121,8 +122,15 @@ describe('ds-bar-chart', () => {
     const svg = svgOf(chart)
     expect(svg.parentElement).toBe(scroll)
     const [, , w, h] = svg.getAttribute('viewBox')!.split(' ')
-    expect(svg.getAttribute('width')).toBe(w)
-    expect(svg.getAttribute('height')).toBe(h)
+    expect(svg.getAttribute('width')).toBe(`${Number(w) / 16}rem`)
+    expect(svg.getAttribute('height')).toBe(`${Number(h) / 16}rem`)
+  })
+
+  it('sizes its text in SVG units, so text and bars grow together with the browser text size', () => {
+    const css = readFileSync('src/design-system/components/bar-chart.css', 'utf8')
+    for (const name of ['axis', 'total']) {
+      expect(css).toMatch(new RegExp(`\\.ds-bar-chart__${name}\\s*\\{[^}]*font-size:\\s*12px`))
+    }
   })
 
   it('keeps the focused scroll wrapper and its scroll position when the data change (a new entry arrives)', () => {

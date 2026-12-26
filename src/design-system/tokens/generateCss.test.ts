@@ -8,7 +8,7 @@ describe('generateCss', () => {
   it('emits normal theme and scale on :root', () => {
     expect(css).toContain(':root {')
     expect(css).toContain('--color-accent: #4f46e5;')
-    expect(css).toContain('  --space-1: 4px;')
+    expect(css).toContain('  --space-1: 0.25rem;')
   })
 
   it('emits the contrast theme, forced and following the OS', () => {

@@ -550,13 +550,13 @@ describe('catalogue', () => {
     expect([...chart.querySelectorAll('.ds-bar-chart__legend > li')].map(li => li.textContent)).toEqual(['Adultes', 'Enfants'])
   })
 
-  it('bar-chart.css: series filled with the series tokens, axis text sized and coloured by tokens, imported by the index', () => {
+  it('bar-chart.css: series filled with the series tokens, axis text in SVG units, coloured by tokens, imported by the index', () => {
     const css = readFileSync('src/design-system/components/bar-chart.css', 'utf8')
     expect(css).toMatch(ruleSetting('.ds-bar-chart__segment--1', 'fill:\\s*var\\(--color-series-1\\)'))
     expect(css).toMatch(ruleSetting('.ds-bar-chart__segment--2', 'fill:\\s*var\\(--color-series-2\\)'))
     expect(css).toMatch(ruleSetting('.ds-bar-chart__swatch--1', 'background:\\s*var\\(--color-series-1\\)'))
     expect(css).toMatch(ruleSetting('.ds-bar-chart__swatch--2', 'background:\\s*var\\(--color-series-2\\)'))
-    expect(css).toMatch(ruleSetting('.ds-bar-chart__axis', 'font-size:\\s*var\\(--font-size-xs\\)'))
+    expect(css).toMatch(ruleSetting('.ds-bar-chart__axis', 'font-size:\\s*12px'))
     expect(css).toMatch(ruleSetting('.ds-bar-chart__axis', 'fill:\\s*var\\(--color-text-muted\\)'))
     expect(css).toMatch(ruleSetting('.ds-bar-chart__total', 'fill:\\s*var\\(--color-text\\)'))
     expect(css).toMatch(ruleSetting('.ds-bar-chart__scroll', 'overflow-x:\\s*auto'))
