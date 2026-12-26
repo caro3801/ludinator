@@ -50,6 +50,17 @@ describe('catalogue', () => {
     expect(res.violations.map(v => v.id)).toEqual([])
   }, AXE_TIMEOUT_MS)
 
+  it('is laid out with its own layout bricks', () => {
+    const root = mount()
+    expect(root.classList).toContain('ds-sections')
+    const sections = document.querySelectorAll('section.ds-cat-section')
+    expect(sections.length).toBeGreaterThan(0)
+    for (const section of sections) {
+      expect(section.classList).toContain('ds-section')
+      expect([...section.children].map(c => c.matches('h2') ? 'h2' : c.className)).toEqual(['h2', 'ds-stack'])
+    }
+  })
+
   it('shows every colour token as a labelled swatch', () => {
     mount()
     const swatches = document.querySelectorAll('[data-token]')

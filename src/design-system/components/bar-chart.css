@@ -3,7 +3,7 @@
    Each series fill is >= 3:1 against --color-surface and --color-bg, and the two series >= 1.5:1 apart
    (tokens.test.ts). The legend names each series in text: colour is never the only signal. Nothing moves (prefers-reduced-motion needs no rule). */
 ds-bar-chart { display: block; }
-.ds-bar-chart { margin: 0 0 var(--space-4); }
+.ds-bar-chart { margin: 0; }
 .ds-bar-chart__legend {
   display: flex;
   flex-wrap: wrap;

@@ -13,7 +13,7 @@ body {
 /* Bricks set their own display (ds-status, flex rows): keep the hidden attribute authoritative. */
 [hidden] { display: none !important; }
 
-h1, h2, h3, p { margin: 0 0 var(--space-3); }
+h1, h2, h3, p { margin: 0; }
 h1 { font-size: var(--font-size-2xl); }
 h2 { font-size: var(--font-size-xl); }
 h3 { font-size: var(--font-size-lg); }

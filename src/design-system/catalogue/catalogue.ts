@@ -24,8 +24,10 @@ function el<K extends keyof HTMLElementTagNameMap>(
 function section(id: string, title: string, ...content: Node[]): HTMLElement {
   const s = el('section', {})
   s.setAttribute('aria-labelledby', id)
-  s.className = 'ds-cat-section'
-  s.append(el('h2', { id, textContent: title }), ...content)
+  s.className = 'ds-cat-section ds-section'
+  const body = el('div', {}, ...content)
+  body.className = 'ds-stack'
+  s.append(el('h2', { id, textContent: title }), body)
   return s
 }
 
@@ -172,7 +174,11 @@ function liveValidationDemo(): HTMLElement {
   check.addEventListener('click', () => {
     setFieldError(input, error, /^\d{5}$/.test(input.value) ? null : 'Le code postal doit contenir 5 chiffres.')
   })
-  return el('div', {}, wrapper, check)
+  const row = el('div', {})
+  row.className = 'ds-field__row'
+  input.replaceWith(row)
+  row.append(input, check)
+  return wrapper
 }
 
 function fieldSection(): HTMLElement {
@@ -608,6 +614,7 @@ type SectionRenderer = () => HTMLElement
 const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, selectSection, textareaSection, chipSection, disclosureSection, statusSection, noticeSection, pageSection, stepperSection, segmentedSection, listSection, cardSection, figuresSection, tableSection, barChartSection, drawerSection, toastSection, navigationSection, layoutSection]
 
 export function renderCatalogue(root: HTMLElement, store: ThemeStore = new LocalStorageThemeStore()): void {
+  root.classList.add('ds-sections')
   root.replaceChildren(
     el('h1', { textContent: 'Ludinator — Design system' }),
     themeSelector(store),
