@@ -88,6 +88,7 @@ L'espace entre les blocs vient du `gap` du conteneur, jamais d'une marge posée 
 | `ds-sections--nested` | sous-sections d'une section (avec `ds-sections`) | `--space-5` |
 | `ds-section` | un titre puis son contenu | colonne, `--space-2` |
 | `ds-section__header` | titre, résumé, actions | rangée qui se replie, centrée, `--space-2` |
+| `ds-section__heading` | titre et résumé groupés, à côté des actions | prend la place restante et se replie sur elle-même : les actions restent sur la première ligne du titre |
 | `ds-section__meta` | résumé discret | `--font-size-sm`, `--color-text-muted` |
 | `ds-section__actions` | actions de la section, à droite | rangée, `--space-2` |
 | `ds-stack` | briques empilées | colonne, `--space-4` |

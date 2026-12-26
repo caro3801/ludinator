@@ -297,8 +297,10 @@ describe('CrewPlanningScreen', () => {
     const bar = posts[0]!
     expect(document.getElementById(bar.getAttribute('aria-labelledby')!)!.textContent).toBe('Bar')
     expect(bar.querySelector('h3 button, h3 a')).toBeNull()
-    expect(bar.querySelector('.ds-section__header .ds-section__meta')!.textContent).toBe('min 3 · 3 à compléter')
-    const edit = bar.querySelector<HTMLButtonElement>('.ds-section__actions button')!
+    const heading = bar.querySelector('.ds-section__header > .ds-section__heading')!
+    expect([...heading.children].map(e => e.textContent)).toEqual(['Bar', 'min 3 · 3 à compléter'])
+    expect(heading.querySelector('.ds-section__meta')!.textContent).toBe('min 3 · 3 à compléter')
+    const edit = bar.querySelector<HTMLButtonElement>('.ds-section__heading + .ds-section__actions button')!
     expect([edit.textContent, edit.getAttribute('aria-label'), edit.dataset.key]).toEqual(['Modifier', 'Modifier Bar', 'post:bar'])
     expect(bar.querySelectorAll('.ds-list > li')).toHaveLength(3)
     expect(bar.querySelector('.ds-list')!.textContent).not.toContain('Bar')

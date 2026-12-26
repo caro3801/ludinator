@@ -22,6 +22,13 @@ it('a stack keeps inline bricks at their natural width', () => {
 it('section actions wrap below one another when they lack room', () => {
   expect(body(layout(), '.ds-section__actions')).toMatch(/flex-wrap:\s*wrap/)
 })
+it('a section heading shrinks and wraps inside itself, so the actions stay on the title line', () => {
+  const heading = body(layout(), '.ds-section__heading')
+  expect(heading).toMatch(/flex:\s*1 1 0/)
+  expect(heading).toMatch(/min-inline-size:\s*0/)
+  expect(heading).toMatch(/flex-wrap:\s*wrap/)
+  expect(body(layout(), '.ds-section__heading, .ds-section__heading + .ds-section__actions')).toMatch(/align-self:\s*baseline/)
+})
 it('an empty field error takes no space but stays rendered (live region)', () => {
   const rule = body(field(), '.ds-field__error:empty')
   expect(rule).toMatch(/margin-block-start:\s*calc\(-1 \* var\(--space-1\)\)/)

@@ -69,7 +69,8 @@ export class PostsViewList extends HTMLElement {
     const { post, slots } = row
     const title = el('h3', undefined, post.name)
     title.id = titleId(post.id)
-    const header = el('div', 'ds-section__header', title, el('span', 'ds-section__meta', postSummary(row)))
+    const header = el('div', 'ds-section__header',
+      el('div', 'ds-section__heading', title, el('span', 'ds-section__meta', postSummary(row))))
     if (!this.isReadonly) header.append(el('div', 'ds-section__actions', this.editButton(post)))
     const items = slots.length === 0
       ? [el('li', undefined, el('div', 'ds-list__item', 'Aucun créneau'))]

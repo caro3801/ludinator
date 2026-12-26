@@ -567,7 +567,9 @@ function layoutSection(): HTMLElement {
   add.prepend(icon('plus'))
   const headerActions = el('div', {}, add)
   headerActions.className = 'ds-section__actions'
-  const header = el('div', {}, title, meta, headerActions)
+  const heading = el('div', {}, title, meta)
+  heading.className = 'ds-section__heading'
+  const header = el('div', {}, heading, headerActions)
   header.className = 'ds-section__header'
 
   const search = field('ds-layout-search', 'Rechercher')
