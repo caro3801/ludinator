@@ -5,6 +5,7 @@ import { capitalize, formatHours } from '../../../application/planning/format'
 import { pickerGroups } from '../../../application/planning/picker'
 import { el, field, icon, section, shellToast, type Field } from '../../../../shared/ui/dom'
 import { refuseAssignment, unassignWithUndo, type AssignmentDeps } from './assignmentCommands'
+import { CLEAR_FILTERS, noResult } from './noResult'
 import { HEADING_CHANGE } from './PostDrawer'
 
 /** Fired once when the slot goes from « il manque quelqu'un » to « complet ». */
@@ -35,6 +36,8 @@ export class AssignDrawer extends HTMLElement {
   private there?: HTMLElement
   private availableTitle?: HTMLElement
   private available?: HTMLElement
+  /** Stands for the available list when the search hides everyone in it. */
+  private noMatch?: HTMLElement
   private details?: HTMLDetailsElement
   private unavailableTitle?: HTMLElement
   private unavailable?: HTMLElement
@@ -72,14 +75,26 @@ export class AssignDrawer extends HTMLElement {
     this.availableTitle.tabIndex = -1
     this.available = el('ul', 'ds-list')
     this.available.dataset.group = 'available'
+    this.noMatch = el('div')
+    this.noMatch.addEventListener(CLEAR_FILTERS, e => {
+      e.stopPropagation()
+      this.clearSearch()
+    })
     this.unavailableTitle = el('span')
     this.unavailable = el('ul', 'ds-list')
     this.details = el('details', 'ds-disclosure',
       el('summary', 'ds-disclosure__summary', icon('chevron-down'), this.unavailableTitle), this.unavailable)
     this.replaceChildren(
       el('div', 'ds-stack', this.summary, this.there),
-      section('assign-available', this.availableTitle, this.search.root, this.available),
+      section('assign-available', this.availableTitle, this.search.root, this.available, this.noMatch),
       this.details)
+  }
+
+  private clearSearch(): void {
+    this.query = ''
+    this.search!.control.value = ''
+    this.render()
+    this.search!.control.focus()
   }
 
   private render(): void {
@@ -149,7 +164,13 @@ export class AssignDrawer extends HTMLElement {
     if (this.confirming && !unavailable.some(u => u.id === this.confirming)) this.confirming = null
 
     this.availableTitle!.textContent = `Disponibles (${available.length})`
-    this.available!.replaceChildren(...(available.length === 0
+    const hiddenBySearch = available.length === 0 && groups.available.length > 0
+    this.available!.hidden = hiddenBySearch
+    this.noMatch!.hidden = !hiddenBySearch
+    this.noMatch!.replaceChildren(...(hiddenBySearch
+      ? [noResult('Personne ne correspond à la recherche.', 'Effacer la recherche')]
+      : []))
+    this.available!.replaceChildren(...(groups.available.length === 0
       ? [el('li', undefined, el('div', 'ds-list__item', 'Personne de disponible.'))]
       : available.map(p => el('li', undefined, this.assignButton(p.id, p.name, 'assign', formatHours(p.hours), `Affecter ${p.name}`)))))
 

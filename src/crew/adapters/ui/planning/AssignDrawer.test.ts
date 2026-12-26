@@ -228,6 +228,65 @@ describe('AssignDrawer', () => {
     expect(document.activeElement).toBe(input)
   })
 
+  describe('nobody under « Disponibles »', () => {
+    const NOBODY = 'Personne de disponible.'
+    const NO_MATCH = 'Personne ne correspond à la recherche.'
+    const section = (drawer: AssignDrawer) => drawer.querySelector('section.ds-section')!
+    const field = (drawer: AssignDrawer) => drawer.querySelector<HTMLInputElement>('input[type="search"]')!
+    const search = (drawer: AssignDrawer, text: string) => {
+      field(drawer).value = text
+      field(drawer).dispatchEvent(new Event('input', { bubbles: true }))
+    }
+
+    it('says the search matches nobody, and clears it: the focus goes back to the search', () => {
+      const { drawer } = mount()
+      search(drawer, 'zzz')
+      expect(section(drawer).textContent).toContain(NO_MATCH)
+      expect(section(drawer).textContent).not.toContain(NOBODY)
+      expect(drawer.querySelector<HTMLElement>('[data-group="available"]')!.hidden).toBe(true)
+      const clear = button(drawer, 'Effacer la recherche')
+      clear.focus()
+      clear.click()
+      expect(field(drawer).value).toBe('')
+      expect(document.activeElement).toBe(field(drawer))
+      expect(section(drawer).textContent).not.toContain(NO_MATCH)
+      expect(drawer.querySelector<HTMLElement>('[data-group="available"]')!.hidden).toBe(false)
+      expect(titles(drawer.querySelector('[data-group="available"]')!)).toEqual(['Tom', 'Inès', 'Karim'])
+    })
+
+    it('says so even when the search finds someone unavailable', () => {
+      const { drawer } = mount()
+      search(drawer, 'paul')
+      expect(section(drawer).textContent).toContain(NO_MATCH)
+      expect(drawer.textContent).toContain('Indisponibles (1)')
+    })
+
+    it('keeps « Personne de disponible. » when nobody is, whatever the search', () => {
+      const { drawer } = mount(withAssignments(['tom', SLOT], ['ines', SLOT], ['karim', SLOT]))
+      for (const text of ['', 'zzz']) {
+        search(drawer, text)
+        expect(section(drawer).textContent).toContain(NOBODY)
+        expect(section(drawer).textContent).not.toContain(NO_MATCH)
+        expect(section(drawer).querySelector('button')).toBeNull()
+      }
+    })
+
+    it('keeps the focus on the clear button when a new state arrives', () => {
+      const { drawer } = mount()
+      search(drawer, 'zzz')
+      button(drawer, 'Effacer la recherche').focus()
+      drawer.view = { ...fixtureA }
+      expect(document.activeElement).toBe(button(drawer, 'Effacer la recherche'))
+    })
+
+    it('has no axe violation', async () => {
+      const { drawer } = mount()
+      search(drawer, 'zzz')
+      const res = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })
+      expect(res.violations).toEqual([])
+    })
+  })
+
   describe('focus after an assignment never falls back to the search input', () => {
     it('goes to the first row of the same group', () => {
       const { drawer } = mount()
