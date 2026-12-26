@@ -8,6 +8,7 @@ import { BulkAddVolunteers } from './BulkAddVolunteers'
 import './BulkAddVolunteers'
 import { el, field, shellToast, type Field } from '../../../../shared/ui/dom'
 import { MAX_PERSON_NAME_LENGTH } from '../../../../shared/text/personName'
+import { noResult } from './noResult'
 import { refusalMessage } from './refusals'
 
 const NO_FILTERS: PlanningFilters = { days: new Set(), todoOnly: false, search: '' }
@@ -64,7 +65,7 @@ export class VolunteersViewList extends HTMLElement {
     this.render()
   }
 
-  /** The current element carrying this `data-key` (`volunteer:<id>`, `add-volunteer`). */
+  /** The current element carrying this `data-key` (`volunteer:<id>`, `add-volunteer`, `clear-filters`). */
   byKey(key: string): HTMLElement | null {
     return [...this.querySelectorAll<HTMLElement>('[data-key]')].find(e => e.dataset.key === key) ?? null
   }
@@ -76,7 +77,9 @@ export class VolunteersViewList extends HTMLElement {
     const active = document.activeElement
     const focusKey = active instanceof HTMLElement && this.rows.contains(active) ? active.dataset.key : undefined
     this.rows.replaceChildren(...(rows.length === 0
-      ? [el('p', undefined, view.volunteers.length === 0 ? "Aucun bénévole pour l'instant." : 'Aucun bénévole ne correspond à la recherche.')]
+      ? [view.volunteers.length === 0
+          ? el('p', undefined, "Aucun bénévole pour l'instant.")
+          : noResult('Aucun bénévole ne correspond à la recherche.', 'Effacer la recherche')]
       : [el('ul', 'ds-list', ...rows.map(row => this.row(row)))]))
     if (focusKey) this.byKey(focusKey)?.focus()
     this.place()

@@ -79,6 +79,10 @@ export class PlanningFiltersBar extends HTMLElement {
     this.sync()
   }
 
+  focusSearch(): void {
+    this.input?.focus()
+  }
+
   connectedCallback(): void {
     this.classList.add('ds-toolbar')
     if (!this.input) this.build()

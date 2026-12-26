@@ -20,7 +20,11 @@ export function wireCrew(screen: CrewPlanningScreen, app: { user: CrewScreenUser
   mine.send = (action, payload) => ws.sendNow('crew', action, payload)
   mine.sendPresence = payload => ws.send('crew', 'SetVolunteerPresence', payload)
   mine.online = ws.connected
-  ws.onConnectionChange(({ connected }) => { mine.online = connected })
+  ws.onConnectionChange(({ connected }) => {
+    mine.online = connected
+    // Never from ws.connected: it is false while the page connects, which is loading, not offline.
+    screen.online = connected
+  })
   ws.onState('crew', data => {
     screen.view = toCrewView(data)
   })

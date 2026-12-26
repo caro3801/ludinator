@@ -67,7 +67,10 @@ describe('CrewPlanningScreen', () => {
     expect(screen.classList.contains('ds-stack')).toBe(true)
     const pane = screen.querySelector('ds-segmented[label="Vue"]')!.parentElement!
     expect(pane.classList.contains('ds-stack')).toBe(true)
-    expect(pane.lastElementChild!.matches('section.ds-section')).toBe(true)
+    // The loading status shares one block with the section: empty, it must not add a gap to the stack.
+    const [status, section] = pane.lastElementChild!.children
+    expect(status!.getAttribute('role')).toBe('status')
+    expect(section!.matches('section.ds-section')).toBe(true)
   })
 
   it('starts with a single visually hidden h1 « Crew » (the page has no other heading of level 1)', () => {
@@ -330,7 +333,7 @@ describe('CrewPlanningScreen', () => {
       screen.view = { ...fixtureA }
       return [title.textContent, add.hidden]
     })
-    expect(seen).toEqual([['Postes', false], ['Bénévoles', true], ['Déroulé', true], ['Postes', false]])
+    expect(seen).toEqual([['Postes (3 sur 5)', false], ['Bénévoles (6)', true], ['Déroulé', true], ['Postes (3 sur 5)', false]])
     expect(title.isConnected && add.isConnected && bar.isConnected).toBe(true)
   })
 
@@ -918,6 +921,177 @@ describe('CrewPlanningScreen', () => {
       const res = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })
       expect(res.violations).toEqual([])
     })
+  })
+})
+
+describe('CrewPlanningScreen: counts, announcement, empty results', () => {
+  const title = (screen: ParentNode) => screen.querySelector('#planning-vue-title')!.textContent
+  const announced = (screen: ParentNode) => screen.querySelector('section > [role="status"]')!
+  const searchField = (screen: ParentNode) => screen.querySelector<HTMLInputElement>('planning-filters-bar input[type="search"]')!
+  const search = (screen: ParentNode, text: string) => {
+    searchField(screen).value = text
+    searchField(screen).dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  const todoChip = (screen: ParentNode) => screen.querySelector<HTMLButtonElement>('.ds-chip--warning')!
+
+  it('counts in the title what is shown, out of how many once something is hidden', () => {
+    const { screen } = mount()
+    expect(title(screen)).toBe('Postes (3 sur 5)')
+    todoChip(screen).click()
+    expect(title(screen)).toBe('Postes (5)')
+    showVue(screen, 'volunteers')
+    expect(title(screen)).toBe('Bénévoles (6)')
+    search(screen, 'léa')
+    expect(title(screen)).toBe('Bénévoles (1 sur 6)')
+    showVue(screen, 'deroule')
+    expect(title(screen)).toBe('Déroulé')
+  })
+
+  it('leaves a post being deleted out of the total', () => {
+    const { screen } = mount(fixtureA)
+    todoChip(screen).click()
+    button(screen, 'Modifier').click()
+    button(screen.querySelector('post-drawer')!, 'Supprimer le poste').click()
+    expect(title(screen)).toBe('Postes (4)')
+    search(screen, 'bar')
+    expect(title(screen)).toBe('Postes (1 sur 4)')
+  })
+
+  it('announces the count after a search or filter change, in one permanent region', () => {
+    const { screen } = mount()
+    const region = announced(screen)
+    expect(region.textContent).toBe('')
+    todoChip(screen).click()
+    expect(region.textContent).toBe('5 postes')
+    todoChip(screen).click()
+    expect(region.textContent).toBe('3 postes sur 5')
+    search(screen, 'zzz')
+    expect(region.textContent).toBe('Aucun résultat')
+    showVue(screen, 'volunteers')
+    search(screen, 'léa')
+    expect(region.textContent).toBe('1 bénévole sur 6')
+    showVue(screen, 'deroule')
+    search(screen, '')
+    expect(region.textContent).toBe('5 créneaux')
+    chip(screen, 'Dimanche').click()
+    expect(region.textContent).toBe('1 créneau')
+    expect(announced(screen)).toBe(region)
+  })
+
+  it('announces nothing for a new state, another view or another order', () => {
+    const { screen } = mount()
+    const region = announced(screen)
+    showVue(screen, 'volunteers')
+    search(screen, 'léa')
+    screen.view = { ...fixtureA, volunteers: [...fixtureA.volunteers, { id: 'lea2', name: 'Léa B.' }] }
+    expect(title(screen)).toBe('Bénévoles (2 sur 7)')
+    expect(region.textContent).toBe('1 bénévole sur 6')
+    const sort = screen.querySelector<HTMLSelectElement>('planning-filters-bar select')!
+    sort.value = 'conflicts'
+    sort.dispatchEvent(new Event('change', { bubbles: true }))
+    expect(region.textContent).toBe('1 bénévole sur 6')
+    // Another view: nothing is said, and the count of the previous one is not left behind.
+    showVue(screen, 'posts')
+    expect(region.textContent).toBe('')
+  })
+
+  it('offers to clear what hides everything', () => {
+    const { screen } = mount()
+    for (const vue of ['posts', 'deroule'] as const) {
+      showVue(screen, vue)
+      if (todoChip(screen).getAttribute('aria-pressed') === 'false') todoChip(screen).click()
+      chip(screen, 'Samedi').click()
+      search(screen, 'zzz')
+      expect(screen.textContent).toContain('Aucun créneau ne correspond aux filtres.')
+      button(screen, 'Effacer les filtres').click()
+      expect(screen.textContent).not.toContain('Aucun créneau ne correspond aux filtres.')
+      expect([...screen.querySelectorAll('.ds-chip[aria-pressed="true"]')]).toEqual([])
+      expect(searchField(screen).value).toBe('')
+      expect(document.activeElement).toBe(searchField(screen))
+      expect(announced(screen).textContent).toBe(vue === 'posts' ? '5 postes' : '8 créneaux')
+    }
+  })
+
+  it('clears only the search in Bénévoles: the filters of the other views, not shown there, stay', () => {
+    const { screen } = mount()
+    chip(screen, 'Samedi').click()
+    showVue(screen, 'volunteers')
+    search(screen, 'zzz')
+    expect(screen.textContent).toContain('Aucun bénévole ne correspond à la recherche.')
+    button(screen, 'Effacer la recherche').click()
+    expect(screen.querySelectorAll('[data-key^="volunteer:"]')).toHaveLength(6)
+    expect(document.activeElement).toBe(searchField(screen))
+    showVue(screen, 'posts')
+    expect([...screen.querySelectorAll('.ds-chip[aria-pressed="true"]')]).toHaveLength(2)
+  })
+
+  it('keeps the focus on the clear button when a new state arrives', () => {
+    const { screen } = mount()
+    search(screen, 'zzz')
+    for (const [vue, label] of [['posts', 'Effacer les filtres'], ['volunteers', 'Effacer la recherche'], ['deroule', 'Effacer les filtres']] as const) {
+      showVue(screen, vue)
+      button(screen, label).focus()
+      screen.view = { ...fixtureA }
+      expect(document.activeElement).toBe(button(screen, label))
+    }
+  })
+
+  it('a list with nothing in it has nothing to clear', () => {
+    const { screen } = mount({ ...fixtureA, posts: [], volunteers: [], schedule: null })
+    search(screen, 'zzz')
+    for (const [vue, text] of [['posts', "Aucun poste pour l'instant."], ['volunteers', "Aucun bénévole pour l'instant."], ['deroule', "Aucun créneau pour l'instant."]] as const) {
+      showVue(screen, vue)
+      expect(screen.textContent).toContain(text)
+      expect(shownButtons(screen).filter(b => b.startsWith('Effacer'))).toEqual([])
+    }
+  })
+
+  it('has no axe violation without any result', async () => {
+    const { screen } = mount()
+    search(screen, 'zzz')
+    const res = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })
+    expect(res.violations).toEqual([])
+    expect(screen.querySelectorAll('[style]')).toHaveLength(0)
+  })
+})
+
+describe('CrewPlanningScreen: before the first state', () => {
+  const OFFLINE = "Hors ligne. Les données s'afficheront au retour de la connexion."
+
+  function waiting() {
+    const screen = document.createElement('crew-planning-screen') as CrewPlanningScreen
+    document.body.append(screen)
+    const section = screen.querySelector<HTMLElement>('section[aria-labelledby="planning-vue-title"]')!
+    const region = [...screen.querySelectorAll('[role="status"]')].find(r => !section.contains(r))!
+    return { screen, section, region }
+  }
+
+  it('says it is loading, and shows the planning once the state is there', () => {
+    const { screen, section, region } = waiting()
+    expect(region.textContent).toBe('Chargement…')
+    expect(region.closest('[hidden]')).toBeNull()
+    expect(section.hidden).toBe(true)
+    screen.view = fixtureA
+    expect(region.isConnected).toBe(true)
+    expect(region.textContent).toBe('')
+    expect(section.hidden).toBe(false)
+  })
+
+  it('says it is offline, then loading again when the connection is back', () => {
+    const { screen, section, region } = waiting()
+    screen.online = false
+    expect(region.textContent).toBe(OFFLINE)
+    expect(section.hidden).toBe(true)
+    screen.online = true
+    expect(region.textContent).toBe('Chargement…')
+  })
+
+  it('keeps the planning shown offline once a state was received', () => {
+    const { screen, section, region } = waiting()
+    screen.view = fixtureA
+    screen.online = false
+    expect(region.textContent).toBe('')
+    expect(section.hidden).toBe(false)
   })
 })
 

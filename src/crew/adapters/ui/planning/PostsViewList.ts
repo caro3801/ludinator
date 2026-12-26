@@ -4,6 +4,7 @@ import { shortDayLabel } from '../../../application/planning/format'
 import { postSummary, postsView, type PostRows, type SlotRow } from '../../../application/planning/postsView'
 import type { PostSort } from '../../../application/planning/sorting'
 import { el } from '../../../../shared/ui/dom'
+import { noResult } from './noResult'
 
 const NO_FILTERS: PlanningFilters = { days: new Set(), todoOnly: false, search: '' }
 
@@ -52,8 +53,9 @@ export class PostsViewList extends HTMLElement {
     const blocks = postsView(this.currentView, this.currentFilters, this.sort)
     const children: Node[] = []
     if (blocks.length === 0) {
-      children.push(el('p', undefined,
-        this.currentView.posts.length === 0 ? "Aucun poste pour l'instant." : 'Aucun créneau ne correspond aux filtres.'))
+      children.push(this.currentView.posts.length === 0
+        ? el('p', undefined, "Aucun poste pour l'instant.")
+        : noResult('Aucun créneau ne correspond aux filtres.', 'Effacer les filtres'))
     }
     for (const block of blocks) children.push(this.postBlock(block))
     // The list is rebuilt on every state broadcast: give the focus back to the same stable key.
@@ -63,7 +65,7 @@ export class PostsViewList extends HTMLElement {
     if (focusKey) this.byKey(focusKey)?.focus()
   }
 
-  /** The current element carrying this `data-key` (`post:<id>`, `assign:<slotId>`). */
+  /** The current element carrying this `data-key` (`post:<id>`, `assign:<slotId>`, `clear-filters`). */
   byKey(key: string): HTMLElement | null {
     return [...this.querySelectorAll<HTMLElement>('[data-key]')].find(e => e.dataset.key === key) ?? null
   }

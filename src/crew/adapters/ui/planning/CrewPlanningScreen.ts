@@ -5,6 +5,7 @@ import { withoutPending } from '../../../application/planning/withoutPending'
 import type { DsDrawer } from '../../../../design-system/components/DsDrawer'
 import '../../../../design-system/components/DsDrawer'
 import { findSlot, knownDays } from '../../../application/planning/filters'
+import { countLabel, countOf, countTitle, type ListCount } from '../../../application/planning/counts'
 import { DEFAULT_SORT, parsePlanningSort, type PlanningSort } from '../../../application/planning/sorting'
 import type { PlanningSortStore } from '../../../ports/PlanningSortStore'
 import { el, shellToast } from '../../../../shared/ui/dom'
@@ -15,6 +16,7 @@ import { HEADING_CHANGE, type PostDrawer } from './PostDrawer'
 import './PostDrawer'
 import { FILTERS_CHANGE, SORT_CHANGE, type PlanningFiltersBar, type PlanningVue } from './PlanningFiltersBar'
 import './PlanningFiltersBar'
+import { CLEAR_FILTERS } from './noResult'
 import type { PostsViewList } from './PostsViewList'
 import './PostsViewList'
 import type { VolunteersViewList } from './VolunteersViewList'
@@ -57,7 +59,8 @@ function segmented(label: string, value: string, options: ReadonlyArray<[string,
 
 /**
  * Crew planning screen: « Crew » sub-tabs (Mes créneaux / Planning / Statistiques), the « Vue » switch
- * (Postes / Bénévoles / Déroulé), then one section: title and action of the active view, shared filters, view.
+ * (Postes / Bénévoles / Déroulé), then one section: title (with its count) and action of the active view,
+ * shared filters, view. Until the first state the section is hidden and a status says why.
  * Emits `open-post` ({ postId | null }), `open-volunteer` ({ volunteerId | null }) and
  * `assign` ({ slotId }). `open-post` opens the post drawer and `assign` the assign drawer (admin only); deletions announced by a toast
  * stay hidden until the toast closes (see PendingDeletions).
@@ -75,6 +78,9 @@ export class CrewPlanningScreen extends HTMLElement {
   private search = ''
   private sort: PlanningSort = DEFAULT_SORT
   private store: PlanningSortStore | null = null
+  private isOnline = true
+  /** What the shown view counts; null before the first state. */
+  private count: ListCount | null = null
 
   private crewSegmented?: HTMLElement
   private minePane?: HTMLElement
@@ -86,6 +92,10 @@ export class CrewPlanningScreen extends HTMLElement {
   private volunteersList?: VolunteersViewList
   private derouleView?: DerouleView
   private statsView?: CrewStatsView
+  /** Two permanent live regions: only their text changes. */
+  private readonly loadingStatus = el('p')
+  private readonly countStatus = el('p', 'ds-visually-hidden')
+  private vueSection?: HTMLElement
   private vueTitle?: HTMLElement
   private addPost?: HTMLButtonElement
   private vuePane?: HTMLElement
@@ -134,6 +144,12 @@ export class CrewPlanningScreen extends HTMLElement {
     this.update()
   }
 
+  /** Set by a reported connection change only: while the page connects, the planning is loading. */
+  set online(online: boolean) {
+    this.isOnline = online
+    this.syncLoading()
+  }
+
   /** Remembers the order of the lists; without a store they start by name and nothing is remembered. */
   set sortStore(store: PlanningSortStore) {
     this.store = store
@@ -162,6 +178,8 @@ export class CrewPlanningScreen extends HTMLElement {
   }
 
   private build(): void {
+    this.loadingStatus.setAttribute('role', 'status')
+    this.countStatus.setAttribute('role', 'status')
     const crew = segmented('Crew', this.section, this.sections.map(k => [k, SECTION_LABELS[k]]))
     this.crewSegmented = crew
     crew.addEventListener('change', e => {
@@ -182,6 +200,7 @@ export class CrewPlanningScreen extends HTMLElement {
       this.todoOverride = next.todoOnly
       this.search = next.search
       this.update()
+      this.announceCount()
     })
     this.bar.addEventListener(SORT_CHANGE, e => {
       this.sort = parsePlanningSort({ ...this.sort, [this.vue]: (e as CustomEvent<{ value: string }>).detail.value })
@@ -209,7 +228,10 @@ export class CrewPlanningScreen extends HTMLElement {
     this.vuePane = el('div')
 
     this.minePane = el('div')
-    this.planningPane = el('div', 'ds-stack', vue, this.noticeSlot, this.buildVueSection(this.bar, this.vuePane))
+    this.vueSection = this.buildVueSection(this.bar, this.vuePane)
+    // The status shares a plain block with the section it replaces: empty, it must not take a gap of the stack.
+    this.planningPane = el('div', 'ds-stack', vue, this.noticeSlot, el('div', undefined, this.loadingStatus, this.vueSection))
+    this.syncLoading()
     this.statsPane = el('div', undefined, this.statsView)
     // The page's h1: the shell has none, and the « Crew » segmented control only names itself.
     this.replaceChildren(el('h1', 'ds-visually-hidden', 'Crew'), crew, this.minePane, this.planningPane, this.statsPane)
@@ -229,8 +251,9 @@ export class CrewPlanningScreen extends HTMLElement {
       add.dispatchEvent(new CustomEvent('open-post', { detail: { postId: null }, bubbles: true })))
     this.addPost = add
     const header = el('div', 'ds-section__header', title, el('div', 'ds-section__actions', add))
-    const section = el('section', 'ds-section', header, bar, vuePane)
+    const section = el('section', 'ds-section', header, this.countStatus, bar, vuePane)
     section.setAttribute('aria-labelledby', title.id)
+    section.addEventListener(CLEAR_FILTERS, () => this.clearFilters())
     // From « + Nouveau poste » (header) and each « Modifier » (posts list).
     section.addEventListener('open-post', e => {
       if (this.isReadonly) return
@@ -239,10 +262,41 @@ export class CrewPlanningScreen extends HTMLElement {
     return section
   }
 
-  private syncVueHeader(): void {
+  /** `view`: the state without the pending deletions, null before the first one. */
+  private syncVueHeader(view: CrewView | null): void {
     if (!this.vueTitle || !this.addPost) return
-    this.vueTitle.textContent = VUE_LABELS[this.vue]
+    this.count = view && countOf(this.vue, view, this.filters)
+    const label = VUE_LABELS[this.vue]
+    this.vueTitle.textContent = this.count && this.vue !== 'deroule' ? `${label} ${countTitle(this.count)}` : label
     this.addPost.hidden = this.vue !== 'posts' || this.isReadonly || !this.currentView
+  }
+
+  /** After a search or filter change only: a state received from someone else must not talk over the user. */
+  private announceCount(): void {
+    const text = this.count ? countLabel(this.vue, this.count) : ''
+    if (this.countStatus.textContent !== text) this.countStatus.textContent = text
+  }
+
+  /** Clears what hides everything in the shown view: Bénévoles has the search only, the other filters stay. */
+  private clearFilters(): void {
+    this.search = ''
+    if (this.vue !== 'volunteers') {
+      this.days = new Set()
+      this.todoOverride = false
+    }
+    this.update()
+    this.announceCount()
+    // The button is gone with the empty result.
+    this.bar?.focusSearch()
+  }
+
+  /** Before the first state, a status stands for the section; then the planning stays, even offline. */
+  private syncLoading(): void {
+    if (!this.vueSection) return
+    const loading = this.currentView === null
+    this.vueSection.hidden = loading
+    const text = !loading ? '' : this.isOnline ? 'Chargement…' : "Hors ligne. Les données s'afficheront au retour de la connexion."
+    if (this.loadingStatus.textContent !== text) this.loadingStatus.textContent = text
   }
 
   private showSection(): void {
@@ -272,17 +326,20 @@ export class CrewPlanningScreen extends HTMLElement {
     this.vuePane.replaceChildren(
       this.vue === 'posts' ? this.postsList : this.vue === 'volunteers' ? this.volunteersList : this.derouleView)
     this.bar.setState({ vue: this.vue, sort: this.sort })
-    this.syncVueHeader()
+    this.syncVueHeader(this.currentView && withoutPending(this.currentView, this.deletions))
+    // The count said for the previous view is not true of this one; emptying the region announces nothing.
+    this.countStatus.textContent = ''
   }
 
   private update(): void {
     const raw = this.currentView
     if (!raw || !this.bar || !this.postsList || !this.volunteersList || !this.derouleView || !this.statsView || !this.noticeSlot) return
+    this.syncLoading()
     this.syncSections()
-    this.syncVueHeader()
     this.mySlots.view = raw
     const view = withoutPending(raw, this.deletions)
     this.days = knownDays(view, this.days)
+    this.syncVueHeader(view)
     const filters = this.filters
     // Only the drawer shown in the ds-drawer: a closed one must not rename the drawer (I1).
     if (this.postDrawer?.isConnected) this.postDrawer.view = view

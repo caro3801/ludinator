@@ -54,12 +54,16 @@ const COMPARE: Record<VolunteerSort, (a: VolunteerRow, b: VolunteerRow) => numbe
   conflicts: (a, b) => Number(b.conflict) - Number(a.conflict) || byName(a, b),
 }
 
+/** The volunteers the search keeps; the only filter of this list. */
+export function matchingVolunteers(view: CrewView, filters: PlanningFilters): CrewView['volunteers'] {
+  return view.volunteers.filter((v) => textMatches(filters.search, v.name))
+}
+
 /** Volunteers in the `sort` order (by name unless told otherwise); only `search` applies (on the name). */
 export function volunteersView(view: CrewView, filters: PlanningFilters, sort: VolunteerSort = 'name'): VolunteerRow[] {
   const hours = hoursByVolunteer(view)
   const conflicting = planningIndex(view).conflictVolunteers
-  return view.volunteers
-    .filter((v) => textMatches(filters.search, v.name))
+  return matchingVolunteers(view, filters)
     .map((v) => ({
       id: v.id,
       name: v.name,

@@ -53,6 +53,18 @@ describe('wireCrew', () => {
     expect(screen.mySlots.online).toBe(false)
   })
 
+  it('says the planning is offline only once the connection is reported lost, not while it is being made', () => {
+    const ws = new FakeWs()
+    ws.connected = false
+    const screen = mount('admin', ws)
+    expect(screen.textContent).toContain('Chargement…')
+    expect(screen.textContent).not.toContain('Hors ligne')
+    ws.emit(false)
+    expect(screen.textContent).toContain("Hors ligne. Les données s'afficheront au retour de la connexion.")
+    ws.emit(true)
+    expect(screen.textContent).toContain('Chargement…')
+  })
+
   it('projects crew states to the screen', () => {
     const ws = new FakeWs()
     const screen = mount('staff', ws)
