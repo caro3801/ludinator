@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import axe from 'axe-core'
 import './FestScreen'
+import '../../../design-system/components/DsToaster'
 import type { FestScreen } from './FestScreen'
 import type { FestViewStore } from '../../ports/FestViewStore'
 import type { FestSection } from '../../domain/festSection'
@@ -617,6 +618,25 @@ describe('FestScreen › activity drawer (admin)', () => {
     expect(byLabel(screen, 'Modifier Quiz')).toBeUndefined()
     lastToast(screen).onClose!('dismiss')
     expect(sendMock(screen)).toHaveBeenCalledWith('DeleteActivity', { activityId: 'quiz', registrationIds: ['r-zoe'] })
+  })
+
+  it('a refused deletion does not cancel the « Annuler » of the next one', async () => {
+    const screen = adminScreen()
+    const toaster = document.createElement('ds-toaster')
+    document.body.append(toaster)
+    screen.toast = o => toaster.show(o)
+    sendMock(screen).mockRejectedValue(new Error('boom'))
+    const toastText = () => document.querySelector('.ds-toast__message')!.textContent
+    byLabel(screen, 'Modifier Tournoi').click()
+    slotButton(screen, 'Supprimer le créneau samedi 15:00–17:00').click()
+    slotButton(screen, 'Supprimer le créneau dimanche 15:00–17:00').click()
+    await flush()
+    expect(sendMock(screen).mock.calls.map(c => [c[0], c[1].slotId])).toEqual([['RemoveSlotFromActivity', 'tournoi-sam-15']])
+    expect(toastText()).toBe('Créneau supprimé')
+    byText(document, 'Annuler')!.click()
+    expect(screen.querySelector('li[data-slot-id="tournoi-dim-15"]')).not.toBeNull()
+    expect(sendMock(screen)).toHaveBeenCalledTimes(1)
+    expect(toastText()).toBe('Action impossible.')
   })
 
   it('pagehide sends what is waiting, once', () => {

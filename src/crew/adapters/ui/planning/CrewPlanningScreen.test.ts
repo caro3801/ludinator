@@ -561,7 +561,7 @@ describe('CrewPlanningScreen', () => {
       button(drawerOf(screen), 'Supprimer le poste').click()
       lastToast(screen).onClose!('dismiss')
       await new Promise(r => setTimeout(r, 0))
-      expect(toastOf(screen)).toHaveBeenLastCalledWith({ message: "Cet élément n'existe plus." })
+      expect(toastOf(screen)).toHaveBeenLastCalledWith({ message: "Cet élément n'existe plus.", waitForAction: true })
       expect(header(screen, 'Bar')).toBeDefined()
     })
 
@@ -1487,6 +1487,20 @@ describe('CrewPlanningScreen: a pending « Annuler » and the toasts that follow
     pressToast(region, 'Annuler')
     expect(shownToast(region)).toBe(message)
     expect(actions(send)).not.toContain('DeletePost')
+  })
+
+  it('a refused deletion leaves the « Annuler » of the next one open, then says why', async () => {
+    const { screen, send, region } = deletionPending()
+    await settled()
+    send.mockRejectedValue(new Error('x'))
+    screen.querySelector<HTMLElement>('[data-key="post:montage"]')!.click()
+    button(screen.querySelector('post-drawer')!, 'Supprimer le poste').click()
+    await settled()
+    expect(send.mock.calls).toEqual([['DeletePost', { postId: 'bar' }]])
+    expect(shownToast(region)).toMatch(/^Poste supprimé/)
+    pressToast(region, 'Annuler')
+    expect(shownToast(region)).toBe('Action impossible.')
+    expect(send).toHaveBeenCalledTimes(1)
   })
 
   it('a refused assignment leaves it open, then says why', async () => {

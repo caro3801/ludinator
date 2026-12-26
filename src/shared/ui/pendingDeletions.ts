@@ -64,7 +64,8 @@ export class PendingDeletions<Item extends { kind: string; id: string }> {
     this.deps.send(action, payload).catch(err => {
       this.restore(item)
       const message = this.deps.refusal(err)
-      if (message !== null) this.deps.toast({ message })
+      // Waits: replacing the « Annuler » of a later deletion would send that one.
+      if (message !== null) this.deps.toast({ message, waitForAction: true })
     })
   }
 }
