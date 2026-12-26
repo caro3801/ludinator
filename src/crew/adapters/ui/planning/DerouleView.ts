@@ -3,12 +3,12 @@ import { onlyFilledSlotsHidden, type PlanningFilters } from '../../../applicatio
 import { capitalize } from '../../../application/planning/format'
 import { deroule, type DerouleRow } from '../../../application/planning/deroule'
 import { dateOfDay, festivalDays, frenchDateLabel } from '../../../../shared/edition/editionDays'
-import { el } from '../../../../shared/ui/dom'
+import { el, section } from '../../../../shared/ui/dom'
 import { allFilled, noResult } from './noResult'
 
 const NO_FILTERS: PlanningFilters = { days: new Set(), todoOnly: false, search: '' }
 
-/** The running order: one heading per day, one row per slot. Admin rows open the assign drawer. */
+/** The running order: one section per day, one row per slot. Admin rows open the assign drawer. */
 export class DerouleView extends HTMLElement {
   private currentView: CrewView | null = null
   private currentFilters: PlanningFilters = NO_FILTERS
@@ -38,7 +38,7 @@ export class DerouleView extends HTMLElement {
   }
 
   connectedCallback(): void {
-    this.classList.add('ds-stack')
+    this.classList.add('ds-sections', 'ds-sections--nested')
     this.render()
   }
 
@@ -63,11 +63,11 @@ export class DerouleView extends HTMLElement {
         : el('p', undefined, "Aucun créneau pour l'instant."))
     }
     const festival = festivalDays(view.editionDays, view.posts.flatMap(p => p.slots.map(s => s.window.day)))
-    for (const { day, rows } of days) {
+    for (const [i, { day, rows }] of days.entries()) {
       const date = dateOfDay(festival, day)
-      children.push(
+      children.push(section(`deroule-day-${i}`,
         this.heading(capitalize(date ? frenchDateLabel(date, { year: false }) : day), children.length === 0),
-        el('ul', 'ds-list', ...rows.map(row => el('li', undefined, this.row(row)))))
+        el('ul', 'ds-list', ...rows.map(row => el('li', undefined, this.row(row))))))
     }
     // Rebuilt on every state broadcast: give the focus back to the same stable key.
     const active = document.activeElement
@@ -78,7 +78,7 @@ export class DerouleView extends HTMLElement {
 
   /** Headings are focusable only to take the focus back (key `deroule:first-day`) when a row has left. */
   private heading(text: string, first: boolean): HTMLElement {
-    const h = el('h2', undefined, text)
+    const h = el('h3', undefined, text)
     if (first) {
       h.tabIndex = -1
       h.dataset.key = 'deroule:first-day'

@@ -1030,7 +1030,7 @@ describe('CrewPlanningScreen', () => {
       expect(derouleRow(screen, 'bar-sam-18')).not.toBeNull()
       expect(derouleRow(screen, 'accueil-sam')).toBeNull() // complete, hidden by todoOnly
       chip(screen, 'Samedi').click()
-      expect([...screen.querySelectorAll('deroule-view h2')].map(h => h.textContent)).toEqual(['Samedi 4 juillet'])
+      expect([...screen.querySelectorAll('deroule-view h3')].map(h => h.textContent)).toEqual(['Samedi 4 juillet'])
     })
 
     it('read-only: the Déroulé rows are static', () => {
@@ -1064,7 +1064,7 @@ describe('CrewPlanningScreen', () => {
       screen.view = full
       expect(derouleRow(screen, 'bar-sam-18')).toBeNull()
       drawerOf(screen).close()
-      expect(document.activeElement).toBe(screen.querySelector('deroule-view h2'))
+      expect(document.activeElement).toBe(screen.querySelector('deroule-view h3'))
     })
 
     it('shows the statistics under « Statistiques »', () => {

@@ -1,7 +1,7 @@
 import type { CrewView } from '../../application/planning/CrewView'
 import { formatHours } from '../../application/planning/format'
 import { postFill, volunteerHours } from '../../application/planning/stats'
-import { el } from '../../../shared/ui/dom'
+import { el, section } from '../../../shared/ui/dom'
 
 /** « Statistiques »: hours per volunteer and how many slots of each post are complete. */
 export class CrewStatsView extends HTMLElement {
@@ -13,7 +13,7 @@ export class CrewStatsView extends HTMLElement {
   }
 
   connectedCallback(): void {
-    this.classList.add('ds-stack')
+    this.classList.add('ds-sections')
     this.render()
   }
 
@@ -29,8 +29,8 @@ export class CrewStatsView extends HTMLElement {
       return el('li', undefined, el('div', 'ds-list__item', el('span', 'ds-list__title', row.name)), status)
     })
     this.replaceChildren(
-      el('h2', undefined, 'Heures par bénévole'), el('ul', 'ds-list', ...hours),
-      el('h2', undefined, 'Remplissage des postes'), el('ul', 'ds-list', ...fill))
+      section('crew-stats-hours', el('h2', undefined, 'Heures par bénévole'), el('ul', 'ds-list', ...hours)),
+      section('crew-stats-fill', el('h2', undefined, 'Remplissage des postes'), el('ul', 'ds-list', ...fill)))
   }
 }
 

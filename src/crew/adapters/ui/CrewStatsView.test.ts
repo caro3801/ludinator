@@ -16,16 +16,19 @@ function mount(view: CrewView = fixtureA) {
 
 const text = (n: Element) => [...n.querySelectorAll('.ds-list__title, .ds-list__meta, ds-status')].map(p => p.textContent).join(' ')
 
+const names = (root: ParentNode, sections: Element[]) =>
+  sections.map(s => { const t = root.querySelector(`#${s.getAttribute('aria-labelledby')}`)!; return [t.tagName, t.textContent] })
+
 afterEach(() => document.body.replaceChildren())
 
 describe('CrewStatsView', () => {
-  it('stacks its content with the design-system gap', () => {
-    expect(mount().classList.contains('ds-stack')).toBe(true)
-  })
-
-  it('has the two sections', () => {
+  it('is a column of named sections', () => {
     const el = mount()
-    expect([...el.querySelectorAll('h2')].map(h => h.textContent)).toEqual(['Heures par bénévole', 'Remplissage des postes'])
+    expect(el.className).toBe('ds-sections')
+    const sections = [...el.children]
+    expect(sections.every(s => s.matches('section.ds-section'))).toBe(true)
+    expect(names(el, sections)).toEqual([['H2', 'Heures par bénévole'], ['H2', 'Remplissage des postes']])
+    expect(sections.map(s => [...s.children].map(c => c.localName))).toEqual([['h2', 'ul'], ['h2', 'ul']])
   })
 
   it('lists volunteers by hours descending: Karim first with « 6 h 30 »', () => {

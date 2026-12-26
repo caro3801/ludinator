@@ -10,11 +10,20 @@ function mount(): OpenSlotsDrawer {
   return drawer
 }
 
+const names = (root: ParentNode, sections: Element[]) =>
+  sections.map(s => { const t = root.querySelector(`#${s.getAttribute('aria-labelledby')}`)!; return [t.tagName, t.textContent] })
+
 afterEach(() => document.body.replaceChildren())
 
 describe('OpenSlotsDrawer', () => {
-  it('stacks its content with the design-system gap', () => {
-    expect(mount().classList.contains('ds-stack')).toBe(true)
+  it('is a column of named sections', () => {
+    const d = mount()
+    d.slots = [slot('a', 'samedi'), slot('b', 'dimanche'), slot('c', 'samedi')]
+    expect(d.className).toBe('ds-sections ds-sections--nested')
+    const sections = [...d.children]
+    expect(sections.every(s => s.matches('section.ds-section'))).toBe(true)
+    expect(names(d, sections)).toEqual([['H3', 'Samedi'], ['H3', 'Dimanche']])
+    expect(sections.map(s => s.querySelectorAll(':scope > ul.ds-list > li').length)).toEqual([2, 1])
   })
 
   it('says when everything is full', () => {

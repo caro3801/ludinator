@@ -30,6 +30,9 @@ const withOpenSlot: CrewView = {
 }
 
 const texts = (nodes: Iterable<Element>) => [...nodes].map(n => n.textContent?.replace(/\s+/g, ' ').trim())
+const names = (root: ParentNode, sections: Element[]) =>
+  sections.map(s => { const t = root.querySelector(`#${s.getAttribute('aria-labelledby')}`)!; return [t.tagName, t.textContent] })
+const dayTitles = (screen: Element) => texts(screen.querySelectorAll('.ds-section > h3'))
 const buttons = (root: Element) => [...root.querySelectorAll('button')]
 /** Unavailable buttons stay focusable (aria-disabled + click guard), so keyboard focus survives busy and offline. */
 const unavailable = (b: HTMLButtonElement) => b.getAttribute('aria-disabled') === 'true'
@@ -53,11 +56,34 @@ afterEach(() => {
 })
 
 describe('MySlotsScreen', () => {
-  it('stacks its content with the design-system gap', () => {
-    const screen = mount()
-    expect(screen.firstElementChild!.classList.contains('ds-stack')).toBe(true)
+  it('is a column of named sections', () => {
+    const screen = mount(withOpenSlot, () => NOON, false)
+    const content = screen.firstElementChild!
+    expect(content.className).toBe('ds-sections')
     // Not the host: the empty overlays container would open a gap.
-    expect(screen.classList.contains('ds-stack')).toBe(false)
+    expect(screen.className).toBe('')
+    const parts = [...content.children]
+    const sections = parts.slice(0, -1)
+    expect(sections.every(s => s.matches('section.ds-section'))).toBe(true)
+    expect(names(screen, sections)).toEqual([['H2', 'Bonjour Léa'], ['H3', 'Samedi 4 juillet'], ['H3', 'Dimanche 5 juillet']])
+    // Greeting: edition, message and next slot, 16 px apart.
+    const [title, stack] = sections[0]!.children
+    expect(title!.localName).toBe('h2')
+    expect(stack!.className).toBe('ds-stack')
+    expect([...stack!.children].map(c => c.className)).toEqual(['', 'ds-notice ds-notice--warning', 'ds-card'])
+    expect(sections.slice(1).map(s => [...s.children].map(c => c.localName))).toEqual([['h3', 'ul'], ['h3', 'ul']])
+    const last = parts.at(-1)!
+    expect(last.className).toBe('ds-stack')
+    expect([...last.children].map(c => c.localName)).toEqual(['button', 'ul'])
+    expect(texts(last.querySelectorAll('button'))).toEqual(['Créneaux à pourvoir (1)', 'Modifier'])
+    expect(last.textContent).toContain('Ma présence')
+  })
+
+  it('has the greeting section only when the account has no link', () => {
+    const screen = mount({ ...fixtureMySlots, accountLinks: [] })
+    const parts = [...screen.firstElementChild!.children]
+    expect(names(screen, parts)).toEqual([['H2', 'Bonjour Léa']])
+    expect(parts[0]!.querySelector(':scope > .ds-stack > .ds-notice--info')).not.toBeNull()
   })
 
   it('greets with the first name and shows the edition', () => {
@@ -91,7 +117,7 @@ describe('MySlotsScreen', () => {
 
   it('lists one h3 per day with the date, and one row per slot with its location as meta', () => {
     const screen = mount()
-    const headings = texts(screen.querySelectorAll('.my-slots__day'))
+    const headings = dayTitles(screen)
     expect(headings).toEqual(['Samedi 4 juillet', 'Dimanche 5 juillet'])
     const rows = [...screen.querySelectorAll('.ds-list__item[data-slot-id]')].map(r => [
       r.querySelector('.ds-list__title')?.textContent, r.querySelector('.ds-list__meta')?.textContent ?? null,
@@ -244,7 +270,7 @@ describe('MySlotsScreen', () => {
     expect(screen.querySelector('.ds-card h3')).toBeNull()
     expect(screen.querySelector('.ds-card')!.textContent).toContain('Accueil · 14:00–16:00')
     expect(screen.querySelector('.ds-list__item--past')).toBeNull()
-    expect(texts(screen.querySelectorAll('.my-slots__day'))).toEqual(['Samedi', 'Dimanche'])
+    expect(dayTitles(screen)).toEqual(['Samedi', 'Dimanche'])
   })
 
   it('says so when there is no slot at all', () => {
