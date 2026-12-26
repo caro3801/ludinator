@@ -403,6 +403,33 @@ describe('AdminAccounts — accounts', () => {
 })
 
 describe('AdminAccounts — loading and errors', () => {
+  const loadingTexts = (view: HTMLElement): string[] =>
+    [...view.querySelectorAll('p[role="status"]')].map(p => p.textContent ?? '')
+
+  it('says it is loading until the accounts arrive', async () => {
+    let answer!: (accounts: Account[]) => void
+    const list = vi.fn<AccountsApi['list']>().mockReturnValue(new Promise(resolve => { answer = resolve }))
+    const { view } = await mount({ list })
+    expect(loadingTexts(view)).toEqual(['Chargement des comptes…'])
+    view.crew = { volunteers: [], accountLinks: [] }
+    expect(loadingTexts(view)).toEqual(['Chargement des comptes…'])
+    answer([LEA])
+    await flush()
+    expect(loadingTexts(view)).toEqual([])
+    expect(view.textContent).toContain('Léa Martin')
+  })
+
+  it('replaces the loading text with the error', async () => {
+    let fail!: (error: Error) => void
+    const list = vi.fn<AccountsApi['list']>().mockReturnValue(new Promise((_, reject) => { fail = reject }))
+    const { view } = await mount({ list })
+    expect(loadingTexts(view)).toEqual(['Chargement des comptes…'])
+    fail(new AccountsApiError(502))
+    await flush()
+    expect(loadingTexts(view)).toEqual([])
+    expect(view.querySelector('.ds-notice__title')!.textContent).toBe('Impossible de charger les comptes.')
+  })
+
   it('renders with an empty volunteer list before crew arrives, and again once it does', async () => {
     const view = document.createElement('admin-accounts') as AdminAccounts
     view.api = { list: vi.fn().mockResolvedValue([LEA]), grantStaff: vi.fn() }

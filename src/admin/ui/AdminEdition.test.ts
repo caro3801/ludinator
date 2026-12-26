@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import axe from 'axe-core'
 import './AdminEdition'
+import '../../shell/adapters/ui/AppShell'
 import type { AdminEdition } from './AdminEdition'
 import { FakeSocket, fakeConnection } from '../../client/testing/fakeSocket'
 
@@ -26,6 +27,25 @@ function button(view: HTMLElement, label: string): HTMLButtonElement {
 
 function input(view: HTMLElement): HTMLInputElement {
   return view.querySelector<HTMLInputElement>('input[type="date"]')!
+}
+
+function errorText(view: HTMLElement): string {
+  return view.querySelector('.ds-field__error')!.textContent ?? ''
+}
+
+const SATURDAY = 'samedi 4 juillet 2026'
+
+async function removeSaturday(view: HTMLElement): Promise<void> {
+  view.querySelector<HTMLButtonElement>(`button[aria-label="Retirer ${SATURDAY}"]`)!.click()
+  await flush()
+}
+
+/** Removes the Saturday, then returns what the toast's « Annuler » runs. */
+async function removeThenUndoAction(send: NonNullable<Parameters<typeof mount>[1]>) {
+  const mounted = mount(['2026-07-04', '2026-07-05'], send)
+  await removeSaturday(mounted.view)
+  const action = mounted.notify.mock.calls[0]![1] as { label: string; run: () => void }
+  return { ...mounted, action }
 }
 
 async function add(view: HTMLElement, iso: string): Promise<void> {
@@ -75,10 +95,17 @@ describe('AdminEdition', () => {
     expect(send).toHaveBeenLastCalledWith('crew', 'SetEditionDays', { dates: ['2026-07-04', '2026-07-05'] })
   })
 
-  it('sends nothing for an empty input or an already listed date', async () => {
+  it('says why nothing is added', async () => {
     const { view, send } = mount(['2026-07-04'])
     button(view, 'Ajouter le jour').click()
+    expect(errorText(view)).toBe('Choisis une date.')
+    expect(input(view).getAttribute('aria-invalid')).toBe('true')
+    expect(document.activeElement).toBe(input(view))
+    button(view, 'Ajouter le jour').focus()
     await add(view, '2026-07-04')
+    expect(errorText(view)).toBe('Ce jour est déjà dans la liste.')
+    expect(input(view).getAttribute('aria-invalid')).toBe('true')
+    expect(document.activeElement).toBe(input(view))
     expect(send).not.toHaveBeenCalled()
   })
 
@@ -87,7 +114,63 @@ describe('AdminEdition', () => {
     ;(view.querySelector('button[aria-label="Retirer samedi 4 juillet 2026"]') as HTMLButtonElement).click()
     await flush()
     expect(send).toHaveBeenCalledWith('crew', 'SetEditionDays', { dates: ['2026-07-05'] })
-    expect(notify).toHaveBeenCalledWith('Jours du festival enregistrés')
+    expect(notify).toHaveBeenCalledWith(`${SATURDAY} retiré`, { label: 'Annuler', run: expect.any(Function) })
+  })
+
+  it('a removed day can be put back', async () => {
+    const send = vi.fn().mockResolvedValue({})
+    const { view, notify, action } = await removeThenUndoAction(send)
+    // The days moved on while the toast was open: the undo starts from them.
+    view.editionDays = ['2026-07-05', '2026-07-06']
+    action.run()
+    await flush()
+    expect(send).toHaveBeenLastCalledWith('crew', 'SetEditionDays', { dates: ['2026-07-04', '2026-07-05', '2026-07-06'] })
+    expect(notify).toHaveBeenLastCalledWith(`${SATURDAY} remis`)
+  })
+
+  it('puts a day back only once when it is already listed again', async () => {
+    const send = vi.fn().mockResolvedValue({})
+    const { view, action } = await removeThenUndoAction(send)
+    view.editionDays = ['2026-07-04', '2026-07-05']
+    action.run()
+    await flush()
+    expect(send).toHaveBeenLastCalledWith('crew', 'SetEditionDays', { dates: ['2026-07-04', '2026-07-05'] })
+  })
+
+  it('says so when a removed day cannot be put back', async () => {
+    const send = vi.fn().mockResolvedValueOnce({}).mockRejectedValue(new Error('connection-lost'))
+    const { notify, action } = await removeThenUndoAction(send)
+    action.run()
+    await flush()
+    expect(notify).toHaveBeenLastCalledWith(`${SATURDAY} n'a pas pu être remis.`)
+    expect(notify).toHaveBeenCalledTimes(2)
+  })
+
+  it('leaves a forbidden undo to the shell', async () => {
+    const send = vi.fn().mockResolvedValueOnce({}).mockRejectedValue(new Error('forbidden'))
+    const { notify, action } = await removeThenUndoAction(send)
+    action.run()
+    await flush()
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(notify).toHaveBeenCalledTimes(1)
+  })
+
+  it("offers « Annuler » on the shell's toast by default", async () => {
+    const shell = document.createElement('app-shell')
+    document.body.append(shell)
+    const send = vi.fn().mockResolvedValue({})
+    const view = document.createElement('admin-edition') as AdminEdition
+    view.ws = { send }
+    view.editionDays = ['2026-07-04', '2026-07-05']
+    document.body.append(view)
+    await removeSaturday(view)
+    const toast = shell.querySelector('.ds-toast')!
+    expect(toast.querySelector('.ds-toast__message')!.textContent).toBe(`${SATURDAY} retiré`)
+    view.editionDays = ['2026-07-05']
+    button(shell, 'Annuler').click()
+    await flush()
+    expect(send).toHaveBeenLastCalledWith('crew', 'SetEditionDays', { dates: ['2026-07-04', '2026-07-05'] })
+    expect(shell.querySelector('.ds-toast__message')!.textContent).toBe(`${SATURDAY} remis`)
   })
 
   it('shows a refusal under the field and keeps the value', async () => {

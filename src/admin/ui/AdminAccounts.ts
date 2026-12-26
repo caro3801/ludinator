@@ -85,6 +85,7 @@ export class AdminAccounts extends HTMLElement {
 
   connectedCallback(): void {
     this.classList.add('ds-sections')
+    if (this.api) this.render()
     void this.load()
   }
 
@@ -129,10 +130,16 @@ export class AdminAccounts extends HTMLElement {
 
   private content(): Node[] {
     if (this.failure) return [this.errorNotice(this.failure)]
-    if (!this.accounts) return []
+    if (!this.accounts) return [this.loadingText()]
     const pending = this.accounts.filter(a => a.role === null)
     const granted = this.accounts.filter(a => a.role !== null)
     return [this.pendingSection(pending), this.grantedSection(granted)]
+  }
+
+  private loadingText(): HTMLElement {
+    const text = el('p', undefined, 'Chargement des comptes…')
+    text.setAttribute('role', 'status')
+    return text
   }
 
   private byFocusKey(key: string): HTMLElement | undefined {
