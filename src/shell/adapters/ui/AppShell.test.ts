@@ -427,6 +427,14 @@ describe('app-shell', () => {
       expect(shell.querySelector('a[href="/admin.html"]')).toBeNull()
     })
 
+    it('marks the rows that open something', () => {
+      const shell = mount()
+      shell.user = ADMIN
+      expect(link(shell, 'ds-drawer .ds-list', 'Administration').classList.contains('ds-list__item--open')).toBe(true)
+      shell.user = STAFF
+      expect(meBody(shell).querySelector('.ds-list__item--open')).toBeNull()
+    })
+
     it('no longer links to the Crew planning editor', () => {
       const shell = mount()
       expect(shell.querySelector('a[href="/update.html"]')).toBeNull()

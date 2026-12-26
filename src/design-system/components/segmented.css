@@ -1,5 +1,6 @@
 ds-segmented {
   display: inline-flex;
+  flex-wrap: wrap;
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius-md);
 }

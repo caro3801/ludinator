@@ -354,6 +354,14 @@ function listSection(): HTMLElement {
     actions.className = 'ds-list__actions'
     list.append(el('li', {}, main, actions))
   }
+  const open = el('button', { type: 'button' },
+    el('span', { textContent: 'Camille' }),
+    el('span', { textContent: 'Ouvre sa fiche' }),
+  )
+  open.className = 'ds-list__item ds-list__item--open'
+  open.children[0]!.className = 'ds-list__title'
+  open.children[1]!.className = 'ds-list__meta'
+  list.append(el('li', {}, open))
   const add = el('button', { type: 'button' })
   add.className = 'ds-list__add'
   const plus = el('ds-icon', {})

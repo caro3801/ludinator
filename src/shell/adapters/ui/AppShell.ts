@@ -287,7 +287,7 @@ export class AppShell extends HTMLElement {
       el('span', 'ds-list__title', user.name), el('span', 'ds-list__meta', ROLE_LABELS[user.role]))
     const items: HTMLElement[] = [el('li', undefined, identity)]
     if (isAllowed('admin', user.role)) {
-      const admin = el('a', 'ds-list__item', el('span', 'ds-list__title', 'Administration'))
+      const admin = el('a', 'ds-list__item ds-list__item--open', el('span', 'ds-list__title', 'Administration'))
       admin.href = '/admin.html'
       items.push(el('li', undefined, admin))
     }

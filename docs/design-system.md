@@ -69,6 +69,10 @@ Source unique : `src/design-system/tokens/tokens.ts`. Le CSS `tokens/tokens.gene
 
 Le focus est dessiné globalement par `base.css` (`:focus-visible` : contour `--color-focus` d'épaisseur `--focus-ring-width` + halo `--color-focus-halo` de `--focus-ring-halo`). La couleur de focus est une **encre sombre distincte de l'accent** dans les deux thèmes (noir), et des paires de contraste garantissent ≥ 3:1 contre le fond, la surface, **l'accent** et son propre halo : l'anneau reste visible autour d'un bouton principal ou d'une option choisie. Une brique peut en plus élever l'élément focalisé (`position: relative; z-index: var(--z-raised)`) pour que l'anneau passe au-dessus de ses voisins. Ne jamais supprimer `outline` sans le remplacer.
 
+## Titres et texte agrandi
+
+`base.css` fixe la taille des titres par jeton : `h1` `--font-size-2xl`, `h2` `--font-size-xl`, `h3` `--font-size-lg` ; un mot long se coupe (`overflow-wrap: anywhere`) au lieu d'élargir la page. Quand le texte du navigateur est agrandi, les briques se replient (listes, segmented, chiffres clés, stepper) au lieu de défiler horizontalement (garde-fou : `components/reflow.test.ts`).
+
 ## Mise en page et espacement
 
 L'espace entre les blocs vient du `gap` du conteneur, jamais d'une marge posée par un écran. La règle :
@@ -198,6 +202,8 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 - **Ligne statique** : pour une ligne qui n'est qu'une information (ex. l'identité « Camille Admin / Admin » dans « Moi »), `.ds-list__item` se pose sur un `<div>` ; seuls `button.ds-list__item` et `a.ds-list__item` reçoivent pointeur et survol, une ligne statique n'a donc pas l'air cliquable.
 - a11y : l'élément principal est un vrai bouton/lien (ou un `<div>` pour une ligne statique, sans rôle ni focus) ; chaque action icône nomme l'élément concerné.
 
+- **Ligne qui ouvre** : `.ds-list__item--open`, sur un `button` ou un `a` `.ds-list__item` qui ouvre une fiche, un panneau ou une page : un chevron dessiné en CSS (`--color-text-muted`), sans texte, donc rien n'est lu. Jamais sur une ligne statique, ni sur une ligne dont le toucher agit tout de suite (ex. affecter une personne) : le chevron tromperait.
+- **Texte agrandi** : la ligne et ses actions passent à la ligne quand la place manque.
 - **Ligne passée** : `.ds-list__item--past` (sur la ligne, avec son `aria-label` terminé par « (passé) ») estompe le texte avec `--color-text-muted`, jamais avec `opacity` : la paire de contraste reste contrôlée. L'état passé est **aussi écrit** dans un `.ds-list__meta` visible (« Terminé ») : l'estompage n'est qu'un renfort (en thème contraste, `--color-text-muted` vaut `--color-text`).
 
 ### Carte — classes `.ds-card`
@@ -303,6 +309,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 | `catalogue/catalogue.test.ts` — puce, section repliable, zone de texte | Sections « Puce de filtre » (active avec icône `check`, inactive sans, `--warning` avec `warning`, groupe nommé), « Section repliable » (`details > summary` + chevron), « Zone de texte » ; `chip.css` : cible `--target-min`, gras si pressée ; `disclosure.css` : marqueur natif masqué, chevron tourné ouvert ; `field.css` : `textarea` de 6 lignes minimum. |
 | `catalogue/catalogue.test.ts` — chiffres clés | Section « Chiffres clés » (`dl.ds-figures`, `dt`/`dd` par élément) ; `figures.css` : surface et bordure en jetons, libellé `--color-text-muted`, nombre `--font-size-2xl` en `tabular-nums`, marge du `dd` remise à zéro. |
 | `catalogue/catalogue.test.ts` — tableau, histogramme | Section « Tableau » (`caption`, `th scope="col"` / `scope="row"`, total en `tfoot`, cellules `.ds-table__num`, enveloppe `.ds-table-scroll` focalisable et nommée par la légende) ; `table.css` : `border-collapse`, `tabular-nums`, surface en jeton, nombres alignés en fin, total en gras ; section « Histogramme » (deux séries, légende texte, résumé « pic de … ») ; `bar-chart.css` : séries en `--color-series-1|2`, texte d'axe en 12 unités SVG (grandit avec le graphique) / `--color-text-muted`, enveloppe qui défile, aucune animation ; `DsBarChart` enregistré par `index.ts`. |
+| `components/reflow.test.ts` | Tailles des titres en jetons, repli avec le texte agrandi (titres, segmented, listes, chiffres clés, stepper, grilles du catalogue), chevron de `.ds-list__item--open`. |
 | `components/layout.test.ts` | Écarts des briques de mise en page, conteneurs vides (régions live épargnées), largeur naturelle dans une pile, erreur de champ vide sans place, `ds-field__row`, champs de barre d'outils rétrécissables, `.ds-notice-slot` porteur de la gouttière (aucune dans une `.ds-page`), import par `index.css`. |
 | `tokens/tokens.test.ts` — séries | Chaque série ≥ 3:1 contre `--color-surface` et `--color-bg`, et les deux séries ≥ 1,5:1 entre elles, dans les deux thèmes. |
 | `components/DsBarChart.test.ts` | Barres empilées proportionnelles, résumé exact (singulier, égalité, aucune entrée), légende, aucun attribut `style`/`fill`/`stroke`/`font-size`, enveloppe focalisable, axe sans violation. |

@@ -74,7 +74,7 @@ export class PostsViewList extends HTMLElement {
   }
 
   private openButton(postId: string, content: HTMLElement[]): HTMLButtonElement {
-    const open = el('button', 'ds-list__item', ...content)
+    const open = el('button', 'ds-list__item ds-list__item--open', ...content)
     open.type = 'button'
     open.dataset.key = `post:${postId}`
     open.addEventListener('click', () => this.emitOpenPost(postId))

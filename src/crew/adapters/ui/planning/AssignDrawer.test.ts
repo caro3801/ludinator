@@ -63,6 +63,12 @@ describe('AssignDrawer', () => {
     expect(drawer.textContent).toContain('Samedi · déjà là : Léa, Tom, Inès · complet')
   })
 
+  it('marks no row as opening something: touching a name assigns the person', () => {
+    const { drawer } = mount()
+    expect(drawer.querySelector('button.ds-list__item')).not.toBeNull()
+    expect(drawer.querySelector('.ds-list__item--open')).toBeNull()
+  })
+
   it('lists the available people by hours with their hours as meta', () => {
     const { drawer } = mount()
     expect(drawer.textContent).toContain('Disponibles (3)')

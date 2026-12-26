@@ -537,6 +537,13 @@ describe('catalogue', () => {
     expect(root.querySelector('.ds-list__item--past .ds-list__meta')!.textContent).toBe('Terminé')
   })
 
+  it('shows the opening row variant in the « Liste » section', () => {
+    const root = document.createElement('div')
+    document.body.append(root)
+    renderCatalogue(root)
+    expect(root.querySelector('button.ds-list__item.ds-list__item--open')).not.toBeNull()
+  })
+
   it('has a « Histogramme » section: a stacked bar chart of two series with its text legend', () => {
     const root = mount()
     const s = root.querySelector('section[aria-labelledby="ds-bar-chart"]')!

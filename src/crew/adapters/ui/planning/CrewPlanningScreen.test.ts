@@ -274,6 +274,13 @@ describe('CrewPlanningScreen', () => {
     for (const cls of ['btn', 'card', 'nav-link', 'tab-pane']) expect(screen.querySelector(`.${cls}`)).toBeNull()
   })
 
+  it('marks the rows that open something', () => {
+    const header = (root: ParentNode) => root.querySelector('posts-view-list .ds-list__item')!
+    expect(header(mount().screen).classList.contains('ds-list__item--open')).toBe(true)
+    document.body.replaceChildren()
+    expect(mount(fixtureA, true).screen.querySelector('posts-view-list .ds-list__item--open')).toBeNull()
+  })
+
   describe('post drawer', () => {
     const toastOf = (screen: CrewPlanningScreen) => screen.toast as unknown as ReturnType<typeof vi.fn>
     const lastToast = (screen: CrewPlanningScreen) => toastOf(screen).mock.calls.at(-1)![0] as ToastOptions

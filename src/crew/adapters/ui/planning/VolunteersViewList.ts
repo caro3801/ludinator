@@ -95,7 +95,7 @@ export class VolunteersViewList extends HTMLElement {
     if (this.isReadonly) {
       children.push(el('div', 'ds-list__item', title, meta))
     } else {
-      const open = el('button', 'ds-list__item', title, meta)
+      const open = el('button', 'ds-list__item ds-list__item--open', title, meta)
       open.type = 'button'
       open.dataset.key = `volunteer:${row.id}`
       open.addEventListener('click', () =>

@@ -1,6 +1,7 @@
-.ds-stepper { display: inline-flex; flex-direction: column; gap: var(--space-2); }
+ds-stepper { min-inline-size: 0; max-inline-size: 100%; }
+.ds-stepper { display: inline-flex; flex-direction: column; flex-wrap: wrap; gap: var(--space-2); }
 .ds-stepper__label { font-weight: var(--font-weight-semibold); }
-.ds-stepper__controls { display: inline-flex; align-items: center; gap: var(--space-3); }
+.ds-stepper__controls { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .ds-stepper__button {
   min-width: var(--target-large);
   min-height: var(--target-large);

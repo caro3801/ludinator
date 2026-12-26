@@ -83,7 +83,7 @@ export class DerouleView extends HTMLElement {
   private row(row: DerouleRow): HTMLElement {
     const text = [`${row.startTime}–${row.endTime}`, row.postName, row.location, row.names.join(', ')]
       .filter(Boolean).join(' · ')
-    const item = this.isReadonly ? el('div', 'ds-list__item', text) : el('button', 'ds-list__item', text)
+    const item = this.isReadonly ? el('div', 'ds-list__item', text) : el('button', 'ds-list__item ds-list__item--open', text)
     item.dataset.key = `deroule:${row.slotId}`
     if (item instanceof HTMLButtonElement) {
       item.type = 'button'

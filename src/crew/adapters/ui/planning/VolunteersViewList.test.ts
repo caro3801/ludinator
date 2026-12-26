@@ -46,6 +46,13 @@ describe('VolunteersViewList', () => {
     expect(list.byKey('volunteer:lea')!.querySelector('.ds-list__meta')!.textContent).toBe('2 h · Sam, Dim 10–18')
   })
 
+  it('marks the rows that open something', () => {
+    const { list } = mount()
+    expect(list.byKey('volunteer:karim')!.classList.contains('ds-list__item--open')).toBe(true)
+    document.body.replaceChildren()
+    expect(mount(fixtureA, true).list.querySelector('.ds-list__item--open')).toBeNull()
+  })
+
   it('emits open-volunteer with the id', () => {
     const { list } = mount()
     const heard = vi.fn()

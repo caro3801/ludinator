@@ -69,6 +69,12 @@ describe('DerouleView', () => {
     expect(list.querySelectorAll('button')).toHaveLength(0)
   })
 
+  it('marks the rows that open something', () => {
+    expect(mount().byKey('deroule:bar-sam-18')!.classList.contains('ds-list__item--open')).toBe(true)
+    document.body.replaceChildren()
+    expect(mount(fixtureA, true).querySelector('.ds-list__item--open')).toBeNull()
+  })
+
   it('applies the shared filters', () => {
     const list = mount(fixtureA, false, { ...NONE, days: new Set(['dimanche']) })
     expect([...list.querySelectorAll('h2')].map(h => h.textContent)).toEqual(['Dimanche 5 juillet'])
