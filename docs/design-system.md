@@ -71,7 +71,7 @@ Le focus est dessiné globalement par `base.css` (`:focus-visible` : contour `--
 
 ## Titres et texte agrandi
 
-`base.css` fixe la taille des titres par jeton : `h1` `--font-size-2xl`, `h2` `--font-size-xl`, `h3` `--font-size-lg` ; un mot long se coupe (`overflow-wrap: anywhere`) au lieu d'élargir la page. Quand le texte du navigateur est agrandi, les briques se replient (listes, segmented, chiffres clés, stepper) au lieu de défiler horizontalement (garde-fou : `components/reflow.test.ts`).
+`base.css` fixe la taille des titres par jeton : `h1` `--font-size-2xl`, `h2` `--font-size-xl`, `h3` `--font-size-lg` ; un mot long se coupe (`overflow-wrap: anywhere`) au lieu d'élargir la page. Quand le texte du navigateur est agrandi, les briques se replient (listes, en-têtes de section, segmented, chiffres clés, stepper) au lieu de défiler horizontalement (garde-fou : `components/reflow.test.ts`).
 
 ## Mise en page et espacement
 
@@ -88,7 +88,7 @@ L'espace entre les blocs vient du `gap` du conteneur, jamais d'une marge posée 
 | `ds-sections--nested` | sous-sections d'une section (avec `ds-sections`) | `--space-5` |
 | `ds-section` | un titre puis son contenu | colonne, `--space-2` |
 | `ds-section__header` | titre, résumé, actions | rangée qui se replie, centrée, `--space-2` |
-| `ds-section__heading` | titre et résumé groupés, à côté des actions | prend la place restante et se replie sur elle-même : les actions restent sur la première ligne du titre |
+| `ds-section__heading` | titre et résumé groupés, à côté des actions | prend la place restante et se replie sur elle-même : les actions restent sur la première ligne du titre ; en texte agrandi, quand il reste moins de 5rem à côté d'elles, elles passent dessous |
 | `ds-section__meta` | résumé discret | `--font-size-sm`, `--color-text-muted` |
 | `ds-section__actions` | actions de la section, à droite | rangée, `--space-2` |
 | `ds-stack` | briques empilées | colonne, `--space-4` |
