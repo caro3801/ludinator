@@ -31,3 +31,39 @@ it.each([
 ])('%s: %s has %s', (file, selector, declaration) => {
   expect(body(css(file), selector)).toContain(declaration)
 })
+
+const ACTION_ROW = '.ds-list > li:has(> :is(.ds-button, .ds-list__actions, .ds-stack))'
+
+it.each([
+  // Segmented: one line on a phone; wrapped, the gaps draw the separators between options and lines alike.
+  ['components/segmented.css', 'ds-segmented', /gap:\s*var\(--border-width\)/],
+  ['components/segmented.css', 'ds-segmented', /background:\s*var\(--color-border-strong\)/],
+  ['components/segmented.css', 'ds-segmented', /overflow:\s*clip/],
+  ['components/segmented.css', 'ds-segmented:has(> button:focus-visible)', /overflow:\s*visible/],
+  ['components/segmented.css', 'ds-segmented > button', /padding:\s*var\(--space-2\);/],
+  // Rows with an action: the row carries the 8px, the text no longer adds its own above and below.
+  ['components/list.css', ACTION_ROW, /padding:\s*var\(--space-2\)/],
+  ['components/list.css', ACTION_ROW, /justify-content:\s*flex-end/],
+  ['components/list.css', `${ACTION_ROW} > .ds-list__item`, /padding-block:\s*0/],
+  ['components/list.css', `${ACTION_ROW} > .ds-list__item`, /padding-inline-start:\s*var\(--space-2\)/],
+  ['components/list.css', '.ds-list > li > .ds-list__actions', /justify-content:\s*flex-end/],
+  ['components/list.css', '.ds-list > li > .ds-stack', /flex:\s*1 1 100%/],
+  ['components/list.css', '.ds-list__item:has(> .ds-field)', /flex-basis:\s*min\(100%, 16rem\)/],
+  ['components/list.css', '.ds-list__item > ds-status', /align-self:\s*flex-start/],
+  // Notice: a long word, in the text or in a button, breaks rather than widening the page.
+  ['components/notice.css', '.ds-notice', /grid-template-columns:\s*auto minmax\(0, 1fr\)/],
+  ['components/notice.css', '.ds-notice', /overflow-wrap:\s*anywhere/],
+])('%s: %s matches %s', (file, selector, declaration) => {
+  expect(body(css(file), selector)).toMatch(declaration)
+})
+
+it('segmented: no separator border on an option, and visible gaps in forced colours', () => {
+  const segmented = css('components/segmented.css')
+  expect(segmented).not.toMatch(/border-inline-start/)
+  expect(segmented).toMatch(/@media \(forced-colors: active\)\s*\{(?:[^{}]*\{[^{}]*\})*\s*ds-segmented \{ background: CanvasText; \}/)
+})
+
+it('segmented: on the narrowest phones the options share the whole width', () => {
+  expect(css('components/segmented.css')).toMatch(
+    /@media \(max-width: 24rem\)\s*\{\s*ds-segmented \{ inline-size: 100%; \}\s*ds-segmented > button \{ padding-inline: var\(--space-1\); \}/)
+})

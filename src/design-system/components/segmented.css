@@ -1,13 +1,20 @@
+/* The separators are the frame colour seen through the gaps: between options on a line, and between
+   lines when enlarged text wraps them. The clip rounds whatever option ends up in a corner. */
 ds-segmented {
   display: inline-flex;
   flex-wrap: wrap;
+  gap: var(--border-width);
+  overflow: clip;
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius-md);
+  background: var(--color-border-strong);
 }
+/* Never cut the focus ring. */
+ds-segmented:has(> button:focus-visible) { overflow: visible; }
 ds-segmented > button {
   flex: 1 1 auto;
   min-block-size: var(--target-min);
-  padding: var(--space-2) var(--space-4);
+  padding: var(--space-2);
   font: inherit;
   color: var(--color-text);
   background: var(--color-surface);
@@ -15,7 +22,11 @@ ds-segmented > button {
   cursor: pointer;
   transition: background-color var(--duration), color var(--duration);
 }
-ds-segmented > button + button { border-inline-start: var(--border-width) solid var(--color-border-strong); }
+/* The narrowest phones: the control takes the whole width and the options share what is left, so three hold on one line. */
+@media (max-width: 24rem) {
+  ds-segmented { inline-size: 100%; }
+  ds-segmented > button { padding-inline: var(--space-1); }
+}
 ds-segmented > button[aria-checked="true"] {
   font-weight: var(--font-weight-bold);
   color: var(--color-on-accent);
@@ -26,20 +37,21 @@ ds-segmented > button[aria-checked="true"] {
       center bottom var(--space-1) / calc(100% - 2 * var(--space-3)) var(--space-1) no-repeat,
     var(--color-accent);
 }
-/* Forced colours replace backgrounds: keep the selection bar as a real border. */
+/* Forced colours replace backgrounds, except system colours: keep the separators, and the selection bar as a real border. */
 @media (forced-colors: active) {
   ds-segmented > button[aria-checked="true"] { border-block-end: var(--space-1) solid CanvasText; }
+  ds-segmented { background: CanvasText; }
 }
 :root[data-theme="contrast"] ds-segmented > button[aria-checked="true"] { text-decoration: underline; }
 @media (prefers-contrast: more) {
   :root:not([data-theme="normal"]) ds-segmented > button[aria-checked="true"] { text-decoration: underline; }
 }
-/* The options sit inside the frame's border, so their outer corners follow its inner curve. */
-ds-segmented > button:first-child {
+/* The options sit inside the frame's border: their outer corners follow its inner curve while the focus lifts the clip. */
+ds-segmented:has(> button:focus-visible) > button:first-child {
   border-start-start-radius: calc(var(--radius-md) - var(--border-width));
   border-end-start-radius: calc(var(--radius-md) - var(--border-width));
 }
-ds-segmented > button:last-child {
+ds-segmented:has(> button:focus-visible) > button:last-child {
   border-start-end-radius: calc(var(--radius-md) - var(--border-width));
   border-end-end-radius: calc(var(--radius-md) - var(--border-width));
 }

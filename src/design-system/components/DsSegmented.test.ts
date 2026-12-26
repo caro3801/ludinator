@@ -182,9 +182,10 @@ describe('ds-segmented', () => {
       const start = css.indexOf(`${selector} {`)
       return start < 0 ? '' : css.slice(start, css.indexOf('}', start))
     }
-    // Options sit inside the frame's border: their outer corners follow its inner curve.
-    expect(rule('ds-segmented > button:first-child')).toContain(inner)
-    expect(rule('ds-segmented > button:last-child')).toContain(inner)
+    // The frame clips the options to its inner curve; when the focus lifts the clip, the end options take that curve.
+    expect(rule('ds-segmented')).toMatch(/overflow:\s*clip/)
+    expect(rule('ds-segmented:has(> button:focus-visible) > button:first-child')).toContain(inner)
+    expect(rule('ds-segmented:has(> button:focus-visible) > button:last-child')).toContain(inner)
     expect(css).not.toMatch(/button:(first|last)-child\s*\{[^}]*var\(--radius-md\);/)
     // The selection bar is a flat background layer inset from the edges: it neither bends with the
     // rounded corners nor mitres with the separators, and accent surrounds it…

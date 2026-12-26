@@ -166,6 +166,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 - Pur CSS (aucun comportement à porter) ; couleurs : paires de contraste texte/fond et bordure/fond de chaque ton, testées dans les deux thèmes.
 - a11y : `<section>` nommée par son `h2` (`aria-labelledby`) ; actions = boutons DS.
 - **Message inséré en cours de route** (ex. `shell.problem`) : une insertion silencieuse n'est ni annoncée ni trouvée. Poser `tabindex="-1"` sur le `h2` et **y déplacer le focus** à l'apparition (le lecteur d'écran lit le titre, la suite se parcourt depuis là) ; ne pas bouger le focus quand le message disparaît.
+- **Texte agrandi** : un mot long, dans le texte ou dans un bouton du message, se coupe au lieu d'élargir la page.
 - **Placement dans une page** : insérer le message dans un conteneur `.ds-notice-slot` ; le conteneur rempli porte la marge intérieure `--space-4` (le message ne colle pas aux bords sous la barre d'app), et le conteneur vide ne prend aucune place. `<app-shell>` en porte un sous sa barre. Dans une `.ds-page`, dont la marge intérieure fait déjà la gouttière, le conteneur n'ajoute rien (`padding: 0`).
 
 ### Page — classe `.ds-page`
@@ -184,7 +185,9 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 - Quand : basculer entre 2 à 4 vues d'un même contenu.
 - Markup : `<ds-segmented label="Vue" value="todo"><button value="todo">À compléter</button><button value="grid">Grille</button></ds-segmented>` ; émet `change` (`detail.value`).
 - a11y : `radiogroup` nommé, options `radio` avec `aria-checked`, flèches clavier ; l'option choisie est en gras, avec une barre plate en bas (soulignée en plus en fort contraste), pas seulement colorée ; en couleurs forcées, la barre devient une vraie bordure.
-- Forme : les options des extrémités prennent la courbe intérieure du cadre (`calc(var(--radius-md) - var(--border-width))`), pour que le fond de l'option choisie épouse l'arrondi.
+- Forme : le cadre rogne les options à sa courbe intérieure (`overflow: clip`) ; pendant qu'une option a le focus clavier, le rognage est levé pour ne pas couper l'anneau et les options des extrémités prennent elles-mêmes cette courbe (`calc(var(--radius-md) - var(--border-width))`).
+- Séparateurs : la couleur du cadre vue à travers `gap: var(--border-width)`, entre les options comme entre les lignes ; jamais de bordure sur une option.
+- Téléphone : trois options courtes tiennent sur une ligne dès 360 px (sous 24rem, le contrôle prend toute la largeur et les options se la partagent) ; avec le texte agrandi, elles passent à la ligne dans un cadre entier.
 
 ### Puce de filtre — classes `.ds-chip`
 - Quand : filtrer une liste (jour, bénévole…) ; chaque puce est un bouton à bascule.
@@ -203,6 +206,8 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 - a11y : l'élément principal est un vrai bouton/lien (ou un `<div>` pour une ligne statique, sans rôle ni focus) ; chaque action icône nomme l'élément concerné.
 
 - **Ligne qui ouvre** : `.ds-list__item--open`, sur un `button` ou un `a` `.ds-list__item` qui ouvre une fiche, un panneau ou une page : un chevron dessiné en CSS (`--color-text-muted`), sans texte, donc rien n'est lu. Jamais sur une ligne statique, ni sur une ligne dont le toucher agit tout de suite (ex. affecter une personne) : le chevron tromperait.
+- **Ligne avec action** (`.ds-button` ou `.ds-list__actions` directement dans le `<li>`, ou formulaire en `.ds-stack`) : la ligne porte 8 px (`--space-2`) sur ses quatre côtés, dans les deux thèmes ; le texte n'ajoute pas les siens en haut et en bas. Une action qui passe à la ligne s'aligne à la fin. Une ligne sans action garde sa hauteur et son survol pleine largeur.
+- **Champ dans une ligne** : un `.ds-list__item` qui contient un `.ds-field` demande 16rem ; sur téléphone, l'action passe dessous. Un `ds-status` y garde sa largeur naturelle.
 - **Texte agrandi** : la ligne et ses actions passent à la ligne quand la place manque.
 - **Ligne passée** : `.ds-list__item--past` (sur la ligne, avec son `aria-label` terminé par « (passé) ») estompe le texte avec `--color-text-muted`, jamais avec `opacity` : la paire de contraste reste contrôlée. L'état passé est **aussi écrit** dans un `.ds-list__meta` visible (« Terminé ») : l'estompage n'est qu'un renfort (en thème contraste, `--color-text-muted` vaut `--color-text`).
 
@@ -311,7 +316,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 | `catalogue/catalogue.test.ts` — puce, section repliable, zone de texte | Sections « Puce de filtre » (active avec icône `check`, inactive sans, `--warning` avec `warning`, groupe nommé), « Section repliable » (`details > summary` + chevron), « Zone de texte » ; `chip.css` : cible `--target-min`, gras si pressée ; `disclosure.css` : marqueur natif masqué, chevron tourné ouvert ; `field.css` : `textarea` de 6 lignes minimum. |
 | `catalogue/catalogue.test.ts` — chiffres clés | Section « Chiffres clés » (`dl.ds-figures`, `dt`/`dd` par élément) ; `figures.css` : surface et bordure en jetons, libellé `--color-text-muted`, nombre `--font-size-2xl` en `tabular-nums`, marge du `dd` remise à zéro. |
 | `catalogue/catalogue.test.ts` — tableau, histogramme | Section « Tableau » (`caption`, `th scope="col"` / `scope="row"`, total en `tfoot`, cellules `.ds-table__num`, enveloppe `.ds-table-scroll` focalisable et nommée par la légende) ; `table.css` : `border-collapse`, `tabular-nums`, surface en jeton, nombres alignés en fin, total en gras ; section « Histogramme » (deux séries, légende texte, résumé « pic de … ») ; `bar-chart.css` : séries en `--color-series-1|2`, texte d'axe en 12 unités SVG (grandit avec le graphique) / `--color-text-muted`, enveloppe qui défile, aucune animation ; `DsBarChart` enregistré par `index.ts`. |
-| `components/reflow.test.ts` | Tailles des titres en jetons, repli avec le texte agrandi (titres, segmented, listes, chiffres clés, stepper, grilles du catalogue), chevron de `.ds-list__item--open`. |
+| `components/reflow.test.ts` | Tailles des titres en jetons, repli avec le texte agrandi (titres, segmented, listes, chiffres clés, stepper, grilles du catalogue, message), séparateurs du segmented, marges des lignes avec action, champ et statut dans une ligne, chevron de `.ds-list__item--open`. |
 | `components/layout.test.ts` | Écarts des briques de mise en page, conteneurs vides (régions live épargnées), largeur naturelle dans une pile, erreur de champ vide sans place, `ds-field__row`, champs de barre d'outils rétrécissables, `.ds-notice-slot` porteur de la gouttière (aucune dans une `.ds-page`), import par `index.css`. |
 | `tokens/tokens.test.ts` — séries | Chaque série ≥ 3:1 contre `--color-surface` et `--color-bg`, et les deux séries ≥ 1,5:1 entre elles, dans les deux thèmes. |
 | `components/DsBarChart.test.ts` | Barres empilées proportionnelles, résumé exact (singulier, égalité, aucune entrée), légende, aucun attribut `style`/`fill`/`stroke`/`font-size`, enveloppe focalisable, axe sans violation. |

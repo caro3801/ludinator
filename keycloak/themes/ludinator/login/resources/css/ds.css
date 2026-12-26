@@ -298,7 +298,7 @@ select.ds-field__input {
    section + h2 title + body + actions. A passing message (« Crew réinitialisé ») is a toast. */
 .ds-notice {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   column-gap: var(--space-3);
   row-gap: var(--space-2);
   align-items: start;
@@ -309,6 +309,8 @@ select.ds-field__input {
   color: var(--color-text);
   font-size: var(--font-size-md);
   line-height: var(--line-height);
+  /* Enlarged text: a long word breaks, in the buttons too, rather than widening the page. */
+  overflow-wrap: anywhere;
 }
 .ds-notice__icon { font-size: var(--font-size-xl); line-height: 1; }
 .ds-notice__title { margin: 0; font-size: var(--font-size-lg); font-weight: var(--font-weight-bold); }
