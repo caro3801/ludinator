@@ -5,13 +5,15 @@ import { withoutPending } from '../../../application/planning/withoutPending'
 import type { DsDrawer } from '../../../../design-system/components/DsDrawer'
 import '../../../../design-system/components/DsDrawer'
 import { findSlot, knownDays } from '../../../application/planning/filters'
+import { DEFAULT_SORT, parsePlanningSort, type PlanningSort } from '../../../application/planning/sorting'
+import type { PlanningSortStore } from '../../../ports/PlanningSortStore'
 import { el, shellToast } from '../../../../shared/ui/dom'
 import { PendingDeletions } from './pendingDeletions'
 import { ASSIGN_COMPLETE, type AssignDrawer } from './AssignDrawer'
 import './AssignDrawer'
 import { HEADING_CHANGE, type PostDrawer } from './PostDrawer'
 import './PostDrawer'
-import { FILTERS_CHANGE, type PlanningFiltersBar } from './PlanningFiltersBar'
+import { FILTERS_CHANGE, SORT_CHANGE, type PlanningFiltersBar, type PlanningVue } from './PlanningFiltersBar'
 import './PlanningFiltersBar'
 import type { PostsViewList } from './PostsViewList'
 import './PostsViewList'
@@ -36,7 +38,6 @@ export interface CrewScreenUser {
 }
 
 const SECTION_LABELS: Record<Section, string> = { mine: 'Mes créneaux', planning: 'Planning', stats: 'Statistiques' }
-type PlanningVue = 'posts' | 'volunteers' | 'deroule'
 const VUE_LABELS: Record<PlanningVue, string> = { posts: 'Postes', volunteers: 'Bénévoles', deroule: 'Déroulé' }
 
 function segmentedButtons(options: ReadonlyArray<[string, string]>): HTMLButtonElement[] {
@@ -72,6 +73,8 @@ export class CrewPlanningScreen extends HTMLElement {
   private days: ReadonlySet<string> = new Set()
   private todoOverride: boolean | null = null
   private search = ''
+  private sort: PlanningSort = DEFAULT_SORT
+  private store: PlanningSortStore | null = null
 
   private crewSegmented?: HTMLElement
   private minePane?: HTMLElement
@@ -131,6 +134,15 @@ export class CrewPlanningScreen extends HTMLElement {
     this.update()
   }
 
+  /** Remembers the order of the lists; without a store they start by name and nothing is remembered. */
+  set sortStore(store: PlanningSortStore) {
+    this.store = store
+    this.sort = store.load()
+    // Not only in update(): it waits for a view, and the menu is there before the first state.
+    this.bar?.setState({ sort: this.sort })
+    this.update()
+  }
+
   private get filters(): PlanningFilters {
     return { days: this.days, todoOnly: this.todoOverride ?? !this.isReadonly, search: this.search }
   }
@@ -169,6 +181,11 @@ export class CrewPlanningScreen extends HTMLElement {
       this.days = next.days
       this.todoOverride = next.todoOnly
       this.search = next.search
+      this.update()
+    })
+    this.bar.addEventListener(SORT_CHANGE, e => {
+      this.sort = parsePlanningSort({ ...this.sort, [this.vue]: (e as CustomEvent<{ value: string }>).detail.value })
+      this.store?.save(this.sort)
       this.update()
     })
     this.postsList = document.createElement('posts-view-list')
@@ -254,7 +271,7 @@ export class CrewPlanningScreen extends HTMLElement {
     if (!this.vuePane || !this.postsList || !this.volunteersList || !this.derouleView || !this.bar) return
     this.vuePane.replaceChildren(
       this.vue === 'posts' ? this.postsList : this.vue === 'volunteers' ? this.volunteersList : this.derouleView)
-    this.bar.slotFiltersHidden = this.vue === 'volunteers'
+    this.bar.setState({ vue: this.vue, sort: this.sort })
     this.syncVueHeader()
   }
 
@@ -269,11 +286,11 @@ export class CrewPlanningScreen extends HTMLElement {
     const filters = this.filters
     // Only the drawer shown in the ds-drawer: a closed one must not rename the drawer (I1).
     if (this.postDrawer?.isConnected) this.postDrawer.view = view
-    this.bar.setState({ view, filters })
+    this.bar.setState({ view, filters, vue: this.vue, sort: this.sort })
     // One render per update; the lists not shown are detached and skip it.
     const state = { view, filters, readonly: this.isReadonly }
-    this.postsList.setState(state)
-    this.volunteersList.setState(state)
+    this.postsList.setState({ ...state, sort: this.sort.posts })
+    this.volunteersList.setState({ ...state, sort: this.sort.volunteers })
     this.derouleView.setState(state)
     this.statsView.view = view
     if (this.volunteerDrawer?.isConnected) this.volunteerDrawer.view = view

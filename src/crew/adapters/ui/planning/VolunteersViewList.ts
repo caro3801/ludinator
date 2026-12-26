@@ -2,6 +2,7 @@ import type { ToastOptions } from '../../../../design-system/components/DsToaste
 import type { CrewView } from '../../../application/planning/CrewView'
 import type { PlanningFilters } from '../../../application/planning/filters'
 import { formatHours } from '../../../application/planning/format'
+import type { VolunteerSort } from '../../../application/planning/sorting'
 import { volunteersView, type VolunteerRow } from '../../../application/planning/volunteersView'
 import { BulkAddVolunteers } from './BulkAddVolunteers'
 import './BulkAddVolunteers'
@@ -24,6 +25,7 @@ export class VolunteersViewList extends HTMLElement {
   private currentView: CrewView | null = null
   private currentFilters: PlanningFilters = NO_FILTERS
   private isReadonly = false
+  private sort: VolunteerSort = 'name'
   private placed: 'rows' | 'rows+add' | null = null
 
   private readonly rows = el('div')
@@ -48,11 +50,12 @@ export class VolunteersViewList extends HTMLElement {
     this.render()
   }
 
-  /** View, filters and mode at once: a single render per state update. */
-  setState({ view, filters, readonly }: { view: CrewView; filters: PlanningFilters; readonly: boolean }): void {
+  /** View, filters, mode and order at once: a single render per state update. */
+  setState({ view, filters, readonly, sort }: { view: CrewView; filters: PlanningFilters; readonly: boolean; sort: VolunteerSort }): void {
     this.currentView = view
     this.currentFilters = filters
     this.isReadonly = readonly
+    this.sort = sort
     this.render()
   }
 
@@ -69,7 +72,7 @@ export class VolunteersViewList extends HTMLElement {
   private render(): void {
     const view = this.currentView
     if (!this.isConnected || !view) return
-    const rows = volunteersView(view, this.currentFilters)
+    const rows = volunteersView(view, this.currentFilters, this.sort)
     const active = document.activeElement
     const focusKey = active instanceof HTMLElement && this.rows.contains(active) ? active.dataset.key : undefined
     this.rows.replaceChildren(...(rows.length === 0

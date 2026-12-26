@@ -75,6 +75,16 @@ describe('wireCrew', () => {
     expect(screen.mySlots.textContent).toContain("Tu n'as pas encore de créneau.")
   })
 
+  it('remembers the sort of the lists on the device', () => {
+    localStorage.setItem('ludinator:crew:sort', JSON.stringify({ posts: 'todo', volunteers: 'conflicts' }))
+    const screen = mount('admin', new FakeWs())
+    const select = screen.querySelector<HTMLSelectElement>('planning-filters-bar select')!
+    expect(select.value).toBe('todo')
+    select.value = 'name'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    expect(JSON.parse(localStorage.getItem('ludinator:crew:sort')!)).toEqual({ posts: 'name', volunteers: 'conflicts' })
+  })
+
   it('shows the staff « Mes créneaux » as soon as the user is set, before any state', () => {
     const ws = new FakeWs()
     const screen = mount('staff', ws)

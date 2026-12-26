@@ -376,6 +376,95 @@ describe('CrewPlanningScreen', () => {
     expect(document.activeElement).toBe(input)
   })
 
+  describe('sort', () => {
+    const menu = (screen: ParentNode) => screen.querySelector<HTMLSelectElement>('planning-filters-bar select')!
+    const options = (screen: ParentNode) => [...menu(screen).options].map(o => o.text)
+    const choose = (screen: ParentNode, value: string) => {
+      menu(screen).value = value
+      menu(screen).dispatchEvent(new Event('change', { bubbles: true }))
+    }
+    const postNames = (screen: ParentNode) => [...screen.querySelectorAll('posts-view-list h3')].map(h => h.textContent)
+    const volunteerNames = (screen: ParentNode) => [...screen.querySelectorAll('volunteers-view-list .ds-list__title')].map(t => t.textContent)
+
+    it('sorts the shown view, remembers it, and keeps the focus on the menu', () => {
+      const { screen } = mount(fixtureA, true)
+      const save = vi.fn()
+      screen.sortStore = { load: () => ({ posts: 'name', volunteers: 'hours-desc' }), save }
+      expect(screen.querySelector(`label[for="${menu(screen).id}"]`)!.textContent).toBe('Trier par')
+      expect(options(screen)).toEqual(['Nom (A → Z)', "À compléter d'abord"])
+      expect(postNames(screen)).toEqual(['Accueil', 'Bar', 'Cuisine', 'Montage', 'Parking'])
+
+      const select = menu(screen)
+      select.focus()
+      choose(screen, 'todo')
+      expect(postNames(screen)).toEqual(['Bar', 'Montage', 'Accueil', 'Cuisine', 'Parking'])
+      expect(save).toHaveBeenLastCalledWith({ posts: 'todo', volunteers: 'hours-desc' })
+      screen.view = { ...fixtureA }
+      expect(document.activeElement).toBe(select)
+      expect(menu(screen)).toBe(select)
+      expect(select.value).toBe('todo')
+
+      showVolunteersView(screen)
+      expect(options(screen)).toEqual([
+        'Nom (A → Z)', "Heures : moins chargé·es d'abord", "Heures : plus chargé·es d'abord", "Conflits d'abord",
+      ])
+      expect(menu(screen).value).toBe('hours-desc')
+      expect(volunteerNames(screen)).toEqual(['Karim', 'Inès', 'Max', 'Léa', 'Tom', 'Paul'])
+      choose(screen, 'hours-asc')
+      expect(volunteerNames(screen)).toEqual(['Paul', 'Léa', 'Tom', 'Inès', 'Max', 'Karim'])
+      expect(save).toHaveBeenLastCalledWith({ posts: 'todo', volunteers: 'hours-asc' })
+      expect(save).toHaveBeenCalledTimes(2)
+
+      showVue(screen, 'posts')
+      expect(menu(screen).value).toBe('todo')
+    })
+
+    it('comes right after the search, and is not offered in the Déroulé', () => {
+      const { screen } = mount()
+      const field = menu(screen).closest<HTMLElement>('.ds-field')!
+      expect(field.previousElementSibling!.querySelector('input[type="search"]')).not.toBeNull()
+      expect(field.hidden).toBe(false)
+      showVue(screen, 'deroule')
+      expect(field.hidden).toBe(true)
+      screen.view = { ...fixtureA }
+      expect(field.hidden).toBe(true)
+      showVue(screen, 'posts')
+      expect(field.hidden).toBe(false)
+    })
+
+    it('a new state leaves an open menu alone: same options, and the choice under way', () => {
+      const { screen } = mount()
+      const select = menu(screen)
+      const before = [...select.options]
+      select.focus()
+      select.value = 'todo' // highlighted in the open menu, no `change` yet
+      screen.view = { ...fixtureA }
+      expect([...select.options].every((o, i) => o === before[i])).toBe(true)
+      expect(select.options).toHaveLength(before.length)
+      expect(select.value).toBe('todo')
+    })
+
+    it('shows the remembered sort before the first state', () => {
+      const screen = document.createElement('crew-planning-screen') as CrewPlanningScreen
+      document.body.append(screen)
+      screen.sortStore = { load: () => ({ posts: 'todo', volunteers: 'name' }), save: vi.fn() }
+      expect(menu(screen).value).toBe('todo')
+      screen.view = fixtureA
+      expect(postNames(screen)[0]).toBe('Bar')
+    })
+  })
+
+  it('hides the « Jours » group while there is no day: an empty group would take a gap in the toolbar', () => {
+    const { screen } = mount({ ...fixtureA, posts: [], schedule: null, editionDays: [] })
+    const days = screen.querySelector<HTMLElement>('.ds-chips[aria-label="Jours"]')!
+    expect(days.hidden).toBe(true)
+    showVolunteersView(screen)
+    showVue(screen, 'posts')
+    expect(days.hidden).toBe(true)
+    screen.view = fixtureA
+    expect(days.hidden).toBe(false)
+  })
+
   describe('post drawer', () => {
     const toastOf = (screen: CrewPlanningScreen) => screen.toast as unknown as ReturnType<typeof vi.fn>
     const lastToast = (screen: CrewPlanningScreen) => toastOf(screen).mock.calls.at(-1)![0] as ToastOptions

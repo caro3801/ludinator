@@ -1,6 +1,7 @@
 import { compareSlotsByDay } from '../../../shared/edition/dayOrder'
 import type { CrewView } from './CrewView'
 import { assigneeNames, dayMatches, slotStatus, textMatches, type PlanningFilters, type SlotStatus } from './filters'
+import type { PostSort } from './sorting'
 
 export interface SlotRow {
   slotId: string
@@ -28,12 +29,20 @@ export function postSummary({ post, todo, hasSlots }: PostRows): string {
   return `${min} · ${todo === 0 ? 'complet' : `${todo} à compléter`}`
 }
 
+const byName = (a: PostRows, b: PostRows): number => a.post.name.localeCompare(b.post.name, 'fr')
+
+const COMPARE: Record<PostSort, (a: PostRows, b: PostRows) => number> = {
+  name: byName,
+  /** Same numbers as the summary of each post; a post without any slot has nothing to fill yet: last. */
+  todo: (a, b) => Number(b.hasSlots) - Number(a.hasSlots) || b.todo - a.todo || b.missing - a.missing || byName(a, b),
+}
+
 /**
- * Posts by name, slots by day then time. Filters: days, todoOnly (incomplete slots only; a post
+ * Posts in the `sort` order (by name unless told otherwise), slots by day then time. Filters: days, todoOnly (incomplete slots only; a post
  * without any slot stays listed), search (post name keeps all its slots, else only slots with a
  * matching assignee). A post that has slots but none left after filtering is dropped.
  */
-export function postsView(view: CrewView, filters: PlanningFilters): PostRows[] {
+export function postsView(view: CrewView, filters: PlanningFilters, sort: PostSort = 'name'): PostRows[] {
   const filtering = filters.todoOnly || filters.days.size > 0
   const rows: PostRows[] = []
   for (const post of view.posts) {
@@ -62,5 +71,5 @@ export function postsView(view: CrewView, filters: PlanningFilters): PostRows[] 
       slots, todo, missing, hasSlots: post.slots.length > 0,
     })
   }
-  return rows.sort((a, b) => a.post.name.localeCompare(b.post.name, 'fr'))
+  return rows.sort(COMPARE[sort])
 }

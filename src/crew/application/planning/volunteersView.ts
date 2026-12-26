@@ -4,6 +4,7 @@ import { presenceOn, type Presence } from '../../domain/model/Presence'
 import type { CrewView } from './CrewView'
 import { planningIndex, textMatches, type PlanningFilters } from './filters'
 import { shortDayLabel } from './format'
+import type { VolunteerSort } from './sorting'
 
 export interface VolunteerRow { id: string; name: string; hours: number; presenceSummary: string; conflict: boolean }
 
@@ -42,8 +43,19 @@ export function presenceSummary(view: CrewView, volunteerId: string): string {
     .join(', ')
 }
 
-/** Volunteers by name; only `search` applies (on the name). */
-export function volunteersView(view: CrewView, filters: PlanningFilters): VolunteerRow[] {
+const byName = (a: VolunteerRow, b: VolunteerRow): number => a.name.localeCompare(b.name, 'fr')
+/** To the minute, like the hours shown: a sum of fractions of hours is not exact. */
+const minutes = (row: VolunteerRow): number => Math.round(row.hours * 60)
+
+const COMPARE: Record<VolunteerSort, (a: VolunteerRow, b: VolunteerRow) => number> = {
+  name: byName,
+  'hours-asc': (a, b) => minutes(a) - minutes(b) || byName(a, b),
+  'hours-desc': (a, b) => minutes(b) - minutes(a) || byName(a, b),
+  conflicts: (a, b) => Number(b.conflict) - Number(a.conflict) || byName(a, b),
+}
+
+/** Volunteers in the `sort` order (by name unless told otherwise); only `search` applies (on the name). */
+export function volunteersView(view: CrewView, filters: PlanningFilters, sort: VolunteerSort = 'name'): VolunteerRow[] {
   const hours = hoursByVolunteer(view)
   const conflicting = planningIndex(view).conflictVolunteers
   return view.volunteers
@@ -55,5 +67,5 @@ export function volunteersView(view: CrewView, filters: PlanningFilters): Volunt
       presenceSummary: presenceSummary(view, v.id),
       conflict: conflicting.has(v.id),
     }))
-    .sort((a, b) => a.name.localeCompare(b.name, 'fr'))
+    .sort(COMPARE[sort])
 }

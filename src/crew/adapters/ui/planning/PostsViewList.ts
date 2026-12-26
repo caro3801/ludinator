@@ -2,6 +2,7 @@ import type { CrewView } from '../../../application/planning/CrewView'
 import type { PlanningFilters } from '../../../application/planning/filters'
 import { shortDayLabel } from '../../../application/planning/format'
 import { postSummary, postsView, type PostRows, type SlotRow } from '../../../application/planning/postsView'
+import type { PostSort } from '../../../application/planning/sorting'
 import { el } from '../../../../shared/ui/dom'
 
 const NO_FILTERS: PlanningFilters = { days: new Set(), todoOnly: false, search: '' }
@@ -15,6 +16,7 @@ export class PostsViewList extends HTMLElement {
   private currentView: CrewView | null = null
   private currentFilters: PlanningFilters = NO_FILTERS
   private isReadonly = false
+  private sort: PostSort = 'name'
 
   set view(view: CrewView) {
     this.currentView = view
@@ -31,11 +33,12 @@ export class PostsViewList extends HTMLElement {
     this.render()
   }
 
-  /** View, filters and mode at once: a single render per state update. */
-  setState({ view, filters, readonly }: { view: CrewView; filters: PlanningFilters; readonly: boolean }): void {
+  /** View, filters, mode and order at once: a single render per state update. */
+  setState({ view, filters, readonly, sort }: { view: CrewView; filters: PlanningFilters; readonly: boolean; sort: PostSort }): void {
     this.currentView = view
     this.currentFilters = filters
     this.isReadonly = readonly
+    this.sort = sort
     this.render()
   }
 
@@ -46,7 +49,7 @@ export class PostsViewList extends HTMLElement {
 
   private render(): void {
     if (!this.isConnected || !this.currentView) return
-    const blocks = postsView(this.currentView, this.currentFilters)
+    const blocks = postsView(this.currentView, this.currentFilters, this.sort)
     const children: Node[] = []
     if (blocks.length === 0) {
       children.push(el('p', undefined,

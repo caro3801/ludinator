@@ -1,6 +1,7 @@
 import { toCrewView } from './application/planning/CrewView'
 import type { CrewPlanningScreen, CrewScreenUser } from './adapters/ui/planning/CrewPlanningScreen'
 import type { WsClient } from '../client/WsClient'
+import { LocalStoragePlanningSortStore } from './adapters/storage/LocalStoragePlanningSortStore'
 
 /** The part of the page's connection the Crew screen uses. */
 export type CrewWs = Pick<WsClient, 'send' | 'sendNow' | 'onConnectionChange' | 'onState' | 'connected'>
@@ -13,6 +14,7 @@ export function wireCrew(screen: CrewPlanningScreen, app: { user: CrewScreenUser
   const { ws, user } = app
   screen.readonly = user.role !== 'admin'
   screen.user = user
+  screen.sortStore = new LocalStoragePlanningSortStore()
   screen.send = (action, payload) => ws.send('crew', action, payload)
   const mine = screen.mySlots
   mine.send = (action, payload) => ws.sendNow('crew', action, payload)
