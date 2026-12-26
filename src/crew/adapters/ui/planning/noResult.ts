@@ -11,3 +11,8 @@ export function noResult(text: string, clearLabel: string): HTMLElement {
   clear.addEventListener('click', () => clear.dispatchEvent(new CustomEvent(CLEAR_FILTERS, { bubbles: true })))
   return el('div', 'ds-stack', el('p', undefined, text), clear)
 }
+
+/** « À compléter » alone hides every slot because none is left to fill: clearing it is all there is to do. */
+export function allFilled(showAllLabel: string): HTMLElement {
+  return noResult('Tous les créneaux sont complets.', showAllLabel)
+}

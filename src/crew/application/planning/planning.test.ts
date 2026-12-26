@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { fixtureA } from './fixtureA'
 import { toCrewView, type CrewView } from './CrewView'
-import { knownDays, slotStatus, todoCount, type PlanningFilters } from './filters'
+import { knownDays, onlyFilledSlotsHidden, slotStatus, todoCount, type PlanningFilters } from './filters'
 import { postSummary, postsView } from './postsView'
 import { volunteersView } from './volunteersView'
 import { deroule } from './deroule'
@@ -201,6 +201,25 @@ describe('parseVolunteerList', () => {
     expect(r.summary).toBe('3 nouveaux, 2 noms trop longs')
     expect(parseVolunteerList(` ${long} `, []).summary).toBe('1 nom trop long')
     expect(parseVolunteerList(` ${long} `, []).tooLong).toEqual([{ line: 1, name: long }])
+  })
+})
+
+describe('onlyFilledSlotsHidden', () => {
+  const filled: CrewView = { ...fixtureA, posts: fixtureA.posts.filter(p => !['bar', 'montage'].includes(p.id)) }
+  const todo = f({ todoOnly: true })
+
+  it('is true when « À compléter » alone hides slots that are all filled', () => {
+    expect(onlyFilledSlotsHidden(filled, todo)).toBe(true)
+    expect(onlyFilledSlotsHidden(filled, f({ todoOnly: true, search: '  ' }))).toBe(true)
+  })
+  it('is false with a slot under its minimum, or without any slot', () => {
+    expect(onlyFilledSlotsHidden(fixtureA, todo)).toBe(false)
+    expect(onlyFilledSlotsHidden({ ...fixtureA, posts: fixtureA.posts.filter(p => p.id === 'parking') }, todo)).toBe(false)
+  })
+  it('is false without « À compléter », or with a day or a search', () => {
+    expect(onlyFilledSlotsHidden(filled, none)).toBe(false)
+    expect(onlyFilledSlotsHidden(filled, f({ todoOnly: true, days: new Set(['samedi']) }))).toBe(false)
+    expect(onlyFilledSlotsHidden(filled, f({ todoOnly: true, search: 'zzz' }))).toBe(false)
   })
 })
 

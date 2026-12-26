@@ -89,6 +89,12 @@ export function todoCount(view: CrewView, filters: PlanningFilters): number {
   return count
 }
 
+/** « À compléter » alone hides the slots (no day, no search), and it hides them all: every slot has its minimum. */
+export function onlyFilledSlotsHidden(view: CrewView, filters: PlanningFilters): boolean {
+  return filters.todoOnly && filters.days.size === 0 && normalizeName(filters.search) === ''
+    && view.posts.some(p => p.slots.length > 0) && todoCount(view, filters) === 0
+}
+
 /** The filter days that still have a chip (festival days of the view); the same set when nothing is dropped. */
 export function knownDays(view: CrewView, days: ReadonlySet<string>): ReadonlySet<string> {
   if (days.size === 0) return days

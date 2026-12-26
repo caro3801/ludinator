@@ -1,10 +1,10 @@
 import type { CrewView } from '../../../application/planning/CrewView'
-import type { PlanningFilters } from '../../../application/planning/filters'
+import { onlyFilledSlotsHidden, type PlanningFilters } from '../../../application/planning/filters'
 import { capitalize } from '../../../application/planning/format'
 import { deroule, type DerouleRow } from '../../../application/planning/deroule'
 import { dateOfDay, festivalDays, frenchDateLabel } from '../../../../shared/edition/editionDays'
 import { el } from '../../../../shared/ui/dom'
-import { noResult } from './noResult'
+import { allFilled, noResult } from './noResult'
 
 const NO_FILTERS: PlanningFilters = { days: new Set(), todoOnly: false, search: '' }
 
@@ -54,7 +54,9 @@ export class DerouleView extends HTMLElement {
     const view = this.currentView
     const days = deroule(view, this.currentFilters)
     const children: Node[] = []
-    if (days.length === 0) {
+    if (onlyFilledSlotsHidden(view, this.currentFilters)) {
+      children.push(allFilled('Voir tous les créneaux'))
+    } else if (days.length === 0) {
       const anySlot = view.posts.some(p => p.slots.length > 0)
       children.push(anySlot
         ? noResult('Aucun créneau ne correspond aux filtres.', 'Effacer les filtres')

@@ -229,6 +229,7 @@ describe('CrewPlanningScreen', () => {
       schedule: { id: 'sc', editionId: 'e', assignments: [{ id: 'a', volunteerId: 'lea', slotId: 's' }] },
     }
     const { screen } = mount(complete)
+    chip(screen, 'Samedi').click()
     expect(screen.textContent).toContain('Aucun créneau ne correspond aux filtres.')
     expect(screen.textContent).not.toContain('Aucun poste pour l\'instant.')
     expect(button(screen, '+ Nouveau poste')).toBeTruthy()
@@ -1248,6 +1249,71 @@ describe('CrewPlanningScreen: counts, announcement, empty results', () => {
       expect(screen.textContent).toContain(text)
       expect(shownButtons(screen).filter(b => b.startsWith('Effacer'))).toEqual([])
     }
+  })
+
+  describe('every slot is filled', () => {
+    const only = (...ids: string[]): CrewView => ({ ...fixtureA, posts: fixtureA.posts.filter(p => ids.includes(p.id)) })
+    const filled = only('accueil', 'cuisine')
+    const ALL_FILLED = 'Tous les créneaux sont complets.'
+    const NO_MATCH = 'Aucun créneau ne correspond aux filtres.'
+    const cases = [['posts', 'Voir tous les postes', '2 postes'], ['deroule', 'Voir tous les créneaux', '3 créneaux']] as const
+
+    it.each(cases)('says so in %s; the button turns « À compléter » off, the focus goes to the search', (vue, label, count) => {
+      const { screen } = mount(filled)
+      showVue(screen, vue)
+      expect(screen.textContent).toContain(ALL_FILLED)
+      expect(screen.textContent).not.toContain(NO_MATCH)
+      expect(shownButtons(screen)).not.toContain('Effacer les filtres')
+      button(screen, label).click()
+      expect(todoChip(screen).getAttribute('aria-pressed')).toBe('false')
+      expect(screen.textContent).not.toContain(ALL_FILLED)
+      expect(document.activeElement).toBe(searchField(screen))
+      expect(announced(screen).textContent).toBe(count)
+      todoChip(screen).click()
+      expect(screen.textContent).toContain(ALL_FILLED)
+      expect(announced(screen).textContent).toBe('Aucun résultat')
+    })
+
+    it.each(cases)('with a day or a search as well, %s speaks of the filters', vue => {
+      const { screen } = mount(filled)
+      showVue(screen, vue)
+      search(screen, 'zzz')
+      expect(screen.textContent).toContain(NO_MATCH)
+      expect(screen.textContent).not.toContain(ALL_FILLED)
+      search(screen, '')
+      expect(screen.textContent).toContain(ALL_FILLED)
+      chip(screen, 'Samedi').click()
+      expect(screen.textContent).toContain(NO_MATCH)
+      expect(screen.textContent).not.toContain(ALL_FILLED)
+    })
+
+    it('stands above the posts without slot, still listed', () => {
+      const { screen } = mount(only('accueil', 'cuisine', 'parking'))
+      const list = screen.querySelector('posts-view-list')!
+      expect(list.children).toHaveLength(2)
+      expect(list.firstElementChild!.textContent).toContain(ALL_FILLED)
+      expect(list.lastElementChild!.querySelector('h3')!.textContent).toBe('Parking')
+      expect(title(screen)).toBe('Postes (1 sur 3)')
+      button(screen, 'Voir tous les postes').click()
+      expect([...list.querySelectorAll('h3')].map(h => h.textContent)).toEqual(['Accueil', 'Cuisine', 'Parking'])
+    })
+
+    it('says nothing of the kind while there is no slot, or one to fill', () => {
+      for (const view of [only('parking'), fixtureA]) {
+        const { screen } = mount(view)
+        for (const vue of ['posts', 'deroule'] as const) {
+          showVue(screen, vue)
+          expect(screen.textContent).not.toContain(ALL_FILLED)
+        }
+        document.body.replaceChildren()
+      }
+    })
+
+    it('has no axe violation', async () => {
+      mount(only('accueil', 'parking'))
+      const res = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })
+      expect(res.violations).toEqual([])
+    })
   })
 
   it('has no axe violation without any result', async () => {

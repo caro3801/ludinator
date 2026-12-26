@@ -1,10 +1,10 @@
 import type { CrewView } from '../../../application/planning/CrewView'
-import type { PlanningFilters } from '../../../application/planning/filters'
+import { onlyFilledSlotsHidden, type PlanningFilters } from '../../../application/planning/filters'
 import { shortDayLabel } from '../../../application/planning/format'
 import { postSummary, postsView, type PostRows, type SlotRow } from '../../../application/planning/postsView'
 import type { PostSort } from '../../../application/planning/sorting'
 import { el } from '../../../../shared/ui/dom'
-import { noResult } from './noResult'
+import { allFilled, noResult } from './noResult'
 
 const NO_FILTERS: PlanningFilters = { days: new Set(), todoOnly: false, search: '' }
 
@@ -52,7 +52,10 @@ export class PostsViewList extends HTMLElement {
     if (!this.isConnected || !this.currentView) return
     const blocks = postsView(this.currentView, this.currentFilters, this.sort)
     const children: Node[] = []
-    if (blocks.length === 0) {
+    if (onlyFilledSlotsHidden(this.currentView, this.currentFilters)) {
+      // Above the posts without slot, which stay listed.
+      children.push(allFilled('Voir tous les postes'))
+    } else if (blocks.length === 0) {
       children.push(this.currentView.posts.length === 0
         ? el('p', undefined, "Aucun poste pour l'instant.")
         : noResult('Aucun créneau ne correspond aux filtres.', 'Effacer les filtres'))
