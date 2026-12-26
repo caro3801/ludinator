@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { OpenSlotsDrawer } from './OpenSlotsDrawer'
 import './OpenSlotsDrawer'
+import { names } from '../testSupport'
 
 const slot = (slotId: string, day: string) => ({ slotId, postName: 'Accueil', location: 'Hall', day, startTime: '19:00', endTime: '21:00', missing: 1 })
 
@@ -9,9 +10,6 @@ function mount(): OpenSlotsDrawer {
   document.body.append(drawer)
   return drawer
 }
-
-const names = (root: ParentNode, sections: Element[]) =>
-  sections.map(s => { const t = root.querySelector(`#${s.getAttribute('aria-labelledby')}`)!; return [t.tagName, t.textContent] })
 
 afterEach(() => document.body.replaceChildren())
 

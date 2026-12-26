@@ -4,6 +4,7 @@ import './CrewStatsView'
 import type { CrewStatsView } from './CrewStatsView'
 import { fixtureA } from '../../application/planning/fixtureA'
 import type { CrewView } from '../../application/planning/CrewView'
+import { names } from './testSupport'
 
 function mount(view: CrewView = fixtureA) {
   const el = document.createElement('crew-stats-view') as CrewStatsView
@@ -15,9 +16,6 @@ function mount(view: CrewView = fixtureA) {
 }
 
 const text = (n: Element) => [...n.querySelectorAll('.ds-list__title, .ds-list__meta, ds-status')].map(p => p.textContent).join(' ')
-
-const names = (root: ParentNode, sections: Element[]) =>
-  sections.map(s => { const t = root.querySelector(`#${s.getAttribute('aria-labelledby')}`)!; return [t.tagName, t.textContent] })
 
 afterEach(() => document.body.replaceChildren())
 

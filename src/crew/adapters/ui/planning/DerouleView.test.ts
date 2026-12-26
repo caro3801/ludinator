@@ -5,6 +5,7 @@ import type { DerouleView } from './DerouleView'
 import { fixtureA } from '../../../application/planning/fixtureA'
 import type { CrewView } from '../../../application/planning/CrewView'
 import type { PlanningFilters } from '../../../application/planning/filters'
+import { names } from '../testSupport'
 
 const NONE: PlanningFilters = { days: new Set(), todoOnly: false, search: '' }
 
@@ -18,9 +19,6 @@ function mount(view: CrewView = fixtureA, readonly = false, filters: PlanningFil
   document.body.append(main)
   return list
 }
-
-const names = (root: ParentNode, sections: Element[]) =>
-  sections.map(s => { const t = root.querySelector(`#${s.getAttribute('aria-labelledby')}`)!; return [t.tagName, t.textContent] })
 
 afterEach(() => document.body.replaceChildren())
 

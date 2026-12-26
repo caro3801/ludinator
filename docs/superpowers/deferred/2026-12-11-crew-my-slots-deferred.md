@@ -13,7 +13,7 @@ Plan : `docs/superpowers/plans/2026-12-11-crew-my-slots.md` (branche `crew-my-sl
 - Le libellé (`aria-label`) d'une ligne passée n'annonce pas le lieu.
 - Quand il n'y a aucun créneau, « Plus de créneau prévu » et « Tu n'as pas encore de créneau. » s'affichent tous les deux.
 - La liste du catalogue pour les lignes passées met un `aria-label` sur un `div` sans rôle.
-- La classe `my-slots__day` n'a pas de CSS et ne sert qu'aux tests ; les titres de jour du panneau « Créneaux à pourvoir » sont des `h3` nus. Il faudrait une classe de titre du design system.
+- **résolu** (024e7d8 : la classe n'existe plus, chaque jour est une section du design system avec son titre `h3`). La classe `my-slots__day` n'a pas de CSS et ne sert qu'aux tests ; les titres de jour du panneau « Créneaux à pourvoir » sont des `h3` nus. Il faudrait une classe de titre du design system.
 - `syncSections` remplace tous les boutons du sélecteur « Crew » quand le lien d'un admin change, ce qui fait perdre le focus. Il suffirait d'ajouter ou retirer le seul bouton `mine`.
 - « Mes créneaux » reçoit la vue brute, pas `withoutPending`. Un admin relié voit donc un créneau dont la suppression est en attente, alors que le Planning le masque.
 - Une affectation sur un ancien créneau hors festival (données anciennes) n'apparaît jamais dans « Mes créneaux ».

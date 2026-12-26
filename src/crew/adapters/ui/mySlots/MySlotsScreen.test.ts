@@ -4,6 +4,7 @@ import type { CrewView } from '../../../application/planning/CrewView'
 import { fixtureMySlots } from '../../../application/mySlots/fixtureMySlots'
 import { MySlotsScreen } from './MySlotsScreen'
 import './MySlotsScreen'
+import { names } from '../testSupport'
 
 const NOON = new Date(2026, 6, 4, 17, 40) // samedi 4 juillet, 17:40: Accueil is over, Bar in 20 min
 
@@ -30,8 +31,6 @@ const withOpenSlot: CrewView = {
 }
 
 const texts = (nodes: Iterable<Element>) => [...nodes].map(n => n.textContent?.replace(/\s+/g, ' ').trim())
-const names = (root: ParentNode, sections: Element[]) =>
-  sections.map(s => { const t = root.querySelector(`#${s.getAttribute('aria-labelledby')}`)!; return [t.tagName, t.textContent] })
 const dayTitles = (screen: Element) => texts(screen.querySelectorAll('.ds-section > h3'))
 const buttons = (root: Element) => [...root.querySelectorAll('button')]
 /** Unavailable buttons stay focusable (aria-disabled + click guard), so keyboard focus survives busy and offline. */
