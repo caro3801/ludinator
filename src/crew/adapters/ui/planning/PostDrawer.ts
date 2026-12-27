@@ -59,8 +59,12 @@ export class PostDrawer extends HTMLElement {
   private creation: Creation | null = null
   /** Every creation whose post has not shown up yet. */
   private readonly awaited = new AwaitedCreations<Creation>()
-  /** The rename not answered yet: leaving the field after Enter must not send it again. */
-  private renaming: { name: string } | null = null
+  /** A validated name waits for a valid minimum to be sent. */
+  private blockedByMin = false
+  /** Per field, the value sent and not answered yet: it stands for the post's, or the old one would come back and be sent again. */
+  private readonly sent = new Map<Field, { value: string }>()
+  /** Fields typed in since they were last saved. */
+  private readonly edited = new Set<Field>()
   /** The error under « Nom » is « Indique un nom. », not a refusal. */
   private asksName = false
   private isOnline = true
@@ -92,7 +96,8 @@ export class PostDrawer extends HTMLElement {
     this.leaveCreation()
     this.creation = null
     this.currentId = id
-    this.renaming = null
+    this.sent.clear()
+    this.edited.clear()
     this.asksName = false
     this.editing = null
     this.slotErrors = {}
@@ -104,8 +109,8 @@ export class PostDrawer extends HTMLElement {
   /** To be set for every state, even while the panel is closed: a new post may be awaited. */
   set view(view: CrewView) {
     this.currentView = view
-    const adopted = this.adopt(this.awaited.receive(view.posts))
-    if (this.isConnected) this.refresh(adopted)
+    this.adopt(this.awaited.receive(view.posts))
+    if (this.isConnected) this.refresh()
   }
 
   set online(online: boolean) {
@@ -139,8 +144,8 @@ export class PostDrawer extends HTMLElement {
     this.min.control.value = '1'
     this.location = text('Lieu', 'text', 'Ex. Grande tente, côté scène')
     this.location.control.disabled = true
-    this.location.control.addEventListener('blur', () => this.saveLocation())
-    this.name.control.addEventListener('blur', () => this.saveName())
+    this.location.control.addEventListener('blur', () => this.leaveField(this.location))
+    this.name.control.addEventListener('blur', () => this.leaveField(this.name))
     this.name.control.addEventListener('keydown', e => {
       if (e.key !== 'Enter') return
       e.preventDefault()
@@ -151,7 +156,8 @@ export class PostDrawer extends HTMLElement {
       this.asksName = false
       this.name.setError(null)
     })
-    this.min.control.addEventListener('blur', () => this.saveMin())
+    this.min.control.addEventListener('blur', () => this.leaveField(this.min))
+    for (const f of [this.name, this.min, this.location]) f.control.addEventListener('input', () => this.edited.add(f))
 
     this.slotsEl = el('div')
     this.noDays = this.daysNotice()
@@ -198,13 +204,37 @@ export class PostDrawer extends HTMLElement {
     }
   }
 
+  /** Saves a value for the post; it stands for the post's until answered. */
+  private save(target: Field, value: string, action: string, payload: object): void {
+    const sent = { value }
+    this.sent.set(target, sent)
+    void this.run(target, this.send(action, payload))
+      .then(() => { if (this.sent.get(target) === sent) this.sent.delete(target) })
+  }
+
+  /** What a field shows for this post: the value not answered yet, else the received one. */
+  private valueOf(target: Field, post: PostView): string {
+    return this.sent.get(target)?.value
+      ?? (target === this.name ? post.name : target === this.min ? String(post.minVolunteers) : post.location)
+  }
+
+  /** Untouched, a field of an existing post is not saved: its old value would undo a change received meanwhile. */
+  private leaveField(target: Field): void {
+    const post = this.post
+    if (post && !this.edited.delete(target) && !target.control.hasAttribute('aria-invalid')) {
+      target.control.value = this.valueOf(target, post)
+    } else if (target === this.name) this.saveName()
+    else if (target === this.min) this.saveMin()
+    else this.saveLocation()
+  }
+
   /** As leaving the field, which says nothing about a new post left without a name. */
   private enterName(): void {
     if (this.currentId === null && !this.creation && this.name.control.value.trim() === '') {
       this.asksName = true
       return this.name.setError('Indique un nom.')
     }
-    this.saveName()
+    this.leaveField(this.name)
   }
 
   private saveName(): void {
@@ -213,14 +243,12 @@ export class PostDrawer extends HTMLElement {
     if (!post) {
       if (!name || this.creation || this.currentId !== null) return
       this.create(name)
-    } else if (name !== (this.renaming?.name ?? post.name)) {
-      if (!name) return this.name.setError('Le nom est obligatoire.')
-      const renaming = { name }
-      this.renaming = renaming
-      void this.run(this.name, this.send('UpdatePostName', { postId: post.id, name }))
-        .then(() => { if (this.renaming === renaming) this.renaming = null })
-    } else if (!this.renaming) {
+    } else if (name === this.valueOf(this.name, post)) {
       this.name.setError(null)
+    } else if (!name) {
+      this.name.setError('Le nom est obligatoire.')
+    } else {
+      this.save(this.name, name, 'UpdatePostName', { postId: post.id, name })
     }
   }
 
@@ -233,6 +261,7 @@ export class PostDrawer extends HTMLElement {
 
   private create(name: string): void {
     const minVolunteers = this.readMin()
+    this.blockedByMin = minVolunteers === null
     if (minVolunteers === null) return
     this.min.setError(null)
     const creation: Creation = { name, left: null }
@@ -255,7 +284,7 @@ export class PostDrawer extends HTMLElement {
 
   private agree(creation: Creation, answer: unknown): void {
     if (!creation.left) this.name.setError(null)
-    if (this.adopt(this.awaited.agree(creation, answer))) this.refresh(true)
+    if (this.adopt(this.awaited.agree(creation, answer))) this.refresh()
   }
 
   private refuseCreation(creation: Creation, reason: string | null): void {
@@ -268,8 +297,18 @@ export class PostDrawer extends HTMLElement {
 
   /** The panel is closed, or shows another post: what was typed waits for the created post. */
   private leaveCreation(): void {
+    if (this.blockedByMin) this.leaveBlocked()
     if (!this.creation) return
     this.creation.left ??= { name: this.name.control.value, min: this.min.control.value, location: this.location.control.value }
+  }
+
+  /** A validated name not sent yet: the post is created if its minimum was corrected, else its loss is said. */
+  private leaveBlocked(): void {
+    this.blockedByMin = false
+    const name = this.name.control.value.trim()
+    if (!name) return
+    if (parseMin(this.min.control.value) === null) this.tell(`Poste « ${name} » non créé`, MIN_REFUSED)
+    else this.saveName()
   }
 
   /**
@@ -287,9 +326,7 @@ export class PostDrawer extends HTMLElement {
       }
       this.currentId = post.id
       this.creation = null
-      if (document.activeElement !== this.name.control) this.saveName()
-      if (document.activeElement !== this.min.control) this.saveMin()
-      if (document.activeElement !== this.location.control) this.saveLocation()
+      for (const f of [this.name, this.min, this.location]) if (document.activeElement !== f.control) this.leaveField(f)
       shown = true
     }
     return shown
@@ -323,16 +360,20 @@ export class PostDrawer extends HTMLElement {
     const post = this.post
     const value = this.readMin()
     if (value === null) return
-    if (!post || value === post.minVolunteers) return this.min.setError(null)
-    void this.run(this.min, this.send('UpdatePostMinVolunteers', { postId: post.id, minVolunteers: value }))
+    if (!post || String(value) === this.valueOf(this.min, post)) {
+      this.min.setError(null)
+      if (this.blockedByMin) this.saveName()
+      return
+    }
+    this.save(this.min, String(value), 'UpdatePostMinVolunteers', { postId: post.id, minVolunteers: value })
   }
 
   private saveLocation(): void {
     const post = this.post
     const location = this.location.control.value.trim()
     if (location.length > MAX_LOCATION) return this.location.setError(LOCATION_REFUSED)
-    if (!post || location === post.location) return this.location.setError(null)
-    void this.run(this.location, this.send('UpdatePostLocation', { postId: post.id, location }))
+    if (!post || location === this.valueOf(this.location, post)) return this.location.setError(null)
+    this.save(this.location, location, 'UpdatePostLocation', { postId: post.id, location })
   }
 
   // --- slots --------------------------------------------------------------------------------
@@ -496,21 +537,18 @@ export class PostDrawer extends HTMLElement {
 
   // --- sync ---------------------------------------------------------------------------------
 
-  /** `keepTyped`: the post was just created, the fields may be ahead of it. */
-  private refresh(keepTyped = false): void {
+  private refresh(): void {
     if (!this.content || !this.currentView) return
     const post = this.post
     const gone = this.currentId !== null && !post
     this.missing.hidden = !gone
     this.content.hidden = gone
-    if (post && !keepTyped) {
-      const sync = (f: Field<HTMLInputElement>, value: string) => {
-        if (document.activeElement !== f.control) f.control.value = value
+    if (post) {
+      for (const f of [this.name, this.min, this.location]) {
+        // A refused value stays, with its error.
+        if (document.activeElement === f.control || f.control.hasAttribute('aria-invalid')) continue
+        f.control.value = this.valueOf(f, post)
       }
-      // The name not answered yet, or the old one would be sent again on blur; a refused one stays, with its error.
-      if (!this.name.control.hasAttribute('aria-invalid')) sync(this.name, this.renaming?.name ?? post.name)
-      sync(this.min, String(post.minVolunteers))
-      sync(this.location, post.location)
     }
     const exists = post !== null
     if (exists) this.name.removeHint()

@@ -1610,6 +1610,38 @@ describe('CrewPlanningScreen: a new post whose panel closes before the answer', 
     expect(input(screen, 'Nom').closest('.ds-field')!.textContent).toContain('Action impossible.')
   })
 
+  describe('a new post blocked by its minimum, then the panel closed', () => {
+    async function closedWith(min: string) {
+      const { screen } = mount()
+      const send = vi.fn().mockResolvedValue({})
+      screen.send = send
+      button(screen, '+ Nouveau poste').click()
+      type(input(screen, 'Minimum'), '')
+      type(input(screen, 'Nom'), 'Buvette')
+      enter(input(screen, 'Nom'))
+      type(input(screen, 'Minimum'), min)
+      await close(screen)
+      return { screen, send }
+    }
+
+    it('creates it when the minimum was corrected', async () => {
+      const { screen, send } = await closedWith('2')
+      expect(send.mock.calls).toEqual([['CreatePost', { name: 'Buvette', minVolunteers: 2 }]])
+      button(screen, '+ Nouveau poste').click()
+      expect(send).toHaveBeenCalledTimes(1)
+    })
+
+    it('says that it was not created when the minimum is still refused, once', async () => {
+      const { screen, send } = await closedWith('0')
+      button(screen, '+ Nouveau poste').click()
+      expect(send).not.toHaveBeenCalled()
+      expect(screen.toast).toHaveBeenCalledTimes(1)
+      expect(screen.toast).toHaveBeenCalledWith({
+        message: "Poste « Buvette » non créé : le minimum doit être un nombre entier d'au moins 1.", waitForAction: true,
+      })
+    })
+  })
+
   it('leaves « forbidden » to the shell', async () => {
     const { screen, creations } = creating()
     await close(screen)

@@ -336,6 +336,66 @@ describe('PostDrawer', () => {
     })
   })
 
+  describe('« Minimum » and « Lieu » follow the same rule as « Nom »', () => {
+    const leave = (el: HTMLInputElement, value: string) => { el.focus(); type(el, value); el.blur() }
+    const bar = (change: object): CrewView => ({ ...fixtureA, posts: fixtureA.posts.map(p => p.id === 'bar' ? { ...p, ...change } : p) })
+    const never = () => vi.fn(() => new Promise(() => {})) as never
+    const TOO_LONG = 'x'.repeat(121)
+    const LOCATION_REFUSED = 'Le lieu ne doit pas dépasser 120 caractères.'
+
+    it.each([
+      ['Minimum', '5', ['UpdatePostMinVolunteers', { postId: 'bar', minVolunteers: 5 }], { minVolunteers: 5 }],
+      ['Lieu', 'Nord', ['UpdatePostLocation', { postId: 'bar', location: 'Nord' }], { location: 'Nord' }],
+    ])('%s sent and not answered yet is neither reverted by a state nor sent back', (label, value, command, change) => {
+      const { drawer, send } = mount('bar', fixtureA, never())
+      const control = input(drawer, label)
+      leave(control, value)
+      drawer.view = { ...fixtureA }
+      expect(control.value).toBe(value)
+      control.focus()
+      drawer.view = bar(change)
+      control.blur()
+      expect(control.value).toBe(value)
+      expect(send.mock.calls).toEqual([command])
+    })
+
+    it.each([
+      ['Minimum', '0', "Le minimum doit être un nombre entier d'au moins 1."],
+      ['Lieu', TOO_LONG, LOCATION_REFUSED],
+      ['Nom', '', 'Le nom est obligatoire.'],
+    ])('%s refused: what was typed stays with its error when a state arrives', (label, value, message) => {
+      const { drawer, send } = mount('bar')
+      leave(input(drawer, label), value)
+      drawer.view = { ...fixtureA }
+      expect(input(drawer, label).value).toBe(value)
+      expect(errorOf(drawer, label)).toBe(message)
+      expect(send).not.toHaveBeenCalled()
+    })
+
+    it('a place refused before the post exists stays too', async () => {
+      const { drawer } = mount(null)
+      leave(input(drawer, 'Nom'), 'Buvette')
+      leave(input(drawer, 'Lieu'), TOO_LONG)
+      await flush()
+      const created = { ...fixtureA, posts: [...fixtureA.posts, { id: 'new', name: 'Buvette', minVolunteers: 1, location: '', slots: [] }] }
+      drawer.view = created
+      drawer.view = { ...created }
+      expect(input(drawer, 'Lieu').value).toBe(TOO_LONG)
+      expect(errorOf(drawer, 'Lieu')).toBe(LOCATION_REFUSED)
+    })
+
+    it.each([
+      ['Nom', { name: 'Bar nord' }, 'Bar nord'], ['Minimum', { minVolunteers: 7 }, '7'], ['Lieu', { location: 'Sud' }, 'Sud'],
+    ])('%s entered and left without typing never undoes a change received meanwhile, and shows it', (label, change, value) => {
+      const { drawer, send } = mount('bar')
+      input(drawer, label).focus()
+      drawer.view = bar(change)
+      input(drawer, label).blur()
+      expect(send).not.toHaveBeenCalled()
+      expect(input(drawer, label).value).toBe(value)
+    })
+  })
+
   it('Jour is always a select of the festival days', () => {
     const { drawer } = mount('bar')
     button(drawer, '+ Ajouter un créneau').click()
@@ -503,6 +563,28 @@ describe('PostDrawer', () => {
       blur(input(drawer, 'Nom'))
       expect(send).not.toHaveBeenCalled()
       expect(errorOf(drawer, 'Minimum')).toBe(MIN)
+    })
+
+    it('creates the post once the minimum that blocked it is corrected', () => {
+      const { drawer, send } = mount(null)
+      type(input(drawer, 'Minimum'), '')
+      type(input(drawer, 'Nom'), 'Buvette')
+      blur(input(drawer, 'Nom'))
+      blur(input(drawer, 'Minimum'))
+      expect(send).not.toHaveBeenCalled()
+      type(input(drawer, 'Minimum'), '2')
+      blur(input(drawer, 'Minimum'))
+      blur(input(drawer, 'Minimum'))
+      expect(send.mock.calls).toEqual([['CreatePost', { name: 'Buvette', minVolunteers: 2 }]])
+      expect(errorOf(drawer, 'Minimum')).toBe('')
+    })
+
+    it('a minimum left before any name is validated creates nothing', () => {
+      const { drawer, send } = mount(null)
+      type(input(drawer, 'Nom'), 'Buv')
+      type(input(drawer, 'Minimum'), '2')
+      blur(input(drawer, 'Minimum'))
+      expect(send).not.toHaveBeenCalled()
     })
 
     it('refuses a location longer than 120 characters without sending', () => {
