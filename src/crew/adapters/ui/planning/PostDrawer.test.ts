@@ -67,6 +67,11 @@ describe('PostDrawer', () => {
     expect(remove!.contains(button(drawer, 'Supprimer le poste'))).toBe(true)
   })
 
+  it('keeps the offline status 8px under « Lieu », without a gap when empty', () => {
+    const status = mount(null).drawer.querySelector('[role="status"]')!
+    expect(status.parentElement!.className).toBe('ds-stack ds-stack--tight')
+  })
+
   it('puts « Copier » on the row of its select, the error under it', () => {
     const { drawer } = mount('bar')
     const select = input(drawer, 'Copier les créneaux de…')
@@ -125,7 +130,7 @@ describe('PostDrawer', () => {
     expect(input(drawer, 'Lieu').value).toBe('Grande salle')
     expect(drawer.textContent).toContain('Ex. Grande tente, côté scène')
     const items = [...drawer.querySelectorAll('li')].map(li => li.textContent)
-    expect(items.some(t => t?.includes('samedi 18:00–20:00'))).toBe(true)
+    expect(items.some(t => t?.startsWith('Sam 18:00–20:00'))).toBe(true)
   })
 
   it('sends UpdatePostLocation on blur when the location changed, nothing if unchanged', () => {

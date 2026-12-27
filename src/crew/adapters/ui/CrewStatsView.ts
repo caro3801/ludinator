@@ -26,7 +26,7 @@ export class CrewStatsView extends HTMLElement {
       const status = document.createElement('ds-status')
       status.setAttribute('tone', row.total > 0 && row.complete === row.total ? 'success' : 'warning')
       status.append(el('span', undefined, `${row.complete} / ${row.total} créneaux complets`))
-      return el('li', undefined, el('div', 'ds-list__item', el('span', 'ds-list__title', row.name)), status)
+      return el('li', undefined, el('div', 'ds-list__item', el('span', 'ds-list__title', row.name), status))
     })
     this.replaceChildren(
       section('crew-stats-hours', el('h2', undefined, 'Heures par bénévole'), el('ul', 'ds-list', ...hours)),

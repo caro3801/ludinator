@@ -24,6 +24,8 @@ it.each([
   // Toast: with enlarged text the message keeps a readable width, its buttons go below.
   ['components/toast.css', '.ds-toast', 'flex-wrap: wrap'],
   ['components/toast.css', '.ds-toast__message', 'flex: 1 1 5rem'],
+  ['components/disclosure.css', '.ds-disclosure__summary > span', 'min-inline-size: 0'],
+  ['components/disclosure.css', '.ds-disclosure__summary > span', 'overflow-wrap: anywhere'],
   ['components/figures.css', '.ds-figures__item', 'flex: 1 1 auto'],
   ['components/figures.css', '.ds-figures__item', 'min-inline-size: min-content'],
   ['components/stepper.css', 'ds-stepper', 'min-inline-size: 0'],
@@ -42,6 +44,11 @@ it('a toast is compact when the text is enlarged on a phone: its buttons share a
   expect(narrow).toMatch(/\.ds-toast \{ gap: var\(--space-1\); padding: var\(--space-2\) var\(--space-1\); \}/)
   expect(narrow).toMatch(/\.ds-toast > \.ds-toast__action \{ padding-inline: var\(--space-1\); \}/)
   expect(narrow).toMatch(/\.ds-drawer > \.ds-toaster__region:not\(:empty\) \{ padding: 0; \}/)
+})
+
+it('a drawer title is smaller when the text is enlarged on a phone: it stays above the content and must leave it room', () => {
+  expect(css('components/drawer.css')).toMatch(
+    /@media \(max-width: 20rem\) \{\s*\.ds-drawer__title \{ font-size: var\(--font-size-lg\); \}\s*\}/)
 })
 
 const LONE = '.ds-list > li:has(> :is(.ds-list__item, .ds-list__add):only-child)'

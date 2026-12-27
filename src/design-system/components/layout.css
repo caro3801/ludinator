@@ -3,7 +3,7 @@
 .ds-sections { display: flex; flex-direction: column; gap: var(--space-6); }
 .ds-sections--nested { gap: var(--space-5); }
 .ds-section { display: flex; flex-direction: column; gap: var(--space-2); }
-/* Empty status in a section: out of the flow so it takes no gap, but still rendered (live region). */
+/* Empty status in a section or a tight stack: out of the flow so it takes no gap, but still rendered (live region). */
 .ds-section > [role="status"]:empty { position: absolute; }
 .ds-section__header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .ds-section__meta { font-size: var(--font-size-sm); color: var(--color-text-muted); }
@@ -21,6 +21,7 @@
 .ds-section__heading, .ds-section__heading + .ds-section__actions { align-self: baseline; }
 .ds-stack { display: flex; flex-direction: column; gap: var(--space-4); }
 .ds-stack--tight { gap: var(--space-2); }
+.ds-stack--tight > [role="status"]:empty { position: absolute; }
 /* Inline bricks keep their natural width in a stack (a column stretches its children). */
 .ds-stack > :is(.ds-button:not(.ds-button--block), ds-segmented, ds-status, ds-stepper) { align-self: flex-start; }
 /* An empty container must not add a gap. Live regions stay rendered, or they would not announce. */

@@ -44,6 +44,10 @@ ds-drawer { display: contents; }
   from { transform: translateX(100%); }
   to { transform: translateX(0); }
 }
+/* Enlarged text on a phone: the title does not scroll, so it must leave room for the content. */
+@media (max-width: 20rem) {
+  .ds-drawer__title { font-size: var(--font-size-lg); }
+}
 @media (max-width: 40rem) {
   .ds-drawer { inline-size: 100vw; border-inline-start: 0; }
 }

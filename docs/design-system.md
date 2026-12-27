@@ -93,7 +93,7 @@ L'espace entre les blocs vient du `gap` du conteneur, jamais d'une marge posée 
 | `ds-section__meta` | résumé discret | `--font-size-sm`, `--color-text-muted` |
 | `ds-section__actions` | actions de la section, à droite | rangée, `--space-2` |
 | `ds-stack` | briques empilées | colonne, `--space-4` |
-| `ds-stack--tight` | boutons empilés (avec `ds-stack`) | `--space-2` |
+| `ds-stack--tight` | éléments liés : boutons empilés, champ et son statut (avec `ds-stack`) | `--space-2` |
 | `ds-toolbar` | recherche, tri, puces | rangée qui se replie, alignée en bas, `--space-2` ; les puces prennent leur propre ligne |
 | `ds-actions` | boutons côte à côte | rangée qui se replie, `--space-2` |
 
@@ -113,7 +113,7 @@ L'espace entre les blocs vient du `gap` du conteneur, jamais d'une marge posée 
 ```
 
 - Dans une `ds-stack`, les boutons (hors `--block`), `ds-segmented`, `ds-status` et `ds-stepper` gardent leur largeur naturelle.
-- Un conteneur vide (`div` ou `ul` dans une `ds-stack`, tout enfant de `ds-sections`) ne prend pas d'écart ; les régions live (`aria-live`, `role="status"`, `role="alert"`) restent rendues. Un `role="status"` vide posé dans une `ds-section` reste rendu sans prendre d'écart.
+- Un conteneur vide (`div` ou `ul` dans une `ds-stack`, tout enfant de `ds-sections`) ne prend pas d'écart ; les régions live (`aria-live`, `role="status"`, `role="alert"`) restent rendues. Un `role="status"` vide posé dans une `ds-section` ou une `ds-stack--tight` reste rendu sans prendre d'écart.
 - Catalogue : section « Mise en page ».
 
 ## Briques

@@ -1,6 +1,7 @@
 import type { ToastOptions } from '../../../../design-system/components/DsToaster'
 import { AwaitedCreations, type Found } from '../../../application/planning/awaitedCreations'
 import type { CrewView, PostView, SlotView } from '../../../application/planning/CrewView'
+import { shortDayLabel } from '../../../application/planning/format'
 import { conflictingVolunteerId } from '../../../domain/errors/ConflictError'
 import { festivalDays } from '../../../../shared/edition/editionDays'
 import { withReason } from '../../../../shared/text/withReason'
@@ -186,7 +187,7 @@ export class PostDrawer extends HTMLElement {
     ]
     this.waitingStatus.setAttribute('role', 'status')
     this.content = el('div', 'ds-sections',
-      el('div', 'ds-stack', this.name.root, this.min.root, el('div', 'ds-section', this.location.root, this.waitingStatus)),
+      el('div', 'ds-stack', this.name.root, this.min.root, el('div', 'ds-stack ds-stack--tight', this.location.root, this.waitingStatus)),
       ...this.existingOnly)
     this.replaceChildren(this.missing, this.content)
   }
@@ -512,7 +513,9 @@ export class PostDrawer extends HTMLElement {
       const post = this.post
       if (post) this.deletions?.request({ kind: 'slot', postId: post.id, id: slot.id }, 'Créneau supprimé', `Créneau ${label} (${post.name}) non supprimé`)
     })
-    return el('li', undefined, el('div', 'ds-list__item', el('span', 'ds-list__title', label)), ...(this.noFestivalDays ? [] : [edit]), del)
+    // Short, as in « Postes »: beside two buttons, a phone would cut the full day; the buttons' names keep it.
+    const text = `${shortDayLabel(slot.window.day)} ${slot.window.startTime}–${slot.window.endTime}`
+    return el('li', undefined, el('div', 'ds-list__item', el('span', 'ds-list__title', text)), ...(this.noFestivalDays ? [] : [edit]), del)
   }
 
   // --- copy ---------------------------------------------------------------------------------

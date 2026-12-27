@@ -45,8 +45,8 @@ it('an empty field error takes no space but stays rendered (live region)', () =>
   expect(rule).toMatch(/margin-block-start:\s*calc\(-1 \* var\(--space-1\)\)/)
   expect(rule).not.toMatch(/display/)
 })
-it('an empty status takes no space in a section but stays rendered (live region)', () => {
-  const rule = body(layout(), '.ds-section > [role="status"]:empty')
+it.each(['.ds-section', '.ds-stack--tight'])('an empty status takes no space in %s but stays rendered (live region)', brick => {
+  const rule = body(layout(), `${brick} > [role="status"]:empty`)
   expect(rule).toMatch(/position:\s*absolute/)
   expect(rule).not.toMatch(/display/)
 })

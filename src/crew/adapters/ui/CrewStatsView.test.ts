@@ -45,6 +45,12 @@ describe('CrewStatsView', () => {
     expect(tones).toEqual(['warning', 'warning', 'success', 'success', 'warning'])
   })
 
+  it('puts the state of a post under its name, in the row: beside it, a phone would cut the names', () => {
+    const rows = [...mount().querySelectorAll('.ds-list')[1].querySelectorAll('li')]
+    expect(rows.map(r => [...r.children].map(c => c.className))).toEqual(rows.map(() => ['ds-list__item']))
+    expect([...rows[0].firstElementChild!.children].map(c => c.textContent)).toEqual(['Bar', '0 / 3 créneaux complets'])
+  })
+
   it('has no style attribute and no Bootstrap class', () => {
     const el = mount()
     expect(el.querySelector('[style]')).toBeNull()
