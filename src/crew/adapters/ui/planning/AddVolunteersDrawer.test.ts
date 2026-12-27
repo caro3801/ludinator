@@ -24,9 +24,9 @@ function mount(send = vi.fn().mockResolvedValue({}), view: CrewView = fixtureA) 
 
 /** One `send` per call, settled by hand. */
 function manualSend() {
-  const calls: { resolve(): void; reject(message: string): void }[] = []
+  const calls: { resolve(answer?: unknown): void; reject(message: string): void }[] = []
   const send = vi.fn(() => new Promise<unknown>((resolve, reject) => {
-    calls.push({ resolve: () => resolve({}), reject: message => reject(new Error(message)) })
+    calls.push({ resolve: (answer = {}) => resolve(answer), reject: message => reject(new Error(message)) })
   }))
   return { send, calls }
 }
@@ -387,8 +387,8 @@ describe('AddVolunteersDrawer', () => {
     it('finds the name as the server stored it, spaces collapsed', async () => {
       const { panel, toast, opened } = mount()
       add(panel, 'Zoé   Blanc')
-      panel.view = withPeople({ id: 'zoe', name: 'Zoé Blanc' })
       await flush()
+      panel.view = withPeople({ id: 'zoe', name: 'Zoé Blanc' })
       toast.mock.calls[0]![0].onAction!()
       expect(opened).toEqual(['zoe'])
     })
@@ -400,8 +400,8 @@ describe('AddVolunteersDrawer', () => {
       const { panel, toast, opened } = mount()
       add(panel, 'Zoé')
       add(panel, 'Zoé')
-      for (const ids of states) panel.view = withPeople(...ids.map(id => ({ id, name: 'Zoé' })))
       await flush()
+      for (const ids of states) panel.view = withPeople(...ids.map(id => ({ id, name: 'Zoé' })))
       for (const [options] of toast.mock.calls) options.onAction!()
       expect(opened).toEqual(['z1', 'z2'])
     })
@@ -416,6 +416,31 @@ describe('AddVolunteersDrawer', () => {
       expect(opened).toEqual([])
       panel.view = withPeople({ id: 'lea2', name: 'Léa' })
       expect(opened).toEqual(['lea2'])
+    })
+
+    it('a namesake added by someone else while this one was waiting (offline) is not the person added', async () => {
+      const { send, calls } = manualSend()
+      const { panel, toast, opened } = mount(send)
+      add(panel, 'Zoé')
+      const other = { id: 'other', name: 'Zoé' }
+      panel.view = withPeople(other)
+      calls[0]!.resolve()
+      await flush()
+      toast.mock.calls[0]![0].onAction!()
+      expect(opened).toEqual([])
+      panel.view = withPeople(other, { id: 'mine', name: 'Zoé' })
+      expect(opened).toEqual(['mine'])
+    })
+
+    it('already added before the connection was lost: opens the person of the state already received', async () => {
+      const { send, calls } = manualSend()
+      const { panel, toast, opened } = mount(send)
+      add(panel, 'Zoé')
+      panel.view = withPeople({ id: 'mine', name: 'Zoé' })
+      calls[0]!.resolve({ duplicate: true })
+      await flush()
+      toast.mock.calls[0]![0].onAction!()
+      expect(opened).toEqual(['mine'])
     })
 
     it('still works once the panel is closed', async () => {

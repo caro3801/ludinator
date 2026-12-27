@@ -1,4 +1,5 @@
 import type { ToastOptions } from '../../../../design-system/components/DsToaster'
+import { AwaitedCreations, type Found } from '../../../application/planning/awaitedCreations'
 import type { CrewView, PostView, SlotView } from '../../../application/planning/CrewView'
 import { conflictingVolunteerId } from '../../../domain/errors/ConflictError'
 import { festivalDays } from '../../../../shared/edition/editionDays'
@@ -24,12 +25,9 @@ type Editing = { kind: 'new' } | { kind: 'slot'; slotId: string }
 /** What the fields hold, as typed. */
 interface Typed { name: string; min: string; location: string }
 
-/** A post being created: the server's agreement carries no id, a received state gives it. */
+/** A post being created. */
 interface Creation {
   name: string
-  /** Ids that cannot be this post. */
-  known: ReadonlySet<string>
-  agreed: boolean
   /** What was typed when the panel was left; null while it is shown. */
   left: Typed | null
 }
@@ -57,12 +55,10 @@ export class PostDrawer extends HTMLElement {
 
   private currentView: CrewView | null = null
   private currentId: string | null = null
-  /** Every post id received so far: one hidden by a pending deletion, then restored, is not new. */
-  private readonly seen = new Set<string>()
   /** The creation this panel follows. */
   private creation: Creation | null = null
-  /** Every creation whose post has not shown up yet, oldest first. */
-  private awaited: Creation[] = []
+  /** Every creation whose post has not shown up yet. */
+  private readonly awaited = new AwaitedCreations<Creation>()
   /** The rename not answered yet: leaving the field after Enter must not send it again. */
   private renaming: { name: string } | null = null
   /** The error under « Nom » is « Indique un nom. », not a refusal. */
@@ -108,8 +104,7 @@ export class PostDrawer extends HTMLElement {
   /** To be set for every state, even while the panel is closed: a new post may be awaited. */
   set view(view: CrewView) {
     this.currentView = view
-    const adopted = this.checkAdoption()
-    for (const { id } of view.posts) this.seen.add(id)
+    const adopted = this.adopt(this.awaited.receive(view.posts))
     if (this.isConnected) this.refresh(adopted)
   }
 
@@ -240,9 +235,9 @@ export class PostDrawer extends HTMLElement {
     const minVolunteers = this.readMin()
     if (minVolunteers === null) return
     this.min.setError(null)
-    const creation: Creation = { name, known: new Set(this.seen), agreed: false, left: null }
+    const creation: Creation = { name, left: null }
     this.creation = creation
-    this.awaited.push(creation)
+    this.awaited.start(creation)
     this.location.control.disabled = false
     this.syncWaiting()
     this.send('CreatePost', { name, minVolunteers }).then(
@@ -259,19 +254,12 @@ export class PostDrawer extends HTMLElement {
   }
 
   private agree(creation: Creation, answer: unknown): void {
-    creation.agreed = true
     if (!creation.left) this.name.setError(null)
-    if ((answer as { duplicate?: boolean } | null)?.duplicate) {
-      // It had already run (connection lost before the answer): no state follows, the post is in one received since.
-      if (this.checkAdoption()) this.refresh(true)
-      return
-    }
-    // The state holding the post follows the agreement: a namesake already there, even since the command was sent, is not it.
-    creation.known = new Set(this.seen)
+    if (this.adopt(this.awaited.agree(creation, answer))) this.refresh(true)
   }
 
   private refuseCreation(creation: Creation, reason: string | null): void {
-    this.awaited = this.awaited.filter(c => c !== creation)
+    this.awaited.drop(creation)
     if (this.creation === creation) this.creation = null
     this.syncWaiting()
     if (creation.left) this.tell(`Poste « ${creation.name} » non créé`, reason)
@@ -285,15 +273,14 @@ export class PostDrawer extends HTMLElement {
   }
 
   /**
-   * An agreed post appears in a state: same name, id unknown before; two of them, and neither is trusted.
-   * Saves what was typed since. True when it is the post shown: it takes its id, and a field still focused is saved on blur.
+   * Created posts showed up: saves what was typed since. True when one is the post shown: it takes its id,
+   * and a field still focused is saved on blur.
    */
-  private checkAdoption(): boolean {
+  private adopt(found: Found<Creation>[]): boolean {
     let shown = false
-    for (const creation of this.awaited.filter(c => c.agreed)) {
-      const [post, other] = (this.currentView?.posts ?? []).filter(p => p.name === creation.name && !creation.known.has(p.id))
-      if (!post || other) continue
-      this.awaited = this.awaited.filter(c => c !== creation)
+    for (const { creation, id } of found) {
+      const post = this.currentView?.posts.find(p => p.id === id)
+      if (!post) continue
       if (creation.left) {
         this.saveLeft(post, creation.left)
         continue

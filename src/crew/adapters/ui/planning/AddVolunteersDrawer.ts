@@ -1,8 +1,8 @@
 import type { ToastOptions } from '../../../../design-system/components/DsToaster'
+import { AwaitedCreations, type Found } from '../../../application/planning/awaitedCreations'
 import type { CrewView } from '../../../application/planning/CrewView'
 import { el, field, section, shellToast, type Field } from '../../../../shared/ui/dom'
 import { MAX_PERSON_NAME_LENGTH } from '../../../../shared/text/personName'
-import { normalizeName } from '../../../../shared/text/normalizeName'
 import { withReason } from '../../../../shared/text/withReason'
 import type { BulkAddVolunteers } from './BulkAddVolunteers'
 import './BulkAddVolunteers'
@@ -11,11 +11,9 @@ import { refusalMessage } from './refusals'
 /** « Voir la fiche » of a person just added: detail { volunteerId }. Also fired while the panel is closed. */
 export const VIEW_VOLUNTEER = 'view-volunteer'
 
-/** A person being added: the server's agreement carries no id, a received state gives it. */
+/** A person being added; `id` is null until a received state holds them. */
 interface Addition {
   name: string
-  /** Ids that cannot be this person: seen before the command was sent, or taken by an earlier addition. */
-  known: Set<string>
   id: string | null
 }
 
@@ -49,10 +47,7 @@ export class AddVolunteersDrawer extends HTMLElement {
   /** Injectable for tests; defaults to the shell's toaster. */
   toast: (options: ToastOptions) => void = shellToast
 
-  /** Every id received so far: someone hidden by a pending deletion, then restored, is not new. */
-  private readonly seen = new Set<string>()
-  /** Additions whose person has not shown up yet, oldest first. */
-  private awaited: Addition[] = []
+  private readonly awaited = new AwaitedCreations<Addition>()
   /** « Voir la fiche » asked before the person showed up. */
   private toOpen: Addition | null = null
   /** Refused names not dealt with yet, oldest first. */
@@ -73,8 +68,7 @@ export class AddVolunteersDrawer extends HTMLElement {
 
   /** To be set for every state, even while the panel is closed: « Voir la fiche » may wait for one. */
   set view(view: CrewView) {
-    this.adopt(view)
-    for (const { id } of view.volunteers) this.seen.add(id)
+    this.adopt(this.awaited.receive(view.volunteers))
     this.list.existingNames = view.volunteers.map(v => v.name)
     if (this.toOpen?.id) this.open(this.toOpen)
   }
@@ -138,17 +132,20 @@ export class AddVolunteersDrawer extends HTMLElement {
       }
       return
     }
-    const addition: Addition = { name, known: new Set(this.seen), id: null }
-    this.awaited.push(addition)
+    const addition: Addition = { name, id: null }
+    this.awaited.start(addition)
     this.pending++
     this.syncWaiting()
     this.send('CreateVolunteer', { name }).then(
-      // Waits for an open « Annuler »: replacing it would send the deletion it can still cancel.
-      () => this.toast({
-        message: `${name} ajouté·e`, actionLabel: 'Voir la fiche', onAction: () => this.open(addition), waitForAction: true,
-      }),
+      answer => {
+        this.adopt(this.awaited.agree(addition, answer))
+        // Waits for an open « Annuler »: replacing it would send the deletion it can still cancel.
+        this.toast({
+          message: `${name} ajouté·e`, actionLabel: 'Voir la fiche', onAction: () => this.open(addition), waitForAction: true,
+        })
+      },
       err => {
-        this.awaited = this.awaited.filter(a => a !== addition)
+        this.awaited.drop(addition)
         this.refuse({ name, reason: refusalMessage(err) })
       }).finally(() => {
       this.pending--
@@ -226,16 +223,8 @@ export class AddVolunteersDrawer extends HTMLElement {
     if (this.waitingStatus.textContent !== text) this.waitingStatus.textContent = text
   }
 
-  /** Gives each awaited addition its person: same name, id unknown when sent, one person per addition. */
-  private adopt(view: CrewView): void {
-    for (const addition of this.awaited) {
-      const wanted = normalizeName(addition.name)
-      const id = view.volunteers.find(v => !addition.known.has(v.id) && normalizeName(v.name) === wanted)?.id
-      if (id === undefined) continue
-      addition.id = id
-      for (const other of this.awaited) other.known.add(id)
-    }
-    this.awaited = this.awaited.filter(a => a.id === null)
+  private adopt(found: Found<Addition>[]): void {
+    for (const { creation, id } of found) creation.id = id
   }
 
   private open(addition: Addition): void {
