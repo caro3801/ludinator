@@ -9,16 +9,19 @@ const CHOICES: ReadonlyArray<[Presence['kind'], string]> = [
 ]
 const END_BEFORE_START = "L'heure de fin doit suivre l'heure de début."
 
+let nextEditorId = 0
+
 interface Draft { from: string; to: string }
 
 /**
- * One row per festival day: a segmented choice (absent / all day / range) and, for a range, two time
+ * One row per festival day, under its name: a segmented choice (absent / all day / range) and, for a range, two time
  * fields. A pure UI component: `onChange(day, presence)` is called for every valid change.
  * Choosing « De… à… » keeps the time fields open (a draft) until the range is complete and valid.
  */
 export class PresenceEditor extends HTMLElement {
   onChange: (day: string, presence: Presence) => void = () => {}
 
+  private readonly idPrefix = `presence-${nextEditorId++}`
   private currentDays: readonly FestivalDay[] = []
   private current: Readonly<Record<string, Presence>> = {}
   private readonly drafts = new Map<string, Draft>()
@@ -68,11 +71,11 @@ export class PresenceEditor extends HTMLElement {
     if (!this.isConnected) return
     const active = document.activeElement
     const focusKey = active instanceof HTMLElement && this.contains(active) ? active.dataset.key : undefined
-    this.replaceChildren(...this.currentDays.map(d => this.row(d.name)))
+    this.replaceChildren(...this.currentDays.map((d, i) => this.row(d.name, `${this.idPrefix}-${i}`)))
     if (focusKey) [...this.querySelectorAll<HTMLElement>('[data-key]')].find(e => e.dataset.key === focusKey)?.focus()
   }
 
-  private row(day: string): HTMLElement {
+  private row(day: string, titleId: string): HTMLElement {
     const label = capitalize(day)
     const seg = el('ds-segmented', undefined, ...CHOICES.map(([value, text]) => {
       const b = el('button', undefined, text)
@@ -86,11 +89,13 @@ export class PresenceEditor extends HTMLElement {
       e.stopPropagation()
       this.choose(day, (e as CustomEvent<{ value: Presence['kind'] }>).detail.value)
     })
-    const children: HTMLElement[] = [seg]
+    const title = el('p', 'ds-field__label', label)
+    title.id = titleId
+    const children: HTMLElement[] = [title, seg]
     if (this.modeOf(day) === 'range') children.push(this.rangeFields(day))
-    const group = el('div', 'ds-stack', ...children)
+    const group = el('div', 'ds-stack ds-stack--tight', ...children)
     group.setAttribute('role', 'group')
-    group.setAttribute('aria-label', day)
+    group.setAttribute('aria-labelledby', titleId)
     return group
   }
 
