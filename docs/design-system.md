@@ -189,6 +189,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 - Quand : basculer entre 2 à 4 vues d'un même contenu.
 - Markup : `<ds-segmented label="Vue" value="todo"><button value="todo">À compléter</button><button value="grid">Grille</button></ds-segmented>` ; émet `change` (`detail.value`).
 - a11y : `radiogroup` nommé, options `radio` avec `aria-checked`, flèches clavier ; l'option choisie est en gras, avec une barre plate en bas (soulignée en plus en fort contraste), pas seulement colorée ; en couleurs forcées, la barre devient une vraie bordure.
+- Option indisponible : `aria-disabled="true"` sur le bouton (jamais `disabled`), avec la raison en `title`. On peut l'atteindre au clavier, pas la choisir ; un clic ou Entrée émet `unavailable` (`detail.value`) et la page dit pourquoi dans un toast, car le survol n'existe pas sur téléphone. Texte `--color-text-muted`, barré en fort contraste.
 - Forme : le cadre rogne les options à sa courbe intérieure (`overflow: clip`) ; pendant qu'une option a le focus clavier, le rognage est levé pour ne pas couper l'anneau et les options des extrémités prennent elles-mêmes cette courbe (`calc(var(--radius-md) - var(--border-width))`).
 - Séparateurs : la couleur du cadre vue à travers `gap: var(--border-width)`, entre les options comme entre les lignes ; jamais de bordure sur une option.
 - Téléphone : trois options courtes tiennent sur une ligne dès 360 px (sous 24rem, le contrôle prend toute la largeur et les options se la partagent) ; avec le texte agrandi, elles passent à la ligne dans un cadre entier.

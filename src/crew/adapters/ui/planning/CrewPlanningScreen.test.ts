@@ -88,7 +88,7 @@ describe('CrewPlanningScreen', () => {
     const [crew, vue] = [...screen.querySelectorAll('ds-segmented')]
     expect(crew!.getAttribute('label')).toBe('Crew')
     expect([...crew!.querySelectorAll('button')].map(b => [b.value, b.textContent])).toEqual([
-      ['planning', 'Planning'], ['stats', 'Statistiques'],
+      ['mine', 'Mes créneaux'], ['planning', 'Planning'], ['stats', 'Statistiques'],
     ])
     expect(vue!.getAttribute('label')).toBe('Vue')
     expect([...vue!.querySelectorAll('button')].map(b => [b.value, b.textContent])).toEqual([
@@ -1895,12 +1895,20 @@ describe('CrewPlanningScreen: « Mes créneaux »', () => {
     expect(mine(screen).querySelector('h2')!.textContent).toBe('Bonjour Léa')
   })
 
+  const mineOption = (screen: ParentNode) => [...crewSegmented(screen).querySelectorAll('button')].find(b => b.value === 'mine')!
+  const NOT_LINKED = 'Compte non relié à un·e bénévole'
+
   it('keeps an admin on the Planning before any view', () => {
     const screen = document.createElement('crew-planning-screen') as CrewPlanningScreen
     screen.toast = vi.fn()
     document.body.append(screen)
     screen.user = { id: 'u-lea', name: 'Léa Martin', role: 'admin' }
-    expect(options(screen)).toEqual(['Planning', 'Statistiques'])
+    expect(options(screen)).toEqual(['Mes créneaux', 'Planning', 'Statistiques'])
+    // Unavailable, but nothing says yet that the account has no link.
+    expect(mineOption(screen).getAttribute('aria-disabled')).toBe('true')
+    expect(mineOption(screen).hasAttribute('title')).toBe(false)
+    mineOption(screen).click()
+    expect(screen.toast).not.toHaveBeenCalled()
     expect(crewSegmented(screen).getAttribute('value')).toBe('planning')
   })
 
@@ -1918,10 +1926,15 @@ describe('CrewPlanningScreen: « Mes créneaux »', () => {
     expect(mine(screen).textContent).toContain("Ton compte n'est pas encore relié")
   })
 
-  it('offers an unlinked admin no « Mes créneaux » and lands on the Planning', () => {
+  it('shows an unlinked admin « Mes créneaux » unavailable, and why: on hover, and in a toast on a click', () => {
     const screen = mountAs('admin', 'u-admin')
-    expect(options(screen)).toEqual(['Planning', 'Statistiques'])
+    expect(options(screen)).toEqual(['Mes créneaux', 'Planning', 'Statistiques'])
+    expect(mineOption(screen).getAttribute('aria-disabled')).toBe('true')
+    expect(mineOption(screen).title).toBe(NOT_LINKED)
+    mineOption(screen).click()
+    expect(screen.toast).toHaveBeenCalledWith({ message: NOT_LINKED, waitForAction: true })
     expect(crewSegmented(screen).getAttribute('value')).toBe('planning')
+    expect(mine(screen)).toBeNull()
   })
 
   it('offers a linked admin « Mes créneaux » but keeps the Planning selected', () => {
@@ -1931,20 +1944,24 @@ describe('CrewPlanningScreen: « Mes créneaux »', () => {
     expect(mine(screen).closest('[hidden]')).not.toBeNull()
   })
 
-  it('adds « Mes créneaux » when an admin becomes linked, keeping the selected section', () => {
+  it('makes « Mes créneaux » available when an admin becomes linked, keeping the selected section and the focus', () => {
     const screen = mountAs('admin', 'u-admin')
-    expect(options(screen)).toEqual(['Planning', 'Statistiques'])
+    mineOption(screen).focus()
     screen.view = { ...fixtureMySlots, accountLinks: [...fixtureMySlots.accountLinks, { accountId: 'u-admin', volunteerId: 'lea' }] }
-    expect(options(screen)).toEqual(['Mes créneaux', 'Planning', 'Statistiques'])
+    expect(mineOption(screen).hasAttribute('aria-disabled')).toBe(false)
+    expect(mineOption(screen).hasAttribute('title')).toBe(false)
+    expect(document.activeElement).toBe(mineOption(screen))
     expect(crewSegmented(screen).getAttribute('value')).toBe('planning')
+    mineOption(screen).click()
+    expect(mine(screen).closest('[hidden]')).toBeNull()
   })
 
-  it('falls back to the Planning when « Mes créneaux » disappears for an admin', () => {
+  it('falls back to the Planning when « Mes créneaux » becomes unavailable for an admin', () => {
     const screen = mountAs('admin', 'u-lea')
     ;[...crewSegmented(screen).querySelectorAll('button')].find(b => b.value === 'mine')!.click()
     expect(crewSegmented(screen).getAttribute('value')).toBe('mine')
     screen.view = { ...fixtureMySlots, accountLinks: [] }
-    expect(options(screen)).toEqual(['Planning', 'Statistiques'])
+    expect(mineOption(screen).getAttribute('aria-disabled')).toBe('true')
     expect(crewSegmented(screen).getAttribute('value')).toBe('planning')
     expect(screen.querySelector('posts-view-list')!.closest('[hidden]')).toBeNull()
   })

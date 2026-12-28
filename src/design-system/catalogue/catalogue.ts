@@ -336,6 +336,9 @@ function segmentedSection(): HTMLElement {
   seg.setAttribute('value', 'todo')
   const names: Record<string, string> = { todo: 'À compléter', volunteer: 'Par bénévole', grid: 'Grille' }
   for (const [value, text] of Object.entries(names)) seg.append(el('button', { value, textContent: text }))
+  const off = el('button', { value: 'mine', textContent: 'Mes créneaux', title: 'Compte non relié à un·e bénévole' })
+  off.setAttribute('aria-disabled', 'true')
+  seg.append(off)
   const status = el('p', { textContent: `Vue choisie : ${names.todo}` })
   seg.addEventListener('change', e => {
     status.textContent = `Vue choisie : ${names[(e as CustomEvent<{ value: string }>).detail.value]}`
