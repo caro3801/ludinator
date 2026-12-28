@@ -111,6 +111,18 @@ describe('wireFest', () => {
     expect(screen.online).toBe(false)
   })
 
+  it('a connection in progress is loading, not lost; a cut is lost, until the connection is back', () => {
+    const ws = new FakeWs()
+    ws.connected = false
+    const { screen } = mount(ws)
+    expect(screen.connectionLost).toBe(false)
+    ws.connectionHandlers.forEach(h => h({ connected: false, queueLength: 0 }))
+    expect(screen.connectionLost).toBe(true)
+    ws.connected = true
+    ws.connectionHandlers.forEach(h => h({ connected: true, queueLength: 0 }))
+    expect(screen.connectionLost).toBe(false)
+  })
+
   it('toasts once a queued registration accepted on the waitlist', () => {
     const { screen, ws } = mount()
     ws.emit('fest', slotState())
@@ -122,7 +134,7 @@ describe('wireFest', () => {
     ws.emit('fest', state)
     ws.emit('fest', state)
     expect(screen.toast).toHaveBeenCalledTimes(1)
-    expect(screen.toast).toHaveBeenCalledWith({ message: "Jade est en liste d'attente (1re) pour Tournoi 15:00" })
+    expect(screen.toast).toHaveBeenCalledWith({ message: "Jade est en liste d'attente (1re) pour Tournoi 15:00", waitForAction: true })
     expect(pendingText(screen)).not.toContain('à envoyer')
   })
 
@@ -136,7 +148,7 @@ describe('wireFest', () => {
     ws.rejectionHandlers.forEach(h => h({ module: 'crew', action: 'RegisterToActivity', error: 'boom', payload: refused.payload }))
     expect(screen.toast).not.toHaveBeenCalled()
     ws.rejectionHandlers.forEach(h => h({ module: 'fest', action: 'RegisterToActivity', error: 'Slot not found: s1', id: refused.id, payload: refused.payload }))
-    expect(screen.toast).toHaveBeenCalledWith({ message: "Jade non inscrit·e : cet élément n'existe plus." })
+    expect(screen.toast).toHaveBeenCalledWith({ message: "Jade non inscrit·e : cet élément n'existe plus.", waitForAction: true })
     expect(pendingText(screen)).not.toContain('à envoyer')
   })
 
@@ -150,7 +162,7 @@ describe('wireFest', () => {
     ws.pendingCommands.mockReturnValue([])
     ws.rejectionHandlers.forEach(h => h({ module: 'fest', action: 'CancelRegistration', error: 'boom', id: cancel.id, payload: cancel.payload }))
     expect(pendingText(screen)).not.toContain('à envoyer')
-    expect(screen.toast).toHaveBeenCalledWith({ message: 'Noé non désinscrit·e : action impossible.' })
+    expect(screen.toast).toHaveBeenCalledWith({ message: 'Noé non désinscrit·e : action impossible.', waitForAction: true })
   })
 
   it('reads the queue again when a queued correction is refused', () => {
@@ -164,7 +176,7 @@ describe('wireFest', () => {
     ws.rejectionHandlers.forEach(h => h({ module: 'fest', action: 'UpdateRegistration', error: 'boom', id: update.id, payload: update.payload }))
     expect(pendingText(screen)).toContain('Noé')
     expect(pendingText(screen)).not.toContain('à envoyer')
-    expect(screen.toast).toHaveBeenCalledWith({ message: 'Noé non corrigé·e : action impossible.' })
+    expect(screen.toast).toHaveBeenCalledWith({ message: 'Noé non corrigé·e : action impossible.', waitForAction: true })
   })
 })
 
@@ -256,7 +268,7 @@ describe('wireFest › entry counter', () => {
 
     validate(screen).click()
     refuse('older')
-    expect(region.textContent).toContain('Entrée enregistrée · 1 pers.')
+    expect(region.textContent).toContain('Entrée enregistrée : 1 pers.')
     const recorded = ws.send.mock.calls.find(c => c[1] === 'RecordEntry')![2] as { entryId: string }
     region.querySelector<HTMLButtonElement>('.ds-toast__action')!.click()
     expect(ws.send).toHaveBeenCalledWith('fest', 'DeleteEntry', { entryId: recorded.entryId })
@@ -293,6 +305,18 @@ describe('wireFest › connection lost while the offline queue is replayed (real
     vi.useRealTimers()
     vi.unstubAllGlobals()
     localStorage.clear()
+  })
+
+  it('an entry recorded while the page connects is not a lost connection; a failed connection is', async () => {
+    const { client, reconnect } = fakeConnection()
+    const { screen } = mount(client as unknown as FakeWs)
+    ;[...screen.entryCounter.querySelectorAll('button')].find(b => b.textContent?.startsWith("Valider l'entrée"))!.click()
+    expect(screen.entryCounter.textContent).toContain('à envoyer')
+    expect(screen.connectionLost).toBe(false)
+    FakeSocket.last().drop()
+    expect(screen.connectionLost).toBe(true)
+    await reconnect()
+    expect(screen.connectionLost).toBe(false)
   })
 
   /** Léa's « Corriger » and Noé's « Désinscrire » made offline (a corrected row is locked until sent); the network comes back, then drops in the middle of the replay. */
@@ -338,7 +362,7 @@ describe('wireFest › connection lost while the offline queue is replayed (real
     await vi.advanceTimersByTimeAsync(0)
     ws3.receive({ id: ws3.commands()[1].id, ok: false, error: 'Registration not found: r-noe' })
     await vi.advanceTimersByTimeAsync(0)
-    expect(toasts(screen)).toEqual(["Cet élément n'existe plus."])
+    expect(toasts(screen)).toEqual(["Noé non désinscrit·e : cet élément n'existe plus."])
   })
 
   it('a « Désinscrire » refused live is told once (by its promise), not again by the refusal report', async () => {
@@ -352,6 +376,6 @@ describe('wireFest › connection lost while the offline queue is replayed (real
     const [cancel] = ws.commands()
     ws.receive({ id: cancel.id, ok: false, error: 'Registration not found: r-noe' })
     await vi.advanceTimersByTimeAsync(0)
-    expect(toasts(screen)).toEqual(["Cet élément n'existe plus."])
+    expect(toasts(screen)).toEqual(["Noé non désinscrit·e : cet élément n'existe plus."])
   })
 })

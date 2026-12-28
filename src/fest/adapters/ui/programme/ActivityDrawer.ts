@@ -1,5 +1,6 @@
 import { festivalDays } from '../../../../shared/edition/editionDays'
-import { el, field, neighbourRow, type Field } from '../../../../shared/ui/dom'
+import { shortDay } from '../../../../shared/edition/shortDay'
+import { el, field, neighbourRow, section, type Field } from '../../../../shared/ui/dom'
 import type { ActivityView, FestView, SlotView } from '../../../application/programme/FestView'
 import { festRefusalMessage } from '../../../application/programme/festRefusals'
 import { MAX_LOCATION_LENGTH } from '../../../domain/model/Activity'
@@ -27,14 +28,13 @@ type Editing = { kind: 'new' } | { kind: 'slot'; slotId: string }
 
 const EMPTY_DRAFT: ActivitySlotDraft = { day: '', startTime: '', endTime: '', max: '', min: '' }
 
-const slotLabel = (slot: SlotView): string => `${slot.day} · ${slot.startTime}–${slot.endTime}${slot.max !== null ? ` · max ${slot.max}` : ''}`
 const slotName = (slot: SlotView): string => `${slot.day} ${slot.startTime}–${slot.endTime}`
 const registrationIds = (slots: readonly SlotView[]): string[] => slots.flatMap(s => s.registrations.map(r => r.id))
 const plural = (n: number, one: string, many: string): string => `${n} ${n < 2 ? one : many}`
 
-/** « Créneau supprimé · 3 inscriptions », or the bare message when nobody is registered. */
+/** « Créneau supprimé avec 3 inscriptions », or the bare message when nobody is registered. */
 function deletionMessage(base: string, count: number): string {
-  return count > 0 ? `${base} · ${plural(count, 'inscription', 'inscriptions')}` : base
+  return count > 0 ? `${base} avec ${plural(count, 'inscription', 'inscriptions')}` : base
 }
 
 /**
@@ -69,8 +69,8 @@ export class ActivityDrawer extends HTMLElement {
   private name!: Field<HTMLInputElement>
   private location!: Field<HTMLInputElement>
   private addButton!: HTMLButtonElement
-  private deleteButton!: HTMLButtonElement
-  private slotsHeading!: HTMLElement
+  /** What needs an existing activity: its slots and the deletion. */
+  private existingOnly: HTMLElement[] = []
   private slotsEl!: HTMLElement
   private noDays!: HTMLElement
   private missing!: HTMLElement
@@ -122,18 +122,17 @@ export class ActivityDrawer extends HTMLElement {
     this.name.control.addEventListener('blur', () => this.saveName())
     this.location.control.addEventListener('blur', () => this.saveLocation())
 
-    this.slotsHeading = el('h3', undefined, 'Créneaux')
     this.slotsEl = el('div')
     this.slotsSignature = ''
     this.noDays = this.daysNotice()
-    this.addButton = el('button', 'ds-button ds-button--secondary', 'Ajouter un créneau')
+    this.addButton = el('button', 'ds-button ds-button--secondary', '+ Ajouter un créneau')
     this.addButton.type = 'button'
     this.addButton.dataset.key = 'slot-add'
     this.addButton.addEventListener('click', () => this.startEditing({ kind: 'new' }))
 
-    this.deleteButton = el('button', 'ds-button ds-button--danger', "Supprimer l'activité")
-    this.deleteButton.type = 'button'
-    this.deleteButton.addEventListener('click', () => {
+    const deleteButton = el('button', 'ds-button ds-button--danger', "Supprimer l'activité")
+    deleteButton.type = 'button'
+    deleteButton.addEventListener('click', () => {
       const activity = this.activity
       if (!activity) return
       const ids = registrationIds(activity.slots)
@@ -142,10 +141,13 @@ export class ActivityDrawer extends HTMLElement {
     })
 
     this.missing = el('p', undefined, "Cette activité n'existe plus.")
-    this.content = el('div', 'ds-stack',
-      this.name.root, this.location.root,
-      this.slotsHeading, this.slotsEl, this.noDays, this.addButton,
-      this.deleteButton)
+    this.existingOnly = [
+      section('activity-slots', el('h3', undefined, 'Créneaux'), el('div', 'ds-stack', this.slotsEl, this.noDays, this.addButton)),
+      el('div', 'ds-actions', deleteButton),
+    ]
+    this.content = el('div', 'ds-sections',
+      el('div', 'ds-stack', this.name.root, this.location.root),
+      ...this.existingOnly)
     this.replaceChildren(this.missing, this.content)
   }
 
@@ -294,12 +296,9 @@ export class ActivityDrawer extends HTMLElement {
     const slots = activity?.slots ?? []
     if (this.editing?.kind === 'slot' && !slots.some(s => s.id === (this.editing as { slotId: string }).slotId)) this.editing = null
     if (this.noFestivalDays) this.editing = null
-    const exists = activity !== null
-    this.slotsHeading.hidden = !exists
-    this.slotsEl.hidden = !exists
-    this.noDays.hidden = !exists || !this.noFestivalDays
-    this.addButton.hidden = !exists || this.editing?.kind === 'new' || this.noFestivalDays
-    const signature = JSON.stringify([activity?.id ?? null, slots.map(s => [s.id, slotLabel(s)]), this.editingKey,
+    this.noDays.hidden = !this.noFestivalDays
+    this.addButton.hidden = this.editing?.kind === 'new' || this.noFestivalDays
+    const signature = JSON.stringify([activity?.id ?? null, slots.map(s => [s.id, slotName(s), s.max]), this.editingKey,
       this.noFestivalDays, this.festivalDays.map(d => d.name)])
     if (focusKey === undefined && signature === this.slotsSignature && (this.editing === null || this.openForm !== null)) {
       this.openForm?.setWarning(this.slotWarning())
@@ -323,7 +322,7 @@ export class ActivityDrawer extends HTMLElement {
     return [...this.querySelectorAll<HTMLElement>('[data-key]')].find(e => e.dataset.key === key) ?? null
   }
 
-  /** A deleted slot row hands the focus to a neighbour's « Modifier », else to « Ajouter un créneau » (WCAG 2.4.3). */
+  /** A deleted slot row hands the focus to a neighbour's « Modifier », else to « + Ajouter un créneau » (WCAG 2.4.3). */
   private slotFallback(key: string, before: readonly string[]): HTMLElement | null {
     const lost = /^slot-(?:del|edit):(.+)$/.exec(key)?.[1]
     if (lost === undefined) return null
@@ -394,7 +393,12 @@ export class ActivityDrawer extends HTMLElement {
       this.deletions?.request({ kind: 'slot', activityId: current.activityId, id: current.id, registrationIds: ids },
         deletionMessage('Créneau supprimé', ids.length), `Créneau ${slotName(current)} (${activity.name}) non supprimé`)
     })
-    return el('li', undefined, el('div', 'ds-list__item', el('span', 'ds-list__title', slotLabel(slot))), ...(this.noFestivalDays ? [] : [edit]), del)
+    // Short: beside two buttons, a phone would cut the full day; the buttons' names keep it.
+    return el('li', undefined,
+      el('div', 'ds-list__item ds-list__item--line',
+        el('span', 'ds-list__title', `${shortDay(slot.day)} ${slot.startTime}–${slot.endTime}`),
+        ...(slot.max === null ? [] : [el('span', 'ds-list__meta', `max ${slot.max}`)])),
+      el('div', 'ds-list__actions', ...(this.noFestivalDays ? [] : [edit]), del))
   }
 
   // --- sync ---------------------------------------------------------------------------------
@@ -413,7 +417,7 @@ export class ActivityDrawer extends HTMLElement {
       if ((activity.location ?? '') === this.pendingLocation) this.pendingLocation = null
       if (this.pendingLocation === null) sync(this.location, activity.location ?? '')
     }
-    this.deleteButton.hidden = activity === null
+    for (const part of this.existingOnly) part.hidden = activity === null
     this.renderSlots()
     // A vanished activity keeps its last known name: the dialog never loses its accessible name.
     if (activity) this.lastName = activity.name

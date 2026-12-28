@@ -4,11 +4,12 @@ import '../../../design-system/components/DsDrawer'
 import type { DsDrawer } from '../../../design-system/components/DsDrawer'
 import { PendingDeletions } from '../../../shared/ui/pendingDeletions'
 import { el, shellToast } from '../../../shared/ui/dom'
+import { CLEAR_FILTERS } from '../../../shared/ui/noResult'
 import { generateId } from '../../../shared/generateId'
 import type { FestView } from '../../application/programme/FestView'
 import { changeRefusalMessage, festRefusalMessage, registrationRefusalMessage } from '../../application/programme/festRefusals'
 import { withoutPendingFest } from '../../application/programme/withoutPending'
-import { ERASED_NAME, programmeView, type ProgrammeFilters } from '../../application/programme/programmeView'
+import { ERASED_NAME, programmeView, searchAnnouncement, slotlessActivities, type ProgrammeFilters } from '../../application/programme/programmeView'
 import { parseFestSection, type FestSection } from '../../domain/festSection'
 import type { FestViewStore } from '../../ports/FestViewStore'
 import { LocalStorageFestViewStore } from '../storage/LocalStorageFestViewStore'
@@ -21,7 +22,7 @@ import './attendance/AttendanceView'
 import type { AttendanceView } from './attendance/AttendanceView'
 import { HEADING_CHANGE, type ActivityDeletion, type ActivityDrawer } from './programme/ActivityDrawer'
 import { FILTERS_CHANGE, type ProgrammeFiltersBar } from './programme/ProgrammeFiltersBar'
-import type { ProgrammeView, SlotRef } from './programme/ProgrammeView'
+import type { OpenActivity, ProgrammeView, SlotRef } from './programme/ProgrammeView'
 import { PendingRegistrations, waitlistMessage, type PendingRegistration, type QueuedCommand } from './programme/pendingRegistrations'
 import { PendingChanges, asChange, type PendingChange } from './programme/pendingChanges'
 
@@ -32,6 +33,7 @@ export interface FestScreenUser {
 }
 
 const SECTION_LABELS: Record<FestSection, string> = { programme: 'Programme', entries: 'Entrées', attendance: 'Fréquentation' }
+const NEW_ACTIVITY = 'new-activity'
 const EMPTY_VIEW: FestView = { activities: [], entries: [] }
 
 const pad = (n: number): string => String(n).padStart(2, '0')
@@ -46,13 +48,16 @@ export interface FestRejection {
 
 /**
  * Fest screen: the « Fest » sections (Programme / Entrées / Fréquentation), the last one chosen being
- * remembered per device. The Programme pane holds the day chips, the search and the programme (register,
+ * remembered per device. The Programme pane is a section (« + Nouvelle activité » in its header, for an admin)
+ * that holds the day chips, the search and the programme (register,
  * cancel, correct, « à envoyer » rows of the offline queue — registrations, cancellations, corrections —, waitlist toasts); the « Entrées » pane holds
  * the shared entry counter (its `pendingCommands` set by the page wiring); the « Fréquentation » pane holds
  * the attendance per hour (chart, table, CSV), today being the local date of `now`.
+ * Until the first state, a status stands for the Programme and the « Fréquentation »; the counter stays usable.
+ * A message that arrives late (waitlist, refusal) waits while an « Annuler » is open: replacing it would send its deletion.
  */
 export class FestScreen extends HTMLElement {
-  readonly programmePane: HTMLElement = el('div', 'ds-stack')
+  readonly programmePane: HTMLElement = el('section', 'ds-section')
   readonly entriesPane: HTMLElement = el('div')
   readonly attendancePane: HTMLElement = el('div')
   /** The entry counter of the « Entrées » pane: sends and toasts through this screen. */
@@ -61,6 +66,11 @@ export class FestScreen extends HTMLElement {
   readonly attendance: AttendanceView = el('attendance-view')
 
   private currentView: FestView = EMPTY_VIEW
+  /** Whether a state was received: before, the empty view says nothing true. */
+  private hasState = false
+  private isConnectionLost = false
+  /** « Chargement… », or offline, before the first state (WCAG 4.1.3). */
+  private readonly loadingStatus = el('p')
   private days: readonly string[] = []
   private currentUser: FestScreenUser | null = null
   private readonly pending = new PendingRegistrations()
@@ -68,7 +78,8 @@ export class FestScreen extends HTMLElement {
   private filters: ProgrammeFilters = { days: new Set(), search: '' }
   private readonly filtersBar = el('programme-filters-bar') as ProgrammeFiltersBar
   private readonly programme = el('fest-programme') as ProgrammeView
-  /** Announces the number of slots found by a search (WCAG 4.1.3). */
+  private readonly newActivity = el('button', 'ds-button ds-button--secondary', '+ Nouvelle activité')
+  /** Announces what a search found (WCAG 4.1.3). */
   private readonly searchStatus = el('p', 'ds-visually-hidden')
   /** Announces a correction made offline: « Marius à envoyer » (WCAG 4.1.3); a cancellation has its toast. */
   private readonly actionStatus = el('p', 'ds-visually-hidden')
@@ -78,8 +89,8 @@ export class FestScreen extends HTMLElement {
   private segmentedControl?: HTMLElement
   private drawer: DsDrawer | null = null
   private activityDrawer: ActivityDrawer | null = null
-  /** Where the focus goes when the drawer closes: the opener, then each fallback that still exists. */
-  private focusKeys: string[] = []
+  /** What opened the drawer: gets the focus back when it closes. */
+  private opened: OpenActivity = { activityId: null, key: NEW_ACTIVITY }
   private readonly deletions = new PendingDeletions<ActivityDeletion>({
     send: (action, payload) => this.send(action, payload),
     toast: o => this.toast(o),
@@ -109,15 +120,35 @@ export class FestScreen extends HTMLElement {
       cancel: (slot, registrationId) => this.cancel(slot, registrationId),
       correct: (slot, registrationId, personName) => this.correct(slot, registrationId, personName),
     }
-    this.programme.addEventListener('open-activity', e => this.openActivity((e as CustomEvent<{ activityId: string | null }>).detail.activityId))
+    // From « + Nouvelle activité » (header) and each row of the programme that opens an activity.
+    this.programmePane.addEventListener('open-activity', e => this.openActivity((e as CustomEvent<OpenActivity>).detail))
+    this.programmePane.addEventListener(CLEAR_FILTERS, () => this.clearSearch())
+    this.loadingStatus.setAttribute('role', 'status')
     this.searchStatus.setAttribute('role', 'status')
     this.actionStatus.setAttribute('role', 'status')
-    this.programmePane.append(this.filtersBar, this.searchStatus, this.actionStatus, this.programme)
+    this.buildProgrammePane()
     this.entryCounter.send = (action, payload) => this.send(action, payload)
     this.entryCounter.toast = o => this.toast(o)
     this.entriesPane.append(this.entryCounter)
     this.attendance.today = () => localIsoDate(this.now())
     this.attendancePane.append(this.attendance)
+    this.entryCounter.loading = true
+    this.syncLoading()
+  }
+
+  /** Built once: a new state only changes the button's visibility, the bar and the programme. */
+  private buildProgrammePane(): void {
+    const title = el('h2', undefined, 'Programme')
+    title.id = 'fest-programme-title'
+    this.newActivity.type = 'button'
+    this.newActivity.hidden = true
+    this.newActivity.dataset.key = NEW_ACTIVITY
+    this.newActivity.addEventListener('click', () => this.newActivity.dispatchEvent(
+      new CustomEvent<OpenActivity>('open-activity', { detail: { activityId: null, key: NEW_ACTIVITY }, bubbles: true })))
+    this.programmePane.setAttribute('aria-labelledby', title.id)
+    this.programmePane.append(
+      el('div', 'ds-section__header', el('div', 'ds-section__heading', title), el('div', 'ds-section__actions', this.newActivity)),
+      this.searchStatus, this.actionStatus, el('div', 'ds-stack', this.filtersBar, this.programme))
   }
 
   /** Injectable for tests; defaults to the device's localStorage. */
@@ -130,11 +161,22 @@ export class FestScreen extends HTMLElement {
   get view(): FestView { return this.currentView }
   set view(view: FestView) {
     this.currentView = view
-    for (const notice of this.pending.setView(view)) this.toast({ message: waitlistMessage(notice) })
+    for (const notice of this.pending.setView(view)) this.toast({ message: waitlistMessage(notice), waitForAction: true })
     this.changes.setView(view)
     this.entryCounter.view = view
     this.attendance.view = view
     this.update()
+    if (this.hasState) return
+    this.hasState = true
+    this.entryCounter.loading = false
+    this.syncLoading()
+  }
+
+  /** The connection dropped or could not be made. Not set while the page connects: that is loading. */
+  get connectionLost(): boolean { return this.isConnectionLost }
+  set connectionLost(lost: boolean) {
+    this.isConnectionLost = lost
+    this.syncLoading()
   }
 
   get editionDays(): readonly string[] { return this.days }
@@ -164,7 +206,7 @@ export class FestScreen extends HTMLElement {
     if (typeof registrationId === 'string') this.pending.rejected(registrationId)
     this.update()
     const message = registrationRefusalMessage(typeof personName === 'string' ? personName : null, new Error(rejection.error))
-    if (message !== null) this.toast({ message })
+    if (message !== null) this.toast({ message, waitForAction: true })
   }
 
   /**
@@ -177,10 +219,15 @@ export class FestScreen extends HTMLElement {
     if (change === null || this.changes.isSent(change)) return
     this.changes.rejected(change)
     this.update()
+    this.toastChangeRefusal(change, null, new Error(rejection.error), true)
+  }
+
+  /** `known`: the person's name when the change was made, for a cancellation whose registration is gone. */
+  private toastChangeRefusal(change: PendingChange, known: string | null, err: unknown, waitForAction: boolean): void {
     const shown = this.registrationById(change.registrationId)
-    const personName = shown ? shown.personName : change.kind === 'update' ? change.personName : null
-    const message = changeRefusalMessage(change.kind, personName, new Error(rejection.error))
-    if (message !== null) this.toast({ message })
+    const personName = shown ? shown.personName : change.kind === 'update' ? change.personName : known
+    const message = changeRefusalMessage(change.kind, personName, err)
+    if (message !== null) this.toast(waitForAction ? { message, waitForAction } : { message })
   }
 
   private readonly onPageHide = (): void => this.deletions.commitAll()
@@ -213,7 +260,11 @@ export class FestScreen extends HTMLElement {
     this.filtersBar.setState({ days, filters: this.filters })
     const pending = this.pending.rows()
     const changes = this.changes.rows()
+    this.newActivity.hidden = !this.isAdmin
+    const onClear = this.onClearButton()
     this.programme.setState({ view, editionDays: this.days, filters: this.filters, pending, changes, now, admin: this.isAdmin })
+    // A row came back in place of the clear button: the focus goes where the button would have sent it.
+    if (onClear && !this.onClearButton()) this.filtersBar.focusSearch()
     this.announceSearch(view, now, pending, changes)
     // Only the drawer shown in the ds-drawer: a closed one must not rename it.
     if (this.activityDrawer?.isConnected) {
@@ -222,12 +273,25 @@ export class FestScreen extends HTMLElement {
     }
   }
 
-  /** « 2 créneaux », or the empty result; nothing without a search. Changed only when the text does. */
+  /** « Effacer la recherche »: the chosen days stay. */
+  private clearSearch(): void {
+    this.filters = { ...this.filters, search: '' }
+    this.update()
+    // Not left to update(): a click does not focus the button in every browser.
+    this.filtersBar.focusSearch()
+  }
+
+  private onClearButton(): boolean {
+    const active = document.activeElement
+    return active instanceof HTMLElement && active.dataset.key === CLEAR_FILTERS && this.programme.contains(active)
+  }
+
+  /** « 2 créneaux » (for an admin, the activities without slot too), or the empty result; nothing without a search. Changed only when the text does. */
   private announceSearch(view: FestView, now: Date, pending: readonly PendingRegistration[], changes: readonly PendingChange[]): void {
     let text = ''
     if (this.filters.search.trim() !== '') {
       const found = programmeView(view, this.days, this.filters, now, pending, changes).reduce((n, g) => n + g.slots.length, 0)
-      text = found === 0 ? 'Aucun créneau ne correspond à ta recherche.' : `${found} ${found < 2 ? 'créneau' : 'créneaux'}`
+      text = searchAnnouncement(found, this.isAdmin ? slotlessActivities(view, this.filters).length : 0)
     }
     if (this.searchStatus.textContent !== text) this.searchStatus.textContent = text
   }
@@ -238,8 +302,8 @@ export class FestScreen extends HTMLElement {
     // The programme is rebuilt by every broadcast: the opener the drawer remembers may be gone.
     drawer.addEventListener('close', () => {
       this.activityDrawer?.remove()
-      const target = this.focusKeys.map(k => this.programme.byKey(k)).find(e => e)
-      if (target && document.activeElement !== target) target.focus()
+      const target = this.openerNow()
+      if (document.activeElement !== target) target.focus()
     })
     this.append(drawer)
     this.drawer = drawer
@@ -265,21 +329,22 @@ export class FestScreen extends HTMLElement {
     return activityDrawer
   }
 
-  private openActivity(activityId: string | null): void {
+  /** The row that opened the drawer, else another one of its activity, else « + Nouvelle activité ». */
+  private openerNow(): HTMLElement {
+    const { activityId, key } = this.opened
+    return this.programme.byKey(key) ?? (activityId === null ? null : this.programme.byActivity(activityId)) ?? this.newActivity
+  }
+
+  private openActivity(opened: OpenActivity): void {
     if (!this.isAdmin) return
     const drawer = this.ensureDrawer()
     const activityDrawer = this.ensureActivityDrawer()
-    this.focusKeys = activityId ? [`edit-activity:${activityId}`, 'new-activity'] : ['new-activity']
+    this.opened = opened
     drawer.body.replaceChildren(activityDrawer)
-    activityDrawer.activityId = activityId
+    activityDrawer.activityId = opened.activityId
     activityDrawer.editionDays = this.days
     activityDrawer.view = this.shownView
-    drawer.open(this.programme.byKey(this.focusKeys[0]) ?? undefined)
-  }
-
-  private toastRefusal(err: unknown): void {
-    const message = festRefusalMessage(err)
-    if (message !== null) this.toast({ message })
+    drawer.open(this.openerNow())
   }
 
   private register(slot: SlotRef, personName: string): string {
@@ -294,12 +359,16 @@ export class FestScreen extends HTMLElement {
     return this.online ? `${personName} ajouté·e` : `${personName} à envoyer`
   }
 
-  /** Marks the row until the outcome; a refusal is toasted here (one refused after a reload: by `changeRefused`). */
-  private sendChange(action: string, payload: unknown, change: PendingChange): void {
+  /**
+   * Marks the row until the outcome; a refusal is toasted here (one refused after a reload: by `changeRefused`).
+   * It waits behind an open « Annuler », unless that toast is the one it contradicts (`ownToastOpen`).
+   */
+  private sendChange(action: string, payload: unknown, change: PendingChange, ownToastOpen = () => false): void {
+    const known = this.registrationById(change.registrationId)?.personName ?? null
     this.changes.track(change)
     this.send(action, payload).then(
       () => { this.changes.acknowledged(change); this.update() },
-      err => { this.changes.rejected(change); this.update(); this.toastRefusal(err) },
+      err => { this.changes.rejected(change); this.update(); this.toastChangeRefusal(change, known, err, !ownToastOpen()) },
     )
     this.update()
   }
@@ -318,14 +387,20 @@ export class FestScreen extends HTMLElement {
   /** One toast says it: « Noé désinscrit·e » online, « Noé : désinscription à envoyer » offline. */
   private cancel(slot: SlotRef, registrationId: string): void {
     const personName = this.registrationById(registrationId)?.personName ?? null
-    this.sendChange('CancelRegistration', { ...slot, registrationId }, { kind: 'cancel', registrationId })
+    let toastOpen = false
+    this.sendChange('CancelRegistration', { ...slot, registrationId }, { kind: 'cancel', registrationId }, () => toastOpen)
     if (personName === null) {
       this.toast({ message: this.online ? 'Inscription retirée' : `${ERASED_NAME} : désinscription à envoyer` })
       return
     }
     const message = this.online ? `${personName} désinscrit·e` : `${personName} : désinscription à envoyer`
     // « Annuler » registers the person again, with the same checks: she may land on the waitlist.
-    this.toast({ message, actionLabel: 'Annuler', onAction: () => this.register(slot, personName) })
+    toastOpen = true
+    this.toast({
+      message, actionLabel: 'Annuler',
+      onAction: () => this.register(slot, personName),
+      onClose: () => { toastOpen = false },
+    })
   }
 
   private correct(slot: SlotRef, registrationId: string, personName: string): void {
@@ -364,7 +439,9 @@ export class FestScreen extends HTMLElement {
       this.showSection()
     })
     this.segmentedControl = segmented
-    this.replaceChildren(el('h1', 'ds-visually-hidden', 'Fest'), segmented, this.programmePane, this.entriesPane, this.attendancePane)
+    this.replaceChildren(el('h1', 'ds-visually-hidden', 'Fest'), segmented,
+      // Tight: the status, once empty, takes no gap above the pane.
+      el('div', 'ds-stack ds-stack--tight', this.loadingStatus, this.programmePane, this.entriesPane, this.attendancePane))
     this.syncSection()
   }
 
@@ -375,12 +452,20 @@ export class FestScreen extends HTMLElement {
     this.showSection()
   }
 
+  private syncLoading(): void {
+    const text = this.hasState ? '' : this.isConnectionLost
+      ? "Hors ligne. Les données s'afficheront au retour de la connexion."
+      : 'Chargement…'
+    if (this.loadingStatus.textContent !== text) this.loadingStatus.textContent = text
+    this.showSection()
+  }
+
   private showSection(): void {
     const section = this.section ?? 'programme'
     this.segmentedControl?.setAttribute('value', section)
-    this.programmePane.hidden = section !== 'programme'
+    this.programmePane.hidden = !this.hasState || section !== 'programme'
     this.entriesPane.hidden = section !== 'entries'
-    this.attendancePane.hidden = section !== 'attendance'
+    this.attendancePane.hidden = !this.hasState || section !== 'attendance'
   }
 }
 

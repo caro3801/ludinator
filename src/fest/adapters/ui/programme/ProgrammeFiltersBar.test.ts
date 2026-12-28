@@ -22,9 +22,17 @@ const chips = (bar: HTMLElement) => [...bar.querySelectorAll<HTMLButtonElement>(
 afterEach(() => document.body.replaceChildren())
 
 describe('ProgrammeFiltersBar', () => {
-  it('stacks its content with the design-system gap', () => {
+  it('is a design-system toolbar', () => {
     const { bar } = mount()
-    expect(bar.classList.contains('ds-stack')).toBe(true)
+    expect(bar.className).toBe('ds-toolbar')
+  })
+
+  it('without any day, the empty group takes no row of the toolbar', () => {
+    const { bar } = mount([])
+    const group = bar.querySelector<HTMLElement>('.ds-chips')!
+    expect(group.hidden).toBe(true)
+    bar.setState({ days: ['samedi'], filters: none })
+    expect(group.hidden).toBe(false)
   })
 
   it('shows one chip per day in a group « Jours », and no « À compléter » chip', () => {
@@ -64,6 +72,12 @@ describe('ProgrammeFiltersBar', () => {
     input.value = 'ines'
     input.dispatchEvent(new Event('input'))
     expect(changes[0].search).toBe('ines')
+  })
+
+  it('focusSearch puts the focus in the search field', () => {
+    const { bar } = mount()
+    bar.focusSearch()
+    expect(document.activeElement).toBe(bar.querySelector('input'))
   })
 
   it('has no style attribute and no axe violation', async () => {

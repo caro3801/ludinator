@@ -33,8 +33,8 @@ describe('VolunteersViewList', () => {
     expect(karim.tagName).toBe('BUTTON')
     expect(karim.classList.contains('ds-list__item')).toBe(true)
     expect(karim.querySelector('.ds-list__title')!.textContent).toBe('Karim')
-    expect(karim.querySelector('.ds-list__meta')!.textContent).toBe('6 h 30 · Tous les jours')
-    expect(list.byKey('volunteer:lea')!.querySelector('.ds-list__meta')!.textContent).toBe('2 h · Sam, Dim 10–18')
+    expect(karim.querySelector('.ds-list__meta')!.textContent).toBe('6 h 30 Tous les jours')
+    expect(list.byKey('volunteer:lea')!.querySelector('.ds-list__meta')!.textContent).toBe('2 h Sam, Dim 10–18')
   })
 
   it('marks the rows that open something', () => {

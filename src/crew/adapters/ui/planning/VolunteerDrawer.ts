@@ -1,10 +1,10 @@
 import type { ToastOptions } from '../../../../design-system/components/DsToaster'
 import type { CrewView, VolunteerView } from '../../../application/planning/CrewView'
-import { formatHours } from '../../../application/planning/format'
+import { capitalize, formatHours } from '../../../application/planning/format'
 import { hoursByVolunteer } from '../../../application/planning/volunteersView'
 import { festivalDays } from '../../../../shared/edition/editionDays'
 import { compareDays } from '../../../../shared/edition/dayOrder'
-import { el, field, neighbourRow, section, shellToast, type Field } from '../../../../shared/ui/dom'
+import { el, field, neighbourRow, parts, section, shellToast, type Field } from '../../../../shared/ui/dom'
 import { MAX_PERSON_NAME_LENGTH } from '../../../../shared/text/personName'
 import { refusalMessage } from './refusals'
 import { unassignWithUndo, type AssignmentDeps } from './assignmentCommands'
@@ -13,7 +13,7 @@ import { HEADING_CHANGE } from './PostDrawer'
 import { PresenceEditor } from './PresenceEditor'
 import './PresenceEditor'
 
-interface SlotEntry { assignmentId: string; slotId: string; label: string; day: string; start: string }
+interface SlotEntry { assignmentId: string; slotId: string; postName: string; hours: string; day: string; start: string }
 
 /**
  * Edits one volunteer: name (saved on blur), account link (read-only), presence per day, assigned slots
@@ -126,7 +126,7 @@ export class VolunteerDrawer extends HTMLElement {
       const hit = found.get(a.slotId)
       if (!hit) return []
       const { day, startTime, endTime } = hit.slot.window
-      return [{ assignmentId: a.id, slotId: a.slotId, day, start: startTime, label: `${day} · ${hit.post.name} ${startTime}–${endTime}` }]
+      return [{ assignmentId: a.id, slotId: a.slotId, day, start: startTime, postName: hit.post.name, hours: `${startTime}–${endTime}` }]
     }).sort((a, b) => compareDays(a.day, b.day) || a.start.localeCompare(b.start))
   }
 
@@ -164,11 +164,11 @@ export class VolunteerDrawer extends HTMLElement {
         const remove = el('button', 'ds-button ds-button--ghost', 'Retirer')
         remove.type = 'button'
         remove.dataset.key = `remove:${entry.assignmentId}`
-        remove.setAttribute('aria-label', `Retirer ${entry.label}`)
+        remove.setAttribute('aria-label', `Retirer ${entry.day} ${entry.postName} ${entry.hours}`)
         remove.addEventListener('click', () => unassignWithUndo(this.deps, {
           assignmentId: entry.assignmentId, volunteerId: volunteer.id, slotId: entry.slotId, name: volunteer.name,
         }))
-        return el('li', undefined, el('div', 'ds-list__item', el('span', 'ds-list__title', entry.label)), remove)
+        return el('li', undefined, el('div', 'ds-list__item', parts('ds-list__title', capitalize(entry.day), entry.postName, entry.hours)), remove)
       })
     this.slots.replaceChildren(el('ul', 'ds-list', ...items))
     this.total.textContent = `Total : ${formatHours(hoursByVolunteer(view).get(volunteer.id) ?? 0)}`

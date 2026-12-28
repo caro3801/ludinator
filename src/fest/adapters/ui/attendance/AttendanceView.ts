@@ -90,8 +90,12 @@ export class AttendanceView extends HTMLElement {
   connectedCallback(): void {
     if (!this.built) {
       this.built = true
-      this.classList.add('ds-stack')
-      this.replaceChildren(el('h2', undefined, 'Fréquentation par heure'), this.chipGroup, this.content, el('p', undefined, this.csvButton))
+      this.classList.add('ds-section')
+      const heading = el('h2', undefined, 'Fréquentation par heure')
+      heading.id = `attendance-title-${++nextId}`
+      this.setAttribute('role', 'region')
+      this.setAttribute('aria-labelledby', heading.id)
+      this.replaceChildren(heading, el('div', 'ds-stack', this.chipGroup, this.content, el('div', 'ds-actions', this.csvButton)))
     }
     this.update()
   }

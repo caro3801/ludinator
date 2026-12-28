@@ -138,13 +138,13 @@ describe('app-shell', () => {
     shell.connection = source
     source.emit({ connected: false, queueLength: 2 })
     expect(badge(shell)!.getAttribute('tone')).toBe('warning')
-    expect(badge(shell)!.textContent).toBe('Hors ligne — 2 actions en attente')
+    expect(badge(shell)!.textContent).toBe('Hors ligne : 2 actions en attente')
     expect(badge(shell)!.hasAttribute('hidden')).toBe(false)
     expect(badge(shell)!.querySelectorAll('ds-icon')).toHaveLength(1) // the tone icon only
     vi.useFakeTimers()
     source.emit({ connected: true, queueLength: 1 })
     vi.advanceTimersByTime(SYNC_BADGE_DELAY_MS)
-    expect(badge(shell)!.textContent).toBe('Synchronisation — 1 action')
+    expect(badge(shell)!.textContent).toBe('Synchronisation : 1 action')
     source.emit({ connected: true, queueLength: 0 })
     expect(live.childNodes).toHaveLength(0)
     expect(region(shell)).toBe(live) // the region is never replaced
@@ -178,7 +178,7 @@ describe('app-shell', () => {
       vi.advanceTimersByTime(SYNC_BADGE_DELAY_MS - 1)
       expect(badge(shell)).toBeNull()
       vi.advanceTimersByTime(1)
-      expect(badge(shell)!.textContent).toBe('Synchronisation — 3 actions')
+      expect(badge(shell)!.textContent).toBe('Synchronisation : 3 actions')
       expect(badge(shell)!.getAttribute('tone')).toBe('warning')
     })
 
@@ -192,7 +192,7 @@ describe('app-shell', () => {
       vi.advanceTimersByTime(SYNC_BADGE_DELAY_MS - 1)
       expect(badge(shell)).toBeNull()
       vi.advanceTimersByTime(1)
-      expect(badge(shell)!.textContent).toBe('Synchronisation — 1 action')
+      expect(badge(shell)!.textContent).toBe('Synchronisation : 1 action')
     })
 
     it('shows offline immediately and cancels a pending syncing badge', () => {
@@ -201,9 +201,9 @@ describe('app-shell', () => {
       shell.connection = source
       source.emit({ connected: true, queueLength: 1 })
       source.emit({ connected: false, queueLength: 1 })
-      expect(badge(shell)!.textContent).toBe('Hors ligne — 1 action en attente')
+      expect(badge(shell)!.textContent).toBe('Hors ligne : 1 action en attente')
       vi.advanceTimersByTime(5 * SYNC_BADGE_DELAY_MS)
-      expect(badge(shell)!.textContent).toBe('Hors ligne — 1 action en attente')
+      expect(badge(shell)!.textContent).toBe('Hors ligne : 1 action en attente')
     })
 
     it('clears immediately and cancels the pending badge when the queue empties', () => {
@@ -323,7 +323,7 @@ describe('app-shell', () => {
       const { shell, ws, client } = connectedShell()
       void client.send('fest', 'RecordEntry', { entryId: 'e-1', adults: 1, children: 0, recordedAt: 0 })
       vi.advanceTimersByTime(SYNC_BADGE_DELAY_MS)
-      expect(badge(shell)!.textContent).toBe('Synchronisation — 1 action')
+      expect(badge(shell)!.textContent).toBe('Synchronisation : 1 action')
       ws.ack(JSON.parse(ws.sent[0]).id)
       expect(region(shell).childNodes).toHaveLength(0)
     })

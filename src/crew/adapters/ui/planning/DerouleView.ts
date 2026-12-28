@@ -3,7 +3,7 @@ import { onlyFilledSlotsHidden, type PlanningFilters } from '../../../applicatio
 import { capitalize } from '../../../application/planning/format'
 import { deroule, type DerouleRow } from '../../../application/planning/deroule'
 import { dateOfDay, festivalDays, frenchDateLabel } from '../../../../shared/edition/editionDays'
-import { el, section } from '../../../../shared/ui/dom'
+import { el, parts, section } from '../../../../shared/ui/dom'
 import { allFilled, noResult } from './noResult'
 
 const NO_FILTERS: PlanningFilters = { days: new Set(), todoOnly: false, search: '' }
@@ -87,13 +87,15 @@ export class DerouleView extends HTMLElement {
   }
 
   private row(row: DerouleRow): HTMLElement {
-    const text = [`${row.startTime}–${row.endTime}`, row.postName, row.location, row.names.join(', ')]
-      .filter(Boolean).join(' · ')
-    const item = this.isReadonly ? el('div', 'ds-list__item', text) : el('button', 'ds-list__item ds-list__item--open', text)
+    const hours = `${row.startTime}–${row.endTime}`
+    const names = row.names.join(', ')
+    const content = [parts('ds-list__title', hours, row.postName),
+      ...(row.location || names ? [parts('ds-list__meta', row.location, names)] : [])]
+    const item = this.isReadonly ? el('div', 'ds-list__item', ...content) : el('button', 'ds-list__item ds-list__item--open', ...content)
     item.dataset.key = `deroule:${row.slotId}`
     if (item instanceof HTMLButtonElement) {
       item.type = 'button'
-      item.setAttribute('aria-label', `Affecter sur ${text}`)
+      item.setAttribute('aria-label', `Affecter sur ${[hours, row.postName, row.location, names].filter(Boolean).join(', ')}`)
       item.addEventListener('click', () =>
         this.dispatchEvent(new CustomEvent('assign', { detail: { slotId: row.slotId }, bubbles: true })))
     }

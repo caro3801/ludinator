@@ -79,8 +79,8 @@ describe('postsView', () => {
     expect(row({ days: new Set(['samedi']) }, 'bar')).toMatchObject({ todo: 2, missing: 5 })
     expect(row({ search: 'léa' }, 'bar')).toMatchObject({ todo: 3, missing: 8 })
     expect(row({}, 'parking')).toMatchObject({ todo: 0, missing: 0, hasSlots: false })
-    expect(postSummary(row({}, 'bar'))).toBe('min 3 · 3 à compléter')
-    expect(postSummary(row({}, 'accueil'))).toBe('min 1 · complet')
+    expect(postSummary(row({}, 'bar'))).toBe('min 3, 3 à compléter')
+    expect(postSummary(row({}, 'accueil'))).toBe('min 1, complet')
     expect(postSummary(row({}, 'parking'))).toBe('min 2')
   })
   it('an overstaffed slot does not make up for the people missing on another one', () => {

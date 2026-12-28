@@ -64,7 +64,7 @@ function colourSection(): HTMLElement {
 function typographySection(): HTMLElement {
   const sizes = Object.keys(tokens.scale).filter(k => k.startsWith('font-size-'))
   const samples = sizes.map(name => {
-    const p = el('p', { textContent: `${name} — Le festival commence à 18 h` })
+    const p = el('p', { textContent: `${name} : Le festival commence à 18 h` })
     p.className = `ds-cat-${name}`
     return p
   })
@@ -249,7 +249,7 @@ function statusSection(): HTMLElement {
     ['neutral', '0 / 3'],
     ['warning', '1 / 3'],
     ['success', '3 / 3'],
-    ['danger', '2 / 2 · complet'],
+    ['danger', '2 / 2, complet'],
   ]
   const row = el('div', {})
   row.className = 'ds-cat-row'
@@ -336,6 +336,9 @@ function segmentedSection(): HTMLElement {
   seg.setAttribute('value', 'todo')
   const names: Record<string, string> = { todo: 'À compléter', volunteer: 'Par bénévole', grid: 'Grille' }
   for (const [value, text] of Object.entries(names)) seg.append(el('button', { value, textContent: text }))
+  const off = el('button', { value: 'mine', textContent: 'Mes créneaux', title: 'Compte non relié à un·e bénévole' })
+  off.setAttribute('aria-disabled', 'true')
+  seg.append(off)
   const status = el('p', { textContent: `Vue choisie : ${names.todo}` })
   seg.addEventListener('change', e => {
     status.textContent = `Vue choisie : ${names[(e as CustomEvent<{ value: string }>).detail.value]}`
@@ -382,19 +385,33 @@ function listSection(): HTMLElement {
   plus.setAttribute('name', 'plus')
   add.append(plus, el('span', { textContent: 'Nouveau poste' }))
   list.append(el('li', {}, add))
-  const past = el('div', {}, el('span', { textContent: 'Accueil · 14:00–16:00' }), el('span', { textContent: 'Terminé' }))
+  const past = el('div', {}, el('span', { textContent: 'Accueil 14:00–16:00' }), el('span', { textContent: 'Terminé' }))
   past.className = 'ds-list__item ds-list__item--past'
   past.children[0]!.className = 'ds-list__title'
   past.children[1]!.className = 'ds-list__meta'
-  past.setAttribute('aria-label', 'Accueil · 14:00–16:00 (passé)')
+  past.setAttribute('aria-label', 'Accueil 14:00–16:00 (passé)')
   list.append(el('li', {}, past))
+  const missing = el('ds-status', {}, el('span', { textContent: 'il manque 1' }))
+  missing.setAttribute('tone', 'warning')
+  const statuses = el('span', {}, el('ds-status', {}, el('span', { textContent: '1 / 3' })), missing)
+  statuses.className = 'ds-list__statuses'
+  const facts = (className: string, ...texts: string[]): HTMLElement => {
+    const row = el('span', {}, ...texts.map(textContent => el('span', { textContent })))
+    row.className = `${className} ds-parts`
+    return row
+  }
+  const filled = el('div', {}, facts('ds-list__title', '15:00–17:00', 'Tournoi'), facts('ds-list__meta', 'Grande tente', 'Terminé'), statuses)
+  filled.className = 'ds-list__item'
+  const register = el('button', { type: 'button', textContent: 'Inscrire' })
+  register.className = 'ds-button ds-button--secondary'
+  list.append(el('li', {}, filled, register))
   return section('ds-list', 'Liste', list)
 }
 
 function cardSection(): HTMLElement {
   const card = el('div', {},
     el('h3', { textContent: 'Dans 20 min' }),
-    el('p', { textContent: 'Bar · 18:00–20:00' }),
+    el('p', { textContent: 'Bar 18:00–20:00' }),
     el('p', { textContent: 'Avec Inès, Tom' }),
     el('div', {}, button('secondary', 'Changer'), button('ghost', 'Me retirer')),
   )
@@ -444,7 +461,7 @@ function rowHeader(text: string): HTMLTableCellElement {
 }
 
 function tableSection(): HTMLElement {
-  const caption = el('caption', { id: 'ds-table-caption', textContent: 'Entrées par heure — Samedi 4 juillet' })
+  const caption = el('caption', { id: 'ds-table-caption', textContent: 'Entrées par heure, samedi 4 juillet' })
   const head = el('thead', {}, el('tr', {},
     el('th', { scope: 'col', textContent: 'Heure' }),
     numberCell('th', 'Adultes'), numberCell('th', 'Enfants'), numberCell('th', 'Total'),
@@ -530,7 +547,7 @@ function appBar(): HTMLElement {
   const nav = el('nav', {}, list)
   nav.className = 'ds-app-bar__nav ds-nav'
   nav.setAttribute('aria-label', 'Modules')
-  const offline = el('ds-status', {}, 'Hors ligne — 2 actions en attente')
+  const offline = el('ds-status', {}, 'Hors ligne : 2 actions en attente')
   offline.setAttribute('tone', 'warning')
   const live = el('div', {}, offline)
   live.setAttribute('role', 'status')
@@ -628,7 +645,7 @@ const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, 
 export function renderCatalogue(root: HTMLElement, store: ThemeStore = new LocalStorageThemeStore()): void {
   root.classList.add('ds-sections')
   root.replaceChildren(
-    el('h1', { textContent: 'Ludinator — Design system' }),
+    el('h1', { textContent: 'Ludinator : design system' }),
     themeSelector(store),
     ...SECTIONS.map(render => render()),
   )

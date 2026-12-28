@@ -111,7 +111,7 @@ export class AssignDrawer extends HTMLElement {
     const { post, slot } = found
     const { window } = slot
     this.dispatchEvent(new CustomEvent(HEADING_CHANGE, {
-      detail: { heading: `Affecter · ${post.name} ${window.startTime}–${window.endTime}` }, bubbles: true,
+      detail: { heading: `Affecter : ${post.name} ${window.startTime}–${window.endTime}` }, bubbles: true,
     }))
     const status = slotStatus(view, slotId)
     this.renderSummary(view, slotId, status.min - status.assigned, status.complete)
@@ -139,10 +139,8 @@ export class AssignDrawer extends HTMLElement {
     const names = new Map(view.volunteers.map(v => [v.id, v.name]))
     const assignments = (view.schedule?.assignments ?? []).filter(a => a.slotId === slotId)
     const present = assignments.map(a => names.get(a.volunteerId)).filter((n): n is string => n !== undefined)
-    const parts = [capitalize(found.slot.window.day)]
-    if (present.length > 0) parts.push(`déjà là : ${present.join(', ')}`)
-    parts.push(complete ? 'complet' : `il manque ${missing}`)
-    this.summary!.textContent = parts.join(' · ')
+    const status = `${capitalize(found.slot.window.day)}, ${complete ? 'complet' : `il manque ${missing}`}`
+    this.summary!.textContent = present.length > 0 ? `${status}. Déjà là : ${present.join(', ')}` : status
     this.there!.replaceChildren(...assignments.flatMap(a => {
       const name = names.get(a.volunteerId)
       if (name === undefined) return []

@@ -27,7 +27,7 @@ describe('entriesView', () => {
     const view = entriesView(
       [{ id: 'a', adults: 1, children: 0, recordedAt: at(9, 5) }, { id: 'b', adults: 0, children: 3, recordedAt: at(8, 0) }],
       [], NONE)
-    expect(view.latest.map(e => `${e.time} · ${e.label}`)).toEqual(['09:05 · 1 adulte', '08:00 · 3 enfants'])
+    expect(view.latest.map(e => `${e.time} ${e.label}`)).toEqual(['09:05 1 adulte', '08:00 3 enfants'])
   })
 
   it('is empty without entries', () => {

@@ -1,3 +1,9 @@
+const unavailable = (option: HTMLButtonElement): boolean => option.getAttribute('aria-disabled') === 'true'
+
+/**
+ * Switch between a few views; emits `change` ({ value }). An option marked `aria-disabled="true"` by the page
+ * can be reached but not chosen: using it emits `unavailable` ({ value }), for the page to say why.
+ */
 export class DsSegmented extends HTMLElement {
   static observedAttributes = ['label', 'value']
 
@@ -47,7 +53,10 @@ export class DsSegmented extends HTMLElement {
       this.enhanced.add(option)
       option.type = 'button'
       option.setAttribute('role', 'radio')
-      option.addEventListener('click', () => this.choose(option.value))
+      option.addEventListener('click', () => {
+        if (unavailable(option)) this.dispatchEvent(new CustomEvent<{ value: string }>('unavailable', { detail: { value: option.value }, bubbles: true }))
+        else this.choose(option.value)
+      })
     }
   }
 
@@ -72,7 +81,7 @@ export class DsSegmented extends HTMLElement {
   }
 
   private choose(value: string): void {
-    if (value === this.value) return
+    if (value === this.value || this.options.some(o => o.value === value && unavailable(o))) return
     this.value = value
     this.dispatchEvent(new CustomEvent<{ value: string }>('change', { detail: { value }, bubbles: true }))
   }
@@ -81,7 +90,7 @@ export class DsSegmented extends HTMLElement {
     this.setAttribute('aria-label', this.getAttribute('label') ?? '')
     const options = this.options
     if (options.length === 0) return
-    const selected = options.find(o => o.value === this.value) ?? options[0]!
+    const selected = options.find(o => o.value === this.value) ?? options.find(o => !unavailable(o)) ?? options[0]!
     if (this.getAttribute('value') !== selected.value) {
       // Normalise unknown/missing values (re-enters once, then stable).
       this.setAttribute('value', selected.value)

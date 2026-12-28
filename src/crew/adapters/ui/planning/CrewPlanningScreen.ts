@@ -42,6 +42,7 @@ export interface CrewScreenUser {
 }
 
 const SECTION_LABELS: Record<Section, string> = { mine: 'Mes créneaux', planning: 'Planning', stats: 'Statistiques' }
+const NOT_LINKED = 'Compte non relié à un·e bénévole'
 const VUE_LABELS: Record<PlanningVue, string> = { posts: 'Postes', volunteers: 'Bénévoles', deroule: 'Déroulé' }
 
 function segmentedButtons(options: ReadonlyArray<[string, string]>): HTMLButtonElement[] {
@@ -138,10 +139,9 @@ export class CrewPlanningScreen extends HTMLElement {
   }
 
   /** « Mes créneaux » is the staff's own screen, and an admin's once linked to a volunteer. */
-  private get sections(): Section[] {
+  private get hasMine(): boolean {
     const user = this.currentUser
-    const hasMine = user !== null && (user.role === 'staff' || (this.currentView !== null && myVolunteerId(this.currentView, user.id) !== null))
-    return [...(hasMine ? ['mine' as const] : []), 'planning', 'stats']
+    return user !== null && (user.role === 'staff' || (this.currentView !== null && myVolunteerId(this.currentView, user.id) !== null))
   }
 
   set readonly(readonly: boolean) {
@@ -187,8 +187,12 @@ export class CrewPlanningScreen extends HTMLElement {
   private build(): void {
     this.loadingStatus.setAttribute('role', 'status')
     this.countStatus.setAttribute('role', 'status')
-    const crew = segmented('Crew', this.section, this.sections.map(k => [k, SECTION_LABELS[k]]))
+    const crew = segmented('Crew', this.section, Object.entries(SECTION_LABELS))
     this.crewSegmented = crew
+    crew.addEventListener('unavailable', () => {
+      // Before the first state, nothing says yet that the account has no link.
+      if (this.currentView) this.toast({ message: NOT_LINKED, waitForAction: true })
+    })
     crew.addEventListener('change', e => {
       this.section = (e as CustomEvent<{ value: Section }>).detail.value
       this.showSection()
@@ -248,7 +252,7 @@ export class CrewPlanningScreen extends HTMLElement {
     this.statsPane = el('div', undefined, this.statsView)
     // The page's h1: the shell has none, and the « Crew » segmented control only names itself.
     this.replaceChildren(el('h1', 'ds-visually-hidden', 'Crew'), crew, this.minePane, this.planningPane, this.statsPane)
-    this.showSection()
+    this.syncSections()
     this.showVue()
   }
 
@@ -335,17 +339,19 @@ export class CrewPlanningScreen extends HTMLElement {
     this.statsPane.hidden = this.section !== 'stats'
   }
 
-  /** Keeps the « Crew » options in line with the user and view; the selection stays unless its option is gone. */
+  /** Keeps « Mes créneaux » in line with the user and view; the selection stays unless it becomes unavailable. */
   private syncSections(): void {
     const crew = this.crewSegmented
     if (!crew) return
-    const sections = this.sections
-    if (!sections.includes(this.section)) this.section = 'planning'
-    const shown = [...crew.querySelectorAll('button')].map(b => b.value)
-    if (shown.join() !== sections.join()) crew.replaceChildren(...segmentedButtons(sections.map(k => [k, SECTION_LABELS[k]])))
+    const hasMine = this.hasMine
+    if (!hasMine && this.section === 'mine') this.section = 'planning'
+    const option = crew.querySelector<HTMLButtonElement>('button[value="mine"]')!
+    if (hasMine) option.removeAttribute('aria-disabled')
+    else option.setAttribute('aria-disabled', 'true')
+    if (!hasMine && this.currentView) option.title = NOT_LINKED
+    else option.removeAttribute('title')
     crew.setAttribute('value', this.section)
     // Detached when not offered: an admin without a link has no use for its « not linked » notice.
-    const hasMine = sections.includes('mine')
     if (this.mySlots.isConnected !== hasMine) this.minePane?.replaceChildren(...(hasMine ? [this.mySlots] : []))
     this.showSection()
   }

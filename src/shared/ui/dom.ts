@@ -17,6 +17,13 @@ export function icon(name: string): HTMLElement {
   return i
 }
 
+/** Short facts side by side (hours, place, names): the design-system gap tells them apart, no sign between them. */
+export function parts(className: string, ...texts: ReadonlyArray<string | null | undefined>): HTMLSpanElement {
+  const spans = texts.filter((t): t is string => Boolean(t)).map(t => el('span', undefined, t))
+  // The space is for the accessible name; a flex container does not show it.
+  return el('span', `${className} ds-parts`.trim(), ...spans.flatMap((s, i) => (i === 0 ? [s] : [' ', s])))
+}
+
 /** Default toast: the page's single toaster, held by the shell. */
 export function shellToast(options: ToastOptions): void {
   document.querySelector('app-shell')?.toast(options)

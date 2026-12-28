@@ -64,6 +64,47 @@ describe('ds-segmented', () => {
     expect(spy).toHaveBeenCalledTimes(1)
   })
 
+  it('an unavailable option (aria-disabled) is never chosen: a click or Enter says so', () => {
+    const s = make('volunteer')
+    opts(s)[0]!.setAttribute('aria-disabled', 'true')
+    const change = vi.fn()
+    const unavailable = vi.fn()
+    s.addEventListener('change', change)
+    s.addEventListener('unavailable', e => unavailable((e as CustomEvent<{ value: string }>).detail))
+    opts(s)[0]!.click()
+    expect(val(s)).toBe('volunteer')
+    expect(change).not.toHaveBeenCalled()
+    expect(unavailable).toHaveBeenCalledWith({ value: 'todo' })
+  })
+
+  it('the arrows reach an unavailable option without choosing it, and go on from there', () => {
+    const s = make('volunteer')
+    opts(s)[0]!.setAttribute('aria-disabled', 'true')
+    const unavailable = vi.fn()
+    s.addEventListener('unavailable', unavailable)
+    opts(s)[1]!.focus()
+    key(opts(s)[1]!, 'ArrowLeft')
+    expect(document.activeElement).toBe(opts(s)[0])
+    expect(val(s)).toBe('volunteer')
+    expect(unavailable).not.toHaveBeenCalled()
+    key(opts(s)[0]!, 'ArrowLeft')
+    expect(document.activeElement).toBe(opts(s)[2])
+    expect(val(s)).toBe('grid')
+  })
+
+  it('falls back to the first available option', () => {
+    const s = document.createElement('ds-segmented')
+    s.innerHTML = '<button value="a" aria-disabled="true">A</button><button value="b">B</button>'
+    document.body.append(s)
+    expect(val(s)).toBe('b')
+  })
+
+  it('an unavailable option looks it, in high contrast too', () => {
+    const css = readFileSync('src/design-system/components/segmented.css', 'utf8')
+    expect(css).toMatch(/ds-segmented > button\[aria-disabled="true"\] \{[^}]*color: var\(--color-text-muted\);[^}]*cursor: not-allowed;/)
+    expect(css).toMatch(/:root\[data-theme="contrast"\] ds-segmented > button\[aria-disabled="true"\] \{ text-decoration: line-through; \}/)
+  })
+
   it('change bubbles', () => {
     const s = make('todo')
     const spy = vi.fn()

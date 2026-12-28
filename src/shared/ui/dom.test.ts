@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { el, field, fieldRow, section } from './dom'
+import { el, field, fieldRow, parts, section } from './dom'
 
 describe('field', () => {
   it('without a button: label, control, hint, error', () => {
@@ -42,4 +42,13 @@ it('fieldRow puts the control then its button in the design-system row', () => {
   const button = el('button')
   const row = fieldRow(input, button)
   expect(row.outerHTML).toBe('<div class="ds-field__row"><input><button></button></div>')
+})
+
+it('parts sets short facts side by side, apart by the design-system gap; empty ones are left out', () => {
+  const node = parts('ds-list__meta', 'Sam', '', undefined, 'Léa, Tom')
+  expect(node.localName).toBe('span')
+  expect(node.className).toBe('ds-list__meta ds-parts')
+  expect([...node.children].map(c => c.textContent)).toEqual(['Sam', 'Léa, Tom'])
+  // A space between them for the accessible name.
+  expect(node.textContent).toBe('Sam Léa, Tom')
 })

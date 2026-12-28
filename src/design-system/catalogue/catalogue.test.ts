@@ -565,6 +565,17 @@ describe('catalogue', () => {
     expect(root.querySelector('button.ds-list__item.ds-list__item--open')).not.toBeNull()
   })
 
+  it('shows short facts side by side, without a sign between them, in the « Liste » section', () => {
+    const facts = [...mount().querySelectorAll('section[aria-labelledby="ds-list"] .ds-parts')]
+    expect(facts.map(f => [...f.children].map(c => c.textContent))).toEqual([['15:00–17:00', 'Tournoi'], ['Grande tente', 'Terminé']])
+  })
+
+  it('shows a row of statuses under a title in the « Liste » section', () => {
+    const root = mount()
+    const statuses = root.querySelector('section[aria-labelledby="ds-list"] .ds-list__item > .ds-list__statuses')!
+    expect([...statuses.children].map(s => [s.localName, s.textContent])).toEqual([['ds-status', '1 / 3'], ['ds-status', 'il manque 1']])
+  })
+
   it('has a « Histogramme » section: a stacked bar chart of two series with its text legend', () => {
     const root = mount()
     const s = root.querySelector('section[aria-labelledby="ds-bar-chart"]')!

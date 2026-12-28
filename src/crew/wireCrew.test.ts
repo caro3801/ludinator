@@ -141,7 +141,7 @@ describe('wireCrew › planning: connection lost while the offline queue is repl
     try {
       const { client, reconnect } = fakeConnection()
       const { drawer, toast } = drawerOn(client)
-      drawer.querySelector<HTMLButtonElement>('[aria-label="Retirer samedi · Cuisine 09:30–14:00"]')!.click()
+      drawer.querySelector<HTMLButtonElement>('[aria-label="Retirer samedi Cuisine 09:30–14:00"]')!.click()
       const ws = await reconnect()
       expect(ws.commands().map(c => c.action)).toEqual(['UnassignVolunteer'])
       ws.drop()

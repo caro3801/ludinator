@@ -37,6 +37,16 @@ ds-segmented > button[aria-checked="true"] {
       center bottom var(--space-1) / calc(100% - 2 * var(--space-3)) var(--space-1) no-repeat,
     var(--color-accent);
 }
+/* Reachable but not choosable: the page says why. Black on white in high contrast, so struck through there. */
+ds-segmented > button[aria-disabled="true"] {
+  color: var(--color-text-muted);
+  background: var(--color-bg);
+  cursor: not-allowed;
+}
+:root[data-theme="contrast"] ds-segmented > button[aria-disabled="true"] { text-decoration: line-through; }
+@media (prefers-contrast: more) {
+  :root:not([data-theme="normal"]) ds-segmented > button[aria-disabled="true"] { text-decoration: line-through; }
+}
 /* Forced colours replace backgrounds, except system colours: keep the separators, and the selection bar as a real border. */
 @media (forced-colors: active) {
   ds-segmented > button[aria-checked="true"] { border-block-end: var(--space-1) solid CanvasText; }

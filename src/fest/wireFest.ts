@@ -30,7 +30,16 @@ export function wireFest(screen: FestScreen, app: { user: FestScreenUser; ws: Fe
     screen.queue = ws.pendingCommands()
   }
   readQueue()
-  ws.onConnectionChange(readQueue)
+  let wasConnected = ws.connected
+  let knownLength = ws.pendingCommands().length
+  ws.onConnectionChange(({ connected, queueLength }) => {
+    // Never from ws.connected: it is false while the page connects, which is loading, not offline. A command
+    // queued meanwhile (an entry) is notified here too: the queue changed, the connection was not lost.
+    if (connected || wasConnected || queueLength === knownLength) screen.connectionLost = !connected
+    wasConnected = connected
+    knownLength = queueLength
+    readQueue()
+  })
   const shownRefusals = new Set<string>()
   const tellEntryRefusal = (error: string) => {
     const message = festRefusalMessage(new Error(error))

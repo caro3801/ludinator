@@ -35,6 +35,12 @@ describe('nameForm', () => {
     expect(form.root.classList.contains('ds-stack')).toBe(true)
   })
 
+  it('puts its buttons side by side in ds-actions', () => {
+    const { form } = mount()
+    expect([...form.root.querySelectorAll('.ds-actions > button')].map(b => b.textContent)).toEqual(['Valider', 'Fermer'])
+    expect(form.root.querySelector('.ds-list__actions')).toBeNull()
+  })
+
   it('limits the name to the length the server accepts', () => {
     const { form } = mount()
     expect(form.input.maxLength).toBe(100)
@@ -96,6 +102,19 @@ describe('nameForm', () => {
     expect(form.root.querySelector('p.ds-notice__body')).toBeNull()
     expect(form.input.value).toBe('')
     expect(document.activeElement).toBe(form.input)
+  })
+
+  it('brings the whole question into view, its answers included, not only the focused text', () => {
+    const scrolled: Array<[Element, unknown]> = []
+    Element.prototype.scrollIntoView = function (options) { scrolled.push([this, options]) } // none in jsdom
+    try {
+      const { form } = mount({ duplicateOf: () => 'Léa' })
+      type(form.input, 'lea')
+      submit()
+      expect(scrolled).toEqual([[button('Inscrire quand même').closest('.ds-notice'), { block: 'nearest' }]])
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    }
   })
 
   it('« Annuler » on the question sends nothing and keeps the typed name', () => {

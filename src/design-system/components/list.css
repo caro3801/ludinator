@@ -74,6 +74,8 @@ button.ds-list__item:hover, a.ds-list__item:hover { background: var(--color-acce
 }
 .ds-list__title { font-weight: var(--font-weight-semibold); }
 .ds-list__meta { font-size: var(--font-size-sm); color: var(--color-text-muted); }
+/* Statuses under the title, in the same item: side by side, wrapping when the room is short. */
+.ds-list__statuses { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .ds-list__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
 .ds-list > li > .ds-list__actions { justify-content: flex-end; }
 /* An inline form or confirmation takes its own line, aligned with the text of the rows. */

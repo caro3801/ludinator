@@ -94,7 +94,7 @@ describe('MySlotsScreen', () => {
   it('shows the next slot card with label, window, location and colleagues', () => {
     const card = mount().querySelector('.ds-card')!
     expect(card.querySelector('h3')!.textContent).toBe('Dans 20 min')
-    expect(card.textContent).toContain('Bar · 18:00–20:00')
+    expect(card.textContent).toContain('Bar 18:00–20:00')
     expect(card.textContent).toContain('Grande tente')
     expect(card.textContent).toContain('Avec Inès, Tom')
     expect(texts(buttons(card))).toEqual(['Changer', 'Me retirer'])
@@ -103,7 +103,7 @@ describe('MySlotsScreen', () => {
   it('says « Seul·e sur ce créneau » and omits an empty location', () => {
     const view: CrewView = { ...fixtureMySlots, schedule: { ...fixtureMySlots.schedule!, assignments: fixtureMySlots.schedule!.assignments.filter(a => a.slotId !== 'bar-sam' || a.volunteerId === 'lea') } }
     const card = mount(view, () => new Date(2026, 6, 4, 13, 0)).querySelector('.ds-card')!
-    expect(card.textContent).toContain('Accueil · 14:00–16:00')
+    expect(card.textContent).toContain('Accueil 14:00–16:00')
     expect(card.textContent).toContain('Seul·e sur ce créneau')
     expect(card.querySelectorAll('.ds-card__meta')).toHaveLength(1)
   })
@@ -122,8 +122,15 @@ describe('MySlotsScreen', () => {
       r.querySelector('.ds-list__title')?.textContent, r.querySelector('.ds-list__meta')?.textContent ?? null,
     ])
     expect(rows).toEqual([
-      ['Accueil · 14:00–16:00', 'Terminé'], ['Bar · 18:00–20:00', 'Grande tente'], ['Bar · 12:00–14:00', 'Grande tente'],
+      ['Accueil 14:00–16:00', 'Terminé'], ['Bar 18:00–20:00', 'Grande tente'], ['Bar 12:00–14:00', 'Grande tente'],
     ])
+  })
+
+  it('tells the post and its hours apart by the gap, in the card and in the rows', () => {
+    const screen = mount()
+    const facts = (selector: string) => texts(screen.querySelectorAll(`${selector} > *`))
+    expect(facts('.ds-card .ds-card__text.ds-parts')).toEqual(['Bar', '18:00–20:00'])
+    expect(facts('[data-slot-id="accueil-sam"] .ds-list__title.ds-parts')).toEqual(['Accueil', '14:00–16:00'])
   })
 
   it('dims a past row and names it « (passé) »', () => {
@@ -138,7 +145,7 @@ describe('MySlotsScreen', () => {
   it('says « Terminé » in visible text on a past row, not by colour alone', () => {
     const screen = mount({ ...fixtureMySlots, posts: fixtureMySlots.posts.map(p => p.id === 'accueil' ? { ...p, location: 'Entrée' } : p) })
     const metas = (id: string) => texts(screen.querySelector(`.ds-list__item[data-slot-id="${id}"]`)!.querySelectorAll('.ds-list__meta'))
-    expect(metas('accueil-sam')).toEqual(['Entrée', 'Terminé'])
+    expect(metas('accueil-sam')).toEqual(['Entrée Terminé'])
     expect(metas('bar-sam')).toEqual(['Grande tente'])
   })
 
@@ -147,7 +154,7 @@ describe('MySlotsScreen', () => {
     const screen = mount(fixtureMySlots, () => now)
     now = new Date(2026, 6, 4, 18, 5)
     vi.advanceTimersByTime(60_000)
-    expect(screen.querySelector('.ds-card h3')!.textContent).toBe('En cours · jusqu\'à 20:00')
+    expect(screen.querySelector('.ds-card h3')!.textContent).toBe('En cours, jusqu\'à 20:00')
   })
 
   it('keeps keyboard focus on the same button across a refresh tick', () => {
@@ -267,7 +274,7 @@ describe('MySlotsScreen', () => {
   it('has no relative label and nothing dimmed without festival days', () => {
     const screen = mount({ ...fixtureMySlots, editionDays: [] })
     expect(screen.querySelector('.ds-card h3')).toBeNull()
-    expect(screen.querySelector('.ds-card')!.textContent).toContain('Accueil · 14:00–16:00')
+    expect(screen.querySelector('.ds-card')!.textContent).toContain('Accueil 14:00–16:00')
     expect(screen.querySelector('.ds-list__item--past')).toBeNull()
     expect(dayTitles(screen)).toEqual(['Samedi', 'Dimanche'])
   })
@@ -387,9 +394,9 @@ describe('MySlotsScreen', () => {
       const { sent, toasts } = wire(screen)
       screen.querySelector<HTMLButtonElement>('.ds-card button[data-action="change"]')!.click()
       const d = drawer(screen, 'change-slot-drawer')
-      expect(d.getAttribute('heading')).toBe('Changer · Bar 18:00–20:00')
+      expect(d.getAttribute('heading')).toBe('Changer : Bar 18:00–20:00')
       const rows = texts(d.querySelectorAll('li .ds-list__item'))
-      expect(rows[0]).toContain('samedi · Cuisine 19:00–21:00')
+      expect(rows[0]).toContain('Samedi Cuisine 19:00–21:00')
       expect(rows[0]).toContain('il manque 3')
       d.querySelector<HTMLButtonElement>('button[data-key="move:acc-sam"]')!.click()
       await flush()
