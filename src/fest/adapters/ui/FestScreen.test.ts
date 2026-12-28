@@ -723,6 +723,26 @@ describe('FestScreen › activity drawer (admin)', () => {
     expect((document.activeElement as HTMLElement).dataset.key).toBe('activity:quiz')
   })
 
+  it.each([
+    ['« Annuler »', (toast: Element) => byText(toast, 'Annuler')!],
+    ['« Fermer », then a refusal', (toast: Element) => toast.querySelector<HTMLButtonElement>('.ds-toast__close')!],
+  ])('the last slot coming back after the drawer closed (%s): the focus goes to that slot', async (_, buttonOf) => {
+    const screen = adminScreen()
+    const toaster = document.createElement('ds-toaster')
+    document.body.append(toaster)
+    screen.toast = o => toaster.show(o)
+    sendMock(screen).mockRejectedValue(new Error('Accès refusé'))
+    activityRow(screen, 'quiz').click()
+    slotButton(screen, 'Supprimer le créneau dimanche 14:00–15:00').click()
+    drawerOf(screen).close()
+    expect((document.activeElement as HTMLElement).dataset.key).toBe('activity:quiz')
+    const button = buttonOf(document.querySelector('.ds-toast')!)
+    button.focus()
+    button.click()
+    await flush()
+    expect((document.activeElement as HTMLElement).dataset.key).toBe('activity-slot:quiz-dim-14')
+  })
+
   it('an activity getting its first slot gives the focus to that slot when the drawer closes', () => {
     const screen = adminScreen()
     const quiz = fixtureFest.activities.find(a => a.id === 'quiz')!

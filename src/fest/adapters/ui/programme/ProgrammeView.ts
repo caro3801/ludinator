@@ -75,7 +75,8 @@ const dayTitleId = (day: string): string =>
  * The Programme: one subsection per festival day, its slots each with its fill, « Inscrire » (inline « Nom » field
  * opened under the slot) and its people in a disclosure (state, « Corriger », « Désinscrire »). For an admin,
  * a last subsection « Sans créneau » lists the activities that no day shows.
- * Rebuilt on every state; the focus goes back to the element with the same `data-key`, and the open
+ * Rebuilt on every state; the focus goes back to the element with the same `data-key` (for a row that opens
+ * an activity and is gone: to another row of that activity), and the open
  * field is the same node, so typing survives a broadcast.
  */
 export class ProgrammeView extends HTMLElement {
@@ -121,6 +122,7 @@ export class ProgrammeView extends HTMLElement {
     const hadFocus = active instanceof HTMLElement && this.contains(active)
     const inForm = hadFocus && this.editing?.form.root.contains(active) ? active : null
     const key = hadFocus ? active.dataset.key : undefined
+    const activityId = hadFocus ? active.dataset.activityId : undefined
 
     this.replaceChildren(...this.content(groups, slotless))
 
@@ -131,7 +133,9 @@ export class ProgrammeView extends HTMLElement {
     if (same) { same.focus(); return }
     const fallback = (this.fallbacks.get(key) ?? []).map(k => this.byKey(k)).find(e => e !== null)
     this.fallbacks.delete(key)
-    fallback?.focus()
+    if (fallback) { fallback.focus(); return }
+    // A row that opens an activity changes key when the activity gets its first slot or loses its last one.
+    if (activityId !== undefined) this.byActivity(activityId)?.focus()
   }
 
   private content(groups: DayGroup[], slotless: SlotlessActivity[]): Node[] {

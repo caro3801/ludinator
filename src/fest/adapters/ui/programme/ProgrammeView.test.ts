@@ -445,6 +445,27 @@ describe('ProgrammeView', () => {
         programme.setState(state({ admin: true, view: slotless }))
         expect(document.activeElement).toBe(concertRow(programme))
       })
+
+      const concertWithSlot = {
+        ...slotless,
+        activities: slotless.activities.map(a => a.id === 'concert'
+          ? { ...a, slots: [{ ...fixtureFest.activities.find(f => f.id === 'quiz')!.slots[0], id: 'concert-dim', registrations: [] }] }
+          : a),
+      }
+
+      it('its focused row gaining a first slot: the focus goes to that slot', () => {
+        const { programme } = mount({ admin: true, view: slotless })
+        concertRow(programme).focus()
+        programme.setState(state({ admin: true, view: concertWithSlot }))
+        expect((document.activeElement as HTMLElement).dataset.key).toBe('activity-slot:concert-dim')
+      })
+
+      it('a focused slot, the last of its activity, removed: the focus goes to the « Sans créneau » row', () => {
+        const { programme } = mount({ admin: true, view: concertWithSlot })
+        openButton(programme, 'concert-dim').focus()
+        programme.setState(state({ admin: true, view: slotless }))
+        expect((document.activeElement as HTMLElement).dataset.key).toBe('activity:concert')
+      })
     })
 
     it('has no axe violation with the rows that open', async () => {
