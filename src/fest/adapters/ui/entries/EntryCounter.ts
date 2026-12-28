@@ -90,6 +90,8 @@ export class EntryCounter extends HTMLElement {
   private readonly validateButton = plainButton('', 'primary ds-button--block', () => this.record())
   private readonly form = el('div', 'ds-card', el('div', 'ds-card__actions', this.adultsStepper, this.childrenStepper), this.hint, this.validateButton)
   private readonly latest = el('div')
+  private readonly latestSection = el('section', 'ds-section')
+  private isLoading = false
   private editing: Editing | null = null
   private built = false
 
@@ -114,6 +116,16 @@ export class EntryCounter extends HTMLElement {
     this.update()
   }
 
+  /**
+   * True before the first state: the totals and « Aucune saisie » would be false, so they are hidden.
+   * The form and the entries « à envoyer » stay usable.
+   */
+  get loading(): boolean { return this.isLoading }
+  set loading(loading: boolean) {
+    this.isLoading = loading
+    this.update()
+  }
+
   /** Renders again with the current offline queue (after a connection change or a refusal). */
   refresh(): void {
     this.update()
@@ -124,8 +136,12 @@ export class EntryCounter extends HTMLElement {
   connectedCallback(): void {
     if (!this.built) {
       this.built = true
-      this.classList.add('ds-stack')
-      this.replaceChildren(this.figures, this.form, el('h2', undefined, 'Dernières saisies'), this.latest)
+      this.classList.add('ds-sections')
+      const heading = el('h2', undefined, 'Dernières saisies')
+      heading.id = `entry-counter-latest-${nextId++}`
+      this.latestSection.setAttribute('aria-labelledby', heading.id)
+      this.latestSection.append(heading, this.latest)
+      this.replaceChildren(el('div', 'ds-stack', this.figures, this.form), this.latestSection)
     }
     // Leaving the page must not silently cancel a deletion still waiting for its toast.
     window.addEventListener('pagehide', this.onPageHide)
@@ -151,18 +167,24 @@ export class EntryCounter extends HTMLElement {
     this.figures.replaceChildren(
       ...([['Total', view.total], ['Adultes', view.adults], ['Enfants', view.children]] as const).map(([label, value]) =>
         el('div', 'ds-figures__item', el('dt', 'ds-figures__label', label), el('dd', 'ds-figures__value', String(value)))))
+    this.figures.hidden = this.isLoading
+    const hadFocus = this.latest.contains(document.activeElement)
+    this.latestSection.hidden = this.isLoading && view.latest.length === 0
     this.renderLatest(view.latest)
+    // Nothing left to focus in a hidden section: the form takes the focus, as after recording an entry.
+    if (hadFocus && this.latestSection.hidden) increase(this.adultsStepper)?.focus()
   }
 
   private renderLatest(latest: readonly LatestEntry[]): void {
     // The entry being corrected stays listed while it exists: closed, and said, only once it is gone.
     if (this.editing && !latest.some(e => e.id === this.editing!.id)) {
       this.editing = null
-      this.toast({ message: GONE })
+      // Waits: replacing an open « Annuler » would send its deletion.
+      this.toast({ message: GONE, waitForAction: true })
     }
     const active = document.activeElement
     replaceKeepingFocus(this.latest, latest.length === 0
-      ? [el('p', undefined, "Aucune saisie pour l'instant.")]
+      ? (this.isLoading ? [] : [el('p', undefined, "Aucune saisie pour l'instant.")])
       : [el('ul', 'ds-list', ...latest.map(e => this.editing?.id === e.id ? this.editing.row : this.row(e)))])
     // A stepper button of the row being edited has no key: moved with its row, it keeps the focus.
     if (active instanceof HTMLElement && active !== document.activeElement && active.isConnected && this.latest.contains(active)) active.focus()
@@ -203,7 +225,8 @@ export class EntryCounter extends HTMLElement {
     this.send(action, payload).catch(err => {
       this.update()
       const message = festRefusalMessage(err)
-      if (message !== null) this.toast({ message })
+      // Waits: this answer comes late, maybe while the « Annuler » of a deletion is open.
+      if (message !== null) this.toast({ message, waitForAction: true })
     })
     this.update()
   }
@@ -218,7 +241,7 @@ export class EntryCounter extends HTMLElement {
     const row = el('li', undefined, el('div', 'ds-list__item',
       el('span', 'ds-list__title', `Saisie de ${entry.time} · ${entry.label}`),
       adults, children, hint,
-      el('div', 'ds-list__actions', save, plainButton('Annuler', 'secondary', () => this.closeEdit(entry.id)))))
+      el('div', 'ds-actions', save, plainButton('Annuler', 'secondary', () => this.closeEdit(entry.id)))))
     const editing: Editing = { id: entry.id, row, adults, children, hint, save }
     row.addEventListener('change', () => setAvailable(save, hint, adults.value + children.value > 0))
     this.editing = editing

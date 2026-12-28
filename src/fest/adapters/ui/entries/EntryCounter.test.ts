@@ -42,9 +42,30 @@ const flush = () => new Promise(resolve => setTimeout(resolve, 0))
 afterEach(() => document.body.replaceChildren())
 
 describe('<entry-counter>', () => {
-  it('stacks its content with the design-system gap', () => {
+  it('follows the spacing rule: totals and form in a stack, then the section « Dernières saisies »', () => {
     const { counter } = mount()
-    expect(counter.classList.contains('ds-stack')).toBe(true)
+    expect(counter.classList.contains('ds-sections')).toBe(true)
+    expect(counter.classList.contains('ds-stack')).toBe(false)
+    const [top, section] = [...counter.children]
+    expect(counter.children).toHaveLength(2)
+    expect(top.className).toBe('ds-stack')
+    expect([...top.children]).toEqual([counter.querySelector('dl.ds-figures'), form(counter)])
+    expect(section.tagName).toBe('SECTION')
+    expect(section.className).toBe('ds-section')
+    const heading = section.querySelector('h2')!
+    expect(heading.textContent).toBe('Dernières saisies')
+    expect(heading.id).not.toBe('')
+    expect(section.getAttribute('aria-labelledby')).toBe(heading.id)
+    expect(section.querySelector('ul.ds-list')).not.toBeNull()
+  })
+
+  it('puts « Enregistrer » and « Annuler » of a correction side by side in ds-actions', () => {
+    const { counter } = mount()
+    byLabel(counter, 'Modifier la saisie de 14:32 · 2 adultes, 1 enfant').click()
+    const row = counter.querySelector('ul.ds-list > li')!
+    const actions = byText(row, 'Enregistrer').parentElement!
+    expect(actions.className).toBe('ds-actions')
+    expect([...actions.children].map(b => b.textContent)).toEqual(['Enregistrer', 'Annuler'])
   })
 
   it('shows the totals of the whole entrance as key figures', () => {
@@ -149,6 +170,47 @@ describe('<entry-counter>', () => {
     expect(counter.querySelector('ul.ds-list > li .ds-list__meta')?.textContent).toBe('à envoyer')
   })
 
+  it('while loading, an entry can be recorded and shows « à envoyer », without totals', () => {
+    const queue: QueuedEntryCommand[] = []
+    const { counter, send } = mount([], queue)
+    send.mockImplementation((action: string, payload: unknown) => {
+      queue.push({ module: 'fest', action, payload })
+      return new Promise(() => {}) // never acknowledged while offline
+    })
+    const figures = counter.querySelector<HTMLElement>('dl.ds-figures')!
+    const section = counter.querySelector<HTMLElement>('section')!
+    expect(counter.loading).toBe(false)
+    expect(figures.hidden).toBe(false)
+    counter.loading = true
+    expect(counter.loading).toBe(true)
+    expect(figures.hidden).toBe(true)
+    expect(counter.textContent).not.toContain("Aucune saisie pour l'instant.")
+    expect(section.hidden).toBe(true) // no title above nothing
+    validate(counter).click()
+    expect(send).toHaveBeenCalledWith('RecordEntry', expect.objectContaining({ adults: 1, children: 0 }))
+    expect(section.hidden).toBe(false)
+    expect(rows(counter)).toEqual(['15:00 · 1 adulte'])
+    expect(counter.querySelector('ul.ds-list > li .ds-list__meta')?.textContent).toBe('à envoyer')
+    expect(figures.hidden).toBe(true)
+    counter.loading = false
+    counter.view = { activities: [], entries: [...fixtureEntries] }
+    expect(figures.hidden).toBe(false)
+    expect(figure(counter, 'Total')).toBe('15')
+  })
+
+  it('while loading, deleting the only entry « à envoyer » moves the focus to the form, not to <body>', () => {
+    const queue: QueuedEntryCommand[] = [
+      { module: 'fest', action: 'RecordEntry', payload: { entryId: 'q-1', adults: 1, children: 0, recordedAt: NOW } },
+    ]
+    const { counter } = mount([], queue)
+    counter.loading = true
+    const remove = byLabel(counter, 'Supprimer la saisie de 15:00 · 1 adulte')
+    remove.focus()
+    remove.click()
+    expect(counter.querySelector<HTMLElement>('section')!.hidden).toBe(true)
+    expect(document.activeElement).toBe(byLabel(form(counter), 'Augmenter Adultes'))
+  })
+
   it('re-reads the queue on refresh()', () => {
     const queue: QueuedEntryCommand[] = []
     const { counter } = mount(fixtureEntries, queue)
@@ -204,7 +266,7 @@ describe('<entry-counter>', () => {
     counter.view = { activities: [], entries: fixtureEntries.filter(e => e.id !== 'e-3') }
     expect(counter.querySelector('ul.ds-list ds-stepper')).toBeNull()
     expect(toast).toHaveBeenCalledTimes(1)
-    expect(toast).toHaveBeenCalledWith({ message: "Cette saisie n'existe plus." })
+    expect(toast).toHaveBeenCalledWith({ message: "Cette saisie n'existe plus.", waitForAction: true })
     expect(counter.querySelector('ul.ds-list')!.contains(document.activeElement)).toBe(true)
     counter.refresh()
     expect(toast).toHaveBeenCalledTimes(1)
@@ -229,7 +291,7 @@ describe('<entry-counter>', () => {
     byText(counter.querySelector('ul.ds-list > li')!, 'Enregistrer').click()
     await flush()
     expect(toast).toHaveBeenCalledTimes(1)
-    expect(toast).toHaveBeenCalledWith({ message: "Cette saisie n'existe plus." })
+    expect(toast).toHaveBeenCalledWith({ message: "Cette saisie n'existe plus.", waitForAction: true })
   })
 
   it('leaves a refused RecordEntry to the page wiring (no toast from its promise)', async () => {
@@ -280,6 +342,43 @@ describe('<entry-counter>', () => {
     expect(rows(counter).slice(0, 2)).toEqual(['14:32 · 2 adultes, 1 enfant', '14:20 · 3 adultes'])
     expect(send).toHaveBeenCalledTimes(1)
     expect(toaster.querySelector('.ds-toast__message')!.textContent).toBe('Saisie de 14:32 · 2 adultes, 1 enfant non supprimée : action impossible.')
+  })
+
+  describe('late messages wait behind an open « Annuler »', () => {
+    function mountWithToaster() {
+      const mounted = mount()
+      const toaster = document.createElement('ds-toaster')
+      document.body.append(toaster)
+      mounted.counter.toast = o => toaster.show(o)
+      return { ...mounted, toaster, message: () => toaster.querySelector('.ds-toast__message')?.textContent }
+    }
+
+    it('the entry being corrected is gone', () => {
+      const { counter, send, toaster, message } = mountWithToaster()
+      byLabel(counter, 'Modifier la saisie de 13:15 · 2 adultes, 2 enfants').click()
+      byLabel(counter, 'Supprimer la saisie de 14:32 · 2 adultes, 1 enfant').click()
+      counter.view = { activities: [], entries: fixtureEntries.filter(e => e.id !== 'e-3') }
+      expect(message()).toBe('Saisie supprimée')
+      expect(send).not.toHaveBeenCalled()
+      byText(toaster, 'Annuler').click()
+      expect(rows(counter)[0]).toBe('14:32 · 2 adultes, 1 enfant')
+      expect(send).not.toHaveBeenCalled()
+      expect(message()).toBe("Cette saisie n'existe plus.")
+    })
+
+    it('a correction is refused', async () => {
+      const { counter, send, toaster, message } = mountWithToaster()
+      send.mockRejectedValue(new Error('Entry not found: e-4'))
+      byLabel(counter, 'Modifier la saisie de 14:20 · 3 adultes').click()
+      byText(counter.querySelector('ul.ds-list')!, 'Enregistrer').click()
+      byLabel(counter, 'Supprimer la saisie de 14:32 · 2 adultes, 1 enfant').click()
+      await flush()
+      expect(message()).toBe('Saisie supprimée')
+      byText(toaster, 'Annuler').click()
+      expect(rows(counter)[0]).toBe('14:32 · 2 adultes, 1 enfant')
+      expect(send.mock.calls.map(c => c[0])).toEqual(['CorrectEntry'])
+      expect(message()).toBe("Cette saisie n'existe plus.")
+    })
   })
 
   it('−/+ targets are large (class and --target-large token)', () => {
