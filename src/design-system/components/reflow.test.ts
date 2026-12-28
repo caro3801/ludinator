@@ -54,6 +54,11 @@ it('a toast is compact when the text is enlarged on a phone: its buttons share a
   expect(narrow).toMatch(/\.ds-drawer > \.ds-toaster__region:not\(:empty\) \{ padding: 0; \}/)
 })
 
+it('a status is tighter when the text is enlarged on a phone: its words are not broken', () => {
+  expect(css('components/status.css')).toMatch(
+    /@media \(max-width: 20rem\) \{\s*ds-status \{ gap: var\(--space-1\); padding-inline: var\(--space-1\); \}\s*\}/)
+})
+
 it('a drawer title is smaller when the text is enlarged on a phone: it stays above the content and must leave it room', () => {
   expect(css('components/drawer.css')).toMatch(
     /@media \(max-width: 20rem\) \{\s*\.ds-drawer__title \{ font-size: var\(--font-size-lg\); \}\s*\}/)
@@ -81,6 +86,8 @@ it.each([
   ['components/list.css', '.ds-list > li > .ds-list__actions', /justify-content:\s*flex-end/],
   ['components/list.css', '.ds-list > li > .ds-stack', /flex:\s*1 1 100%/],
   ['components/list.css', '.ds-list__item:has(> .ds-field)', /flex-basis:\s*min\(100%, 16rem\)/],
+  // Two counters side by side: a gap wider than the one between the buttons of each.
+  ['components/card.css', '.ds-card__actions:has(> ds-stepper)', /column-gap:\s*var\(--space-5\)/],
   ['components/list.css', '.ds-list__item > ds-status', /align-self:\s*flex-start/],
   // Notice: a long word, in the text or in a button, breaks rather than widening the page.
   ['components/notice.css', '.ds-notice', /grid-template-columns:\s*auto minmax\(0, 1fr\)/],

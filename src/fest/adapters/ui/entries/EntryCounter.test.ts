@@ -42,6 +42,13 @@ const flush = () => new Promise(resolve => setTimeout(resolve, 0))
 afterEach(() => document.body.replaceChildren())
 
 describe('<entry-counter>', () => {
+  it('keeps the text of an entry on its line: on a phone its buttons go below, together', () => {
+    const { counter } = mount()
+    const items = [...counter.querySelectorAll('.ds-list > li > .ds-list__item')]
+    expect(items.length).toBeGreaterThan(0)
+    expect(items.every(i => i.classList.contains('ds-list__item--line') && i.nextElementSibling!.matches('.ds-list__actions'))).toBe(true)
+  })
+
   it('follows the spacing rule: totals and form in a stack, then the section « Dernières saisies »', () => {
     const { counter } = mount()
     expect(counter.classList.contains('ds-sections')).toBe(true)

@@ -193,7 +193,7 @@ export class EntryCounter extends HTMLElement {
   private row(entry: LatestEntry): HTMLLIElement {
     // Time and group: several groups may enter in the same minute (WCAG 2.4.6).
     const name = `${entry.time} (${entry.label})`
-    const item = el('div', 'ds-list__item', parts('ds-list__title', entry.time, entry.label))
+    const item = el('div', 'ds-list__item ds-list__item--line', parts('ds-list__title', entry.time, entry.label))
     if (entry.queued) item.append(el('span', 'ds-list__meta', 'à envoyer'))
     return el('li', undefined, item, el('div', 'ds-list__actions',
       plainButton('Modifier', 'ghost', () => this.openEdit(entry), `edit:${entry.id}`, `Modifier la saisie de ${name}`),
