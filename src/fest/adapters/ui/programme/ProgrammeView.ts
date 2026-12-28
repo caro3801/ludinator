@@ -1,6 +1,6 @@
 import '../../../../design-system/components/DsIcon'
 import '../../../../design-system/components/DsStatus'
-import { el, icon, section } from '../../../../shared/ui/dom'
+import { el, icon, parts, section } from '../../../../shared/ui/dom'
 import { noResult } from '../../../../shared/ui/noResult'
 import { guardedButton } from '../../../../shared/ui/guardedButton'
 import { normalizeName } from '../../../../shared/text/normalizeName'
@@ -167,16 +167,15 @@ export class ProgrammeView extends HTMLElement {
   private slotItems(day: string, slot: ProgrammeSlot): HTMLElement[] {
     const ref: SlotRef = { activityId: slot.activityId, slotId: slot.slotId }
     const hours = `${slot.startTime}–${slot.endTime}`
-    const title = `${hours} · ${slot.activityName}`
     const item = this.state!.admin ? this.openingItem(slot.activityId, slot.activityName, `activity-slot:${slot.slotId}`) : el('div', 'ds-list__item')
-    item.append(el('span', 'ds-list__title', title))
-    if (slot.location) item.append(el('span', 'ds-list__meta', slot.location))
+    item.append(parts('ds-list__title', hours, slot.activityName))
+    // « Terminé »: never told by colour alone.
+    if (slot.location || slot.past) item.append(parts('ds-list__meta', slot.location, slot.past ? 'Terminé' : null))
     if (slot.past) {
       item.classList.add('ds-list__item--past')
-      item.append(el('span', 'ds-list__meta', 'Terminé')) // never told by colour alone
       if (!this.state!.admin) { // on a button, a label would hide what the row shows
         item.setAttribute('role', 'group')
-        item.setAttribute('aria-label', `${title} (passé)`)
+        item.setAttribute('aria-label', `${hours} ${slot.activityName} (passé)`)
       }
     }
     item.append(el('span', 'ds-list__statuses', status(slot.fill, slot.full ? 'warning' : null),
@@ -208,8 +207,7 @@ export class ProgrammeView extends HTMLElement {
   private slotlessItem(activity: SlotlessActivity): HTMLElement {
     const item = this.openingItem(activity.activityId, activity.name, `activity:${activity.activityId}`)
     item.append(el('span', 'ds-list__title', activity.name))
-    if (activity.location) item.append(el('span', 'ds-list__meta', activity.location))
-    item.append(el('span', 'ds-list__meta', 'Aucun créneau'))
+    item.append(parts('ds-list__meta', activity.location, 'Aucun créneau'))
     return el('li', undefined, item)
   }
 
@@ -227,7 +225,7 @@ export class ProgrammeView extends HTMLElement {
       plural(registered, 'inscrit·e', 'inscrit·es'),
       ...(waiting > 0 ? [`${waiting} en attente`] : []),
       ...(toSend > 0 ? [`${toSend} à envoyer`] : []),
-    ].join(' · ')
+    ].join(', ')
     const summary = el('summary', 'ds-disclosure__summary', icon('chevron-down'), el('span', undefined, summaryText))
     summary.dataset.key = `people:${slot.slotId}`
     const rows = [

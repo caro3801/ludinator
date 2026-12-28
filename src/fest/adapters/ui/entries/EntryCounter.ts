@@ -1,7 +1,7 @@
 import type { ToastOptions } from '../../../../design-system/components/DsToaster'
 import '../../../../design-system/components/DsStepper'
 import type { DsStepper } from '../../../../design-system/components/DsStepper'
-import { el, shellToast } from '../../../../shared/ui/dom'
+import { el, parts, shellToast } from '../../../../shared/ui/dom'
 import { replaceKeepingFocus } from '../../../../shared/ui/guardedButton'
 import { PendingDeletions } from '../../../../shared/ui/pendingDeletions'
 import { generateId } from '../../../../shared/generateId'
@@ -158,7 +158,7 @@ export class EntryCounter extends HTMLElement {
 
   private syncForm(): void {
     const n = this.groupSize
-    this.validateButton.textContent = `Valider l'entrée · ${n} pers.`
+    this.validateButton.textContent = `Valider l'entrée : ${n} pers.`
     setAvailable(this.validateButton, this.hint, n > 0)
   }
 
@@ -192,8 +192,8 @@ export class EntryCounter extends HTMLElement {
 
   private row(entry: LatestEntry): HTMLLIElement {
     // Time and group: several groups may enter in the same minute (WCAG 2.4.6).
-    const name = `${entry.time} · ${entry.label}`
-    const item = el('div', 'ds-list__item', el('span', 'ds-list__title', name))
+    const name = `${entry.time} (${entry.label})`
+    const item = el('div', 'ds-list__item', parts('ds-list__title', entry.time, entry.label))
     if (entry.queued) item.append(el('span', 'ds-list__meta', 'à envoyer'))
     return el('li', undefined, item, el('div', 'ds-list__actions',
       plainButton('Modifier', 'ghost', () => this.openEdit(entry), `edit:${entry.id}`, `Modifier la saisie de ${name}`),
@@ -215,7 +215,7 @@ export class EntryCounter extends HTMLElement {
     this.update()
     increase(this.adultsStepper)?.focus()
     this.toast({
-      message: `Entrée enregistrée · ${adults + children} pers.`,
+      message: `Entrée enregistrée : ${adults + children} pers.`,
       actionLabel: 'Annuler',
       onAction: () => this.sendAndTell('DeleteEntry', { entryId }),
     })
@@ -239,7 +239,7 @@ export class EntryCounter extends HTMLElement {
     const save = plainButton('Enregistrer', 'primary', () => this.saveEdit())
     save.setAttribute('aria-describedby', hint.id)
     const row = el('li', undefined, el('div', 'ds-list__item',
-      el('span', 'ds-list__title', `Saisie de ${entry.time} · ${entry.label}`),
+      parts('ds-list__title', `Saisie de ${entry.time}`, entry.label),
       adults, children, hint,
       el('div', 'ds-actions', save, plainButton('Annuler', 'secondary', () => this.closeEdit(entry.id)))))
     const editing: Editing = { id: entry.id, row, adults, children, hint, save }

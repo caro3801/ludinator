@@ -128,7 +128,7 @@ describe('FestScreen', () => {
     expect(counter).toBe(screen.entryCounter)
     screen.view = { ...fixtureFest, entries: [{ id: 'e-1', adults: 2, children: 1, recordedAt: new Date(2026, 6, 4, 14, 32).getTime() }] }
     expect(counter.querySelector('.ds-figures__value')?.textContent).toBe('3')
-    expect(counter.querySelector('ul.ds-list .ds-list__title')?.textContent).toBe('14:32 · 2 adultes, 1 enfant')
+    expect(counter.querySelector('ul.ds-list .ds-list__title')?.textContent).toBe('14:32 2 adultes, 1 enfant')
   })
 
   it('sends and toasts the counter\'s commands through the screen', () => {
@@ -137,7 +137,7 @@ describe('FestScreen', () => {
     const validate = [...screen.entriesPane.querySelectorAll('button')].find(b => b.textContent?.startsWith("Valider l'entrée"))!
     validate.click()
     expect(sendMock(screen)).toHaveBeenCalledWith('RecordEntry', expect.objectContaining({ adults: 1, children: 0 }))
-    expect(toastMock(screen)).toHaveBeenCalledWith(expect.objectContaining({ message: 'Entrée enregistrée · 1 pers.' }))
+    expect(toastMock(screen)).toHaveBeenCalledWith(expect.objectContaining({ message: 'Entrée enregistrée : 1 pers.' }))
   })
 
   it('renders the counter again when the queue is read again', () => {
@@ -470,7 +470,7 @@ describe('FestScreen › Programme', () => {
     screen.queue = [{ module: 'fest', action: 'RegisterToActivity',
       payload: { activityId: 'tournoi', slotId: 'tournoi-sam-15', registrationId: 'r-q', personName: 'Léa' } }]
     const details = screen.querySelector<HTMLDetailsElement>('details[data-slot-id="tournoi-sam-15"]')!
-    expect(details.querySelector('summary')!.textContent).toBe('2 inscrit·es · 2 en attente · 1 à envoyer')
+    expect(details.querySelector('summary')!.textContent).toBe('2 inscrit·es, 2 en attente, 1 à envoyer')
     expect(details.textContent).toContain('à envoyer')
     screen.queue = []
     const waitlisted = withRegistration({ id: 'r-q', personName: null, waitlisted: true, rank: 1 })
@@ -804,7 +804,7 @@ describe('FestScreen › activity drawer (admin)', () => {
     const screen = adminScreen()
     activityRow(screen, 'tournoi').click()
     slotButton(screen, 'Supprimer le créneau samedi 15:00–17:00').click()
-    expect(lastToast(screen).message).toBe('Créneau supprimé · 4 inscriptions')
+    expect(lastToast(screen).message).toBe('Créneau supprimé avec 4 inscriptions')
     expect(lastToast(screen).actionLabel).toBe('Annuler')
     expect(screen.querySelector('li[data-slot-id="tournoi-sam-15"]')).toBeNull()
     expect(drawerOf(screen).querySelector('[aria-label="Modifier le créneau samedi 15:00–17:00"]')).toBeNull()
@@ -827,7 +827,7 @@ describe('FestScreen › activity drawer (admin)', () => {
     const screen = adminScreen()
     activityRow(screen, 'quiz').click()
     byText(drawerOf(screen), "Supprimer l'activité")!.click()
-    expect(lastToast(screen).message).toBe('Activité supprimée · 1 inscription')
+    expect(lastToast(screen).message).toBe('Activité supprimée avec 1 inscription')
     expect(activityRow(screen, 'quiz')).toBeNull()
     expect(document.activeElement).toBe(screen.querySelector('[data-key="new-activity"]'))
     lastToast(screen).onClose!('dismiss')

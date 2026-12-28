@@ -268,7 +268,7 @@ describe('wireFest › entry counter', () => {
 
     validate(screen).click()
     refuse('older')
-    expect(region.textContent).toContain('Entrée enregistrée · 1 pers.')
+    expect(region.textContent).toContain('Entrée enregistrée : 1 pers.')
     const recorded = ws.send.mock.calls.find(c => c[1] === 'RecordEntry')![2] as { entryId: string }
     region.querySelector<HTMLButtonElement>('.ds-toast__action')!.click()
     expect(ws.send).toHaveBeenCalledWith('fest', 'DeleteEntry', { entryId: recorded.entryId })

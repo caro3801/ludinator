@@ -32,9 +32,9 @@ const slotName = (slot: SlotView): string => `${slot.day} ${slot.startTime}–${
 const registrationIds = (slots: readonly SlotView[]): string[] => slots.flatMap(s => s.registrations.map(r => r.id))
 const plural = (n: number, one: string, many: string): string => `${n} ${n < 2 ? one : many}`
 
-/** « Créneau supprimé · 3 inscriptions », or the bare message when nobody is registered. */
+/** « Créneau supprimé avec 3 inscriptions », or the bare message when nobody is registered. */
 function deletionMessage(base: string, count: number): string {
-  return count > 0 ? `${base} · ${plural(count, 'inscription', 'inscriptions')}` : base
+  return count > 0 ? `${base} avec ${plural(count, 'inscription', 'inscriptions')}` : base
 }
 
 /**

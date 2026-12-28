@@ -55,7 +55,7 @@ function personState(r: RegistrationView): string {
 
 function fillText(slot: SlotView): string {
   const { registeredCount: registered, waitlistCount: waiting, max } = slot
-  if (max !== null && registered >= max) return waiting > 0 ? `Complet · ${waiting} en attente` : 'Complet'
+  if (max !== null && registered >= max) return waiting > 0 ? `Complet, ${waiting} en attente` : 'Complet'
   if (max !== null) return `${registered} / ${max}`
   return `${registered} inscrit·${registered < 2 ? 'e' : 'es'}`
 }

@@ -23,7 +23,7 @@ describe('programmeView', () => {
 
   it('describes the fill and the warning', () => {
     const groups = programmeView(fixtureFest, fixtureEditionDays, none, before)
-    expect(slotOf(groups, 'tournoi-sam-15')).toMatchObject({ fill: 'Complet · 2 en attente', full: true, warning: null, location: 'Grande tente' })
+    expect(slotOf(groups, 'tournoi-sam-15')).toMatchObject({ fill: 'Complet, 2 en attente', full: true, warning: null, location: 'Grande tente' })
     expect(slotOf(groups, 'crepes-sam-10').fill).toBe('1 inscrit·e')
     expect(slotOf(groups, 'quiz-dim-14')).toMatchObject({ fill: '1 / 10', warning: 'il manque 3', full: false })
   })

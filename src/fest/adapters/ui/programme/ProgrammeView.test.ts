@@ -61,14 +61,14 @@ describe('ProgrammeView', () => {
     expect([...row.children].map(c => c.className)).toEqual(['ds-list__item', 'ds-button ds-button--secondary'])
   })
 
-  it('groups the slots by day, with hours · activity, location, fill and warning', () => {
+  it('groups the slots by day, with hours, activity, location, fill and warning', () => {
     const { programme } = mount()
     expect([...programme.querySelectorAll('h3')].map(h => h.textContent)).toEqual(['Samedi 4 juillet', 'Dimanche 5 juillet'])
     const tournoi = slotRow(programme, 'tournoi-sam-15')
-    expect(tournoi.querySelector('.ds-list__title')!.textContent).toBe('15:00–17:00 · Tournoi')
+    expect(tournoi.querySelector('.ds-list__title')!.textContent).toBe('15:00–17:00 Tournoi')
     expect(tournoi.querySelector('.ds-list__meta')!.textContent).toBe('Grande tente')
     const fill = tournoi.querySelector('ds-status')!
-    expect(fill.textContent).toBe('Complet · 2 en attente')
+    expect(fill.textContent).toBe('Complet, 2 en attente')
     expect(fill.getAttribute('tone')).toBe('warning')
     const quiz = slotRow(programme, 'quiz-dim-14')
     expect([...quiz.querySelectorAll('ds-status')].map(s => [s.textContent, s.getAttribute('tone')])).toEqual([
@@ -124,7 +124,7 @@ describe('ProgrammeView', () => {
     const details = peopleOf(programme, 'tournoi-sam-15')
     expect(details.classList.contains('ds-disclosure')).toBe(true)
     expect(details.open).toBe(false)
-    expect(details.querySelector('summary')!.textContent).toBe('2 inscrit·es · 2 en attente')
+    expect(details.querySelector('summary')!.textContent).toBe('2 inscrit·es, 2 en attente')
     expect(personRows(details)).toEqual([
       ['Léa', 'inscrit·e'], ['Tom', 'inscrit·e'], ['Inès', 'en attente (1re)'], ['Noé', 'en attente (2e)'],
     ])
@@ -163,12 +163,18 @@ describe('ProgrammeView', () => {
     expect(personRows(details)).toEqual([['Inès', 'en attente (1re)']])
   })
 
+  it('says the place and « Terminé » on one line', () => {
+    const { programme } = mount({ now: new Date(2026, 6, 6, 8, 0) })
+    const metas = slotRow(programme, 'tournoi-sam-15').querySelectorAll('.ds-list__item > .ds-list__meta')
+    expect([...metas].map(m => [...m.children].map(c => c.textContent))).toEqual([['Grande tente', 'Terminé']])
+  })
+
   it('a past slot says « Terminé » and can still be registered to', () => {
     const { programme } = mount({ now: new Date(2026, 6, 4, 12, 0) })
     const crepes = slotRow(programme, 'crepes-sam-10')
     const item = crepes.querySelector('.ds-list__item')!
     expect(item.classList.contains('ds-list__item--past')).toBe(true)
-    expect(item.getAttribute('aria-label')).toBe('10:00–11:00 · Atelier crêpes (passé)')
+    expect(item.getAttribute('aria-label')).toBe('10:00–11:00 Atelier crêpes (passé)')
     expect(crepes.textContent).toContain('Terminé')
     const register = byLabel(programme, 'Inscrire sur Atelier crêpes samedi 10:00–11:00')
     expect(register.hasAttribute('aria-disabled')).toBe(false)
@@ -179,7 +185,7 @@ describe('ProgrammeView', () => {
   it('shows the registrations not sent yet as « à envoyer »', () => {
     const { programme } = mount({ pending: [{ registrationId: 'p1', activityId: 'tournoi', slotId: 'tournoi-dim-15', personName: 'Jade' }] })
     const details = peopleOf(programme, 'tournoi-dim-15')
-    expect(details.querySelector('summary')!.textContent).toBe('0 inscrit·e · 1 à envoyer')
+    expect(details.querySelector('summary')!.textContent).toBe('0 inscrit·e, 1 à envoyer')
     expect(personRows(details)).toEqual([['Jade', 'à envoyer']])
     expect(details.querySelectorAll('button')).toHaveLength(0)
   })
@@ -229,7 +235,7 @@ describe('ProgrammeView', () => {
     it('a cancellation keeps the person, marked « désinscription à envoyer », with inactive buttons', () => {
       const { programme, actions } = mount({ changes: [{ kind: 'cancel', registrationId: 'r-noe' }] })
       const details = peopleOf(programme, 'tournoi-sam-15')
-      expect(details.querySelector('summary')!.textContent).toBe('2 inscrit·es · 2 en attente · 1 à envoyer')
+      expect(details.querySelector('summary')!.textContent).toBe('2 inscrit·es, 2 en attente, 1 à envoyer')
       expect(personRows(details)).toContainEqual(['Noé', 'en attente (2e)', 'désinscription à envoyer'])
       for (const label of ['Corriger Noé', 'Désinscrire Noé']) {
         const b = byLabel(programme, label)
@@ -276,7 +282,7 @@ describe('ProgrammeView', () => {
       })
       const details = peopleOf(programme, 'tournoi-sam-15')
       expect(personRows(details)).toEqual([['Marius', 'inscrit·e', 'à envoyer']])
-      expect(details.querySelector('summary')!.textContent).toBe('2 inscrit·es · 2 en attente · 3 à envoyer')
+      expect(details.querySelector('summary')!.textContent).toBe('2 inscrit·es, 2 en attente, 3 à envoyer')
     })
 
     it('a search finds the corrected name', () => {
@@ -359,7 +365,7 @@ describe('ProgrammeView', () => {
       programme.addEventListener('open-activity', e => opened((e as CustomEvent).detail))
       const row = openButton(programme, 'tournoi-sam-15')
       expect(row.hasAttribute('aria-label')).toBe(false)
-      expect(row.textContent).toMatch(/^Modifier Tournoi, 15:00–17:00 · Tournoi/)
+      expect(row.textContent).toMatch(/^Modifier Tournoi, 15:00–17:00 Tournoi/)
       expect(row.querySelector('.ds-visually-hidden')!.textContent).toBe('Modifier Tournoi, ')
       expect([row.type, row.dataset.key, row.dataset.activityId]).toEqual(['button', 'activity-slot:tournoi-sam-15', 'tournoi'])
       row.click()
@@ -376,7 +382,7 @@ describe('ProgrammeView', () => {
       const { programme } = mount({ admin: true, now: new Date(2026, 6, 4, 12, 0) })
       const row = openButton(programme, 'crepes-sam-10')
       expect(row.classList.contains('ds-list__item--past')).toBe(true)
-      expect(row.textContent).toContain('Terminé')
+      expect(row.querySelector('.ds-list__meta')!.textContent).toMatch(/Terminé$/)
       expect(row.hasAttribute('role')).toBe(false)
       expect(row.hasAttribute('aria-label')).toBe(false)
     })
@@ -417,7 +423,7 @@ describe('ProgrammeView', () => {
       it('shows the location, as a slot does', () => {
         const activities = slotless.activities.map(a => a.id === 'concert' ? { ...a, location: 'Scène' } : a)
         const { programme } = mount({ admin: true, view: { ...slotless, activities } })
-        expect([...concertRow(programme).querySelectorAll('.ds-list__meta')].map(m => m.textContent)).toEqual(['Scène', 'Aucun créneau'])
+        expect([...concertRow(programme).querySelectorAll('.ds-list__meta')].map(m => m.textContent)).toEqual(['Scène Aucun créneau'])
       })
 
       it('no subsection when every activity has a slot, and never for staff', () => {

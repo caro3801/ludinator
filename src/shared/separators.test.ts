@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
-/** No em dash in any screen text (pages, components, catalogue, login pages); comments are left alone. */
+/** No em dash nor « · » between two facts in any screen text (pages, components, catalogue, login pages); comments are left alone.
+ * The dot of inclusive forms (« inscrit·e ») has no space around it. */
 const SCANNED = ['src', 'keycloak/themes/ludinator/login', 'index.html', 'fest.html', 'admin.html', 'design-system.html']
 
 const withoutComments = (source: string): string => source
@@ -16,7 +17,7 @@ function sourceFiles(path: string): string[] {
     .filter(file => /\.(ts|html|ftl|properties)$/.test(file) && !/\.test\.ts$/.test(file))
 }
 
-describe('em dash guard', () => {
+describe('separator guard', () => {
   it('scans the app sources, the pages and the login texts', () => {
     expect(SCANNED.flatMap(sourceFiles)).toEqual(expect.arrayContaining([
       'src/shell/domain/connectionLabel.ts', 'design-system.html', 'keycloak/themes/ludinator/login/messages/messages_fr.properties']))
@@ -26,9 +27,9 @@ describe('em dash guard', () => {
     expect(withoutComments("const a = 'x — y' // b — c\n/* d — e */\n# f — g")).toBe("const a = 'x — y'\n\n")
   })
 
-  it('never writes an em dash on screen', () => {
+  it('never writes an em dash nor a « · » separator on screen', () => {
     const offenders = SCANNED.flatMap(sourceFiles).flatMap(file =>
-      withoutComments(readFileSync(file, 'utf8')).split('\n').flatMap((line, i) => (line.includes('—') ? [`${file}:${i + 1}`] : [])))
+      withoutComments(readFileSync(file, 'utf8')).split('\n').flatMap((line, i) => (/—|(?:^|\s|['"`])·(?:\s|$|['"`])/.test(line) ? [`${file}:${i + 1}`] : [])))
     expect(offenders).toEqual([])
   })
 })

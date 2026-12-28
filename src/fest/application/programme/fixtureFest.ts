@@ -5,7 +5,7 @@ import type { FestView, RegistrationView, SlotView } from './FestView'
  *
  * | slot            | window        | min/max | registered | waitlist | fill                    |
  * |-----------------|---------------|---------|------------|----------|-------------------------|
- * | Tournoi samedi  | 15:00-17:00   | -/2     | Léa, Tom   | Inès, Noé| Complet · 2 en attente  |
+ * | Tournoi samedi  | 15:00-17:00   | -/2     | Léa, Tom   | Inès, Noé| Complet, 2 en attente  |
  * | Atelier crêpes  | 10:00-11:00   | -/-     | Sam (10:05)| -        | 1 inscrit·e             |
  * | Quiz dimanche   | 14:00-15:00   | 4/10    | 1          | -        | 1 / 10, il manque 3     |
  * | Tournoi dimanche| 15:00-17:00   | -/-     | -          | -        | 0 inscrit·e             |
