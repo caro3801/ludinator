@@ -74,6 +74,12 @@ describe('ProgrammeFiltersBar', () => {
     expect(changes[0].search).toBe('ines')
   })
 
+  it('focusSearch puts the focus in the search field', () => {
+    const { bar } = mount()
+    bar.focusSearch()
+    expect(document.activeElement).toBe(bar.querySelector('input'))
+  })
+
   it('has no style attribute and no axe violation', async () => {
     mount()
     expect(document.querySelectorAll('[style]')).toHaveLength(0)

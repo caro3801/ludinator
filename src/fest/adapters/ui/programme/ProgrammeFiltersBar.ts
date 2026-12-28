@@ -31,6 +31,10 @@ export class ProgrammeFiltersBar extends HTMLElement {
     this.sync()
   }
 
+  focusSearch(): void {
+    this.input?.focus()
+  }
+
   connectedCallback(): void {
     if (!this.input) this.build()
     this.sync()

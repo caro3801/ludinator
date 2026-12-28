@@ -295,7 +295,7 @@ describe('FestScreen › Programme', () => {
     screen.querySelector<HTMLInputElement>('fest-programme form input')!.value = 'Thomas'
     byText(screen, 'Enregistrer')!.click()
     await flush()
-    expect(screen.toast).toHaveBeenCalledWith({ message: "Cet élément n'existe plus." })
+    expect(screen.toast).toHaveBeenCalledWith({ message: "Cet élément n'existe plus.", waitForAction: true })
   })
 
   describe('cancellations and corrections not sent yet', () => {
@@ -418,7 +418,7 @@ describe('FestScreen › Programme', () => {
       screen.queue = []
       screen.changeRefused({ action: 'CancelRegistration', error: 'Registration not found: r-noe', payload })
       expect(noeRow(screen)!.textContent).not.toContain('à envoyer')
-      expect(toastMock(screen).mock.calls.map(c => c[0])).toEqual([{ message: "Noé non désinscrit·e : cet élément n'existe plus." }])
+      expect(toastMock(screen).mock.calls.map(c => c[0])).toEqual([{ message: "Noé non désinscrit·e : cet élément n'existe plus.", waitForAction: true }])
     })
 
     it('a queued correction refused after a reload: « Tom non corrigé·e : … » (the name the row shows again)', () => {
@@ -426,7 +426,7 @@ describe('FestScreen › Programme', () => {
       const payload = { activityId: 'tournoi', slotId: 'tournoi-sam-15', registrationId: 'r-tom', personName: 'Marius' }
       screen.queue = [{ module: 'fest', action: 'UpdateRegistration', payload }]
       screen.changeRefused({ action: 'UpdateRegistration', error: 'boom', payload })
-      expect(toastMock(screen).mock.calls.map(c => c[0])).toEqual([{ message: 'Tom non corrigé·e : action impossible.' }])
+      expect(toastMock(screen).mock.calls.map(c => c[0])).toEqual([{ message: 'Tom non corrigé·e : action impossible.', waitForAction: true }])
     })
 
     it('a refused change whose registration is gone: the corrected name, or the reason alone for a cancellation', () => {
@@ -434,8 +434,8 @@ describe('FestScreen › Programme', () => {
       screen.changeRefused({ action: 'UpdateRegistration', error: 'Registration not found: r-z', payload: { activityId: 'tournoi', slotId: 'tournoi-sam-15', registrationId: 'r-z', personName: 'Zoé' } })
       screen.changeRefused({ action: 'CancelRegistration', error: 'Registration not found: r-z', payload: { activityId: 'tournoi', slotId: 'tournoi-sam-15', registrationId: 'r-z' } })
       expect(toastMock(screen).mock.calls.map(c => c[0])).toEqual([
-        { message: "Zoé non corrigé·e : cet élément n'existe plus." },
-        { message: "Cet élément n'existe plus." },
+        { message: "Zoé non corrigé·e : cet élément n'existe plus.", waitForAction: true },
+        { message: "Cet élément n'existe plus.", waitForAction: true },
       ])
     })
 
@@ -476,7 +476,7 @@ describe('FestScreen › Programme', () => {
     const waitlisted = withRegistration({ id: 'r-q', personName: null, waitlisted: true, rank: 1 })
     screen.view = waitlisted
     expect(screen.toast).toHaveBeenCalledTimes(1)
-    expect(screen.toast).toHaveBeenCalledWith({ message: "Léa est en liste d'attente (1re) pour Tournoi 15:00" })
+    expect(screen.toast).toHaveBeenCalledWith({ message: "Léa est en liste d'attente (1re) pour Tournoi 15:00", waitForAction: true })
     screen.view = waitlisted
     expect(screen.toast).toHaveBeenCalledTimes(1)
     expect(screen.querySelector('details[data-slot-id="tournoi-sam-15"]')!.textContent).not.toContain('à envoyer')
@@ -519,7 +519,7 @@ describe('FestScreen › Programme', () => {
     screen.queue = []
     screen.registrationRefused({ error: 'Slot not found: tournoi-dim-15', payload })
     expect(screen.querySelector('details[data-slot-id="tournoi-dim-15"]')).toBeNull()
-    expect(screen.toast).toHaveBeenCalledWith({ message: "Jade non inscrit·e : cet élément n'existe plus." })
+    expect(screen.toast).toHaveBeenCalledWith({ message: "Jade non inscrit·e : cet élément n'existe plus.", waitForAction: true })
     screen.registrationRefused({ error: 'forbidden', payload })
     expect(screen.toast).toHaveBeenCalledTimes(1)
   })
@@ -527,7 +527,7 @@ describe('FestScreen › Programme', () => {
   it('a refused registration without a name in its payload keeps the plain refusal message', () => {
     const screen = mount()
     screen.registrationRefused({ error: 'Slot not found: tournoi-dim-15', payload: { registrationId: 'r-q' } })
-    expect(screen.toast).toHaveBeenCalledWith({ message: "Cet élément n'existe plus." })
+    expect(screen.toast).toHaveBeenCalledWith({ message: "Cet élément n'existe plus.", waitForAction: true })
   })
 
   it('searching « ines » keeps only Tournoi samedi, open on Inès', () => {
@@ -539,6 +539,37 @@ describe('FestScreen › Programme', () => {
     const details = screen.querySelector<HTMLDetailsElement>('details[data-slot-id="tournoi-sam-15"]')!
     expect(details.open).toBe(true)
     expect(details.querySelector('ul')!.textContent).toBe('Inèsen attente (1re)CorrigerDésinscrire')
+  })
+
+  describe('a search without result', () => {
+    function searchNothing() {
+      const screen = mount()
+      screen.querySelector<HTMLButtonElement>('programme-filters-bar button[data-day="dimanche"]')!.click()
+      const input = screen.querySelector<HTMLInputElement>('programme-filters-bar input')!
+      input.value = 'zzz'
+      input.dispatchEvent(new Event('input'))
+      return { screen, input }
+    }
+
+    it('« Effacer la recherche » empties it, keeps the chosen days and focuses the field', () => {
+      const { screen, input } = searchNothing()
+      expect(screen.querySelector('fest-programme p')!.textContent).toBe('Aucun créneau ne correspond à ta recherche.')
+      byText(screen, 'Effacer la recherche')!.click()
+      expect(input.value).toBe('')
+      expect(document.activeElement).toBe(input)
+      expect(screen.querySelector('programme-filters-bar button[data-day="dimanche"]')!.getAttribute('aria-pressed')).toBe('true')
+      expect([...screen.querySelectorAll('li[data-slot-id]')].map(li => li.getAttribute('data-slot-id'))).toEqual(['quiz-dim-14', 'tournoi-dim-15'])
+      expect(screen.programmePane.querySelector('[role="status"]')!.textContent).toBe('')
+    })
+
+    it('the button keeps the focus across a state; once a slot matches, the search field takes it', () => {
+      const { screen, input } = searchNothing()
+      byText(screen, 'Effacer la recherche')!.focus()
+      screen.view = { ...fixtureFest }
+      expect(document.activeElement).toBe(byText(screen, 'Effacer la recherche'))
+      screen.view = { ...fixtureFest, activities: fixtureFest.activities.map(a => a.id === 'quiz' ? { ...a, name: 'Quiz zzz' } : a) }
+      expect(document.activeElement).toBe(input)
+    })
   })
 
   it('filters by day chip', () => {
@@ -584,6 +615,150 @@ describe('FestScreen › Programme', () => {
     screen.view = { ...fixtureFest }
     expect(document.activeElement).toBe(byLabel(screen, 'Inscrire sur Quiz dimanche 14:00–15:00'))
     expect((document.activeElement as HTMLElement).dataset.key).toBe('register:quiz-dim-14')
+  })
+})
+
+describe('FestScreen: before the first state', () => {
+  const OFFLINE = "Hors ligne. Les données s'afficheront au retour de la connexion."
+
+  function waiting(section: FestSection = 'programme') {
+    const screen = document.createElement('fest-screen') as FestScreen
+    screen.viewStore = new MemoryStore(section)
+    document.body.append(screen)
+    const panes = [screen.programmePane, screen.entriesPane, screen.attendancePane]
+    const region = [...screen.querySelectorAll('[role="status"]')].find(r => !panes.some(p => p.contains(r)))!
+    return { screen, region, shown: () => panes.map(p => !p.hidden) }
+  }
+
+  it('says it is loading, without the programme; then the same region is empty and the programme is there', () => {
+    const { screen, region, shown } = waiting()
+    expect(region.textContent).toBe('Chargement…')
+    expect(region.closest('[hidden]')).toBeNull()
+    expect(shown()).toEqual([false, false, false])
+    screen.view = fixtureFest
+    expect(region.isConnected).toBe(true)
+    expect(region.textContent).toBe('')
+    expect(shown()).toEqual([true, false, false])
+  })
+
+  it('shares a tight stack with the panes, so that the empty region takes no gap', () => {
+    const { screen, region } = waiting()
+    expect(region.parentElement!.className).toBe('ds-stack ds-stack--tight')
+    expect([...region.parentElement!.children]).toEqual([region, screen.programmePane, screen.entriesPane, screen.attendancePane])
+  })
+
+  it('hides the attendance too, but the entry counter stays usable, loading', () => {
+    const { screen, region, shown } = waiting('attendance')
+    expect(shown()).toEqual([false, false, false])
+    choose(screen, 'Entrées')
+    expect(region.textContent).toBe('Chargement…')
+    expect(shown()).toEqual([false, true, false])
+    expect(screen.entryCounter.loading).toBe(true)
+    choose(screen, 'Fréquentation')
+    screen.view = fixtureFest
+    expect(shown()).toEqual([false, false, true])
+    expect(screen.entryCounter.loading).toBe(false)
+  })
+
+  it('says it is offline once the connection is lost, then loading again when it is back', () => {
+    const { screen, region, shown } = waiting()
+    expect(screen.connectionLost).toBe(false)
+    screen.connectionLost = true
+    expect(region.textContent).toBe(OFFLINE)
+    expect(shown()).toEqual([false, false, false])
+    screen.connectionLost = false
+    expect(region.textContent).toBe('Chargement…')
+  })
+
+  it('a connection lost after the first state hides nothing', () => {
+    const { screen, region, shown } = waiting()
+    screen.view = fixtureFest
+    screen.connectionLost = true
+    expect(region.textContent).toBe('')
+    expect(shown()).toEqual([true, false, false])
+  })
+
+  it('a queue read before the first state does not count as data', () => {
+    const { screen, region, shown } = waiting()
+    screen.queue = []
+    screen.editionDays = fixtureEditionDays
+    expect(region.textContent).toBe('Chargement…')
+    expect(shown()).toEqual([false, false, false])
+    expect(screen.entryCounter.loading).toBe(true)
+  })
+})
+
+describe('FestScreen › late messages wait behind an open « Annuler »', () => {
+  const NOE = { activityId: 'tournoi', slotId: 'tournoi-sam-15', registrationId: 'r-noe' }
+
+  function mountWithToaster() {
+    const screen = mount(new MemoryStore(), 'admin')
+    const toaster = document.createElement('ds-toaster')
+    document.body.append(toaster)
+    screen.toast = o => toaster.show(o)
+    return { screen, message: () => document.querySelector('.ds-toast__message')?.textContent }
+  }
+
+  function deleteSundaySlot(screen: FestScreen) {
+    activityRow(screen, 'tournoi').click()
+    byLabel(screen.querySelector('ds-drawer')!, 'Supprimer le créneau dimanche 15:00–17:00').click()
+  }
+
+  it.each<[string, (screen: FestScreen) => void, string]>([
+    ['a registration lands on the waitlist', screen => {
+      screen.queue = [{ module: 'fest', action: 'RegisterToActivity', payload: { ...NOE, registrationId: 'r-q', personName: 'Jade' } }]
+      screen.view = withRegistration({ id: 'r-q', waitlisted: true, rank: 3 })
+    }, "Jade est en liste d'attente (3e) pour Tournoi 15:00"],
+    ['a queued registration is refused', screen =>
+      screen.registrationRefused({ error: 'boom', payload: { ...NOE, registrationId: 'r-q', personName: 'Jade' } }),
+    'Jade non inscrit·e : action impossible.'],
+    ['a queued cancellation is refused', screen =>
+      screen.changeRefused({ action: 'CancelRegistration', error: 'boom', payload: NOE }),
+    'Noé non désinscrit·e : action impossible.'],
+  ])('%s', (_, arrive, late) => {
+    const { screen, message } = mountWithToaster()
+    deleteSundaySlot(screen)
+    arrive(screen)
+    expect(message()).toBe('Créneau supprimé')
+    byText(document, 'Annuler')!.click()
+    expect(screen.querySelector('li[data-slot-id="tournoi-dim-15"]')).not.toBeNull()
+    expect(sendMock(screen)).not.toHaveBeenCalled()
+    expect(message()).toBe(late)
+  })
+
+  it('a correction sent before the deletion is refused', async () => {
+    const { screen, message } = mountWithToaster()
+    sendMock(screen).mockRejectedValue(new Error('Registration not found'))
+    byLabel(screen, 'Corriger Tom').click()
+    screen.querySelector<HTMLInputElement>('fest-programme form input')!.value = 'Thomas'
+    byText(screen, 'Enregistrer')!.click()
+    deleteSundaySlot(screen)
+    await flush()
+    expect(message()).toBe('Créneau supprimé')
+    byText(document.querySelector('.ds-toast')!, 'Annuler')!.click()
+    expect(sendMock(screen).mock.calls.map(c => c[0])).toEqual(['UpdateRegistration'])
+    expect(message()).toBe("Cet élément n'existe plus.")
+  })
+
+  it('a cancellation sent before the deletion is refused', async () => {
+    const { screen, message } = mountWithToaster()
+    sendMock(screen).mockRejectedValue(new Error('Registration not found'))
+    byLabel(screen, 'Désinscrire Noé').click()
+    deleteSundaySlot(screen)
+    await flush()
+    expect(message()).toBe('Créneau supprimé')
+    byText(document.querySelector('.ds-toast')!, 'Annuler')!.click()
+    expect(sendMock(screen).mock.calls.map(c => c[0])).toEqual(['CancelRegistration'])
+    expect(message()).toBe("Cet élément n'existe plus.")
+  })
+
+  it('but the refusal of a cancellation takes the place of its own « Noé désinscrit·e », no longer true', async () => {
+    const { screen, message } = mountWithToaster()
+    sendMock(screen).mockRejectedValue(new Error('Registration not found'))
+    byLabel(screen, 'Désinscrire Noé').click()
+    expect(message()).toBe('Noé désinscrit·e')
+    await flush()
+    expect(message()).toBe("Cet élément n'existe plus.")
   })
 })
 

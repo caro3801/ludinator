@@ -332,7 +332,8 @@ describe('ProgrammeView', () => {
     const { programme } = mount({ view: { activities: [], entries: [] } })
     expect(programme.textContent).toContain("Aucune activité pour l'instant.")
     programme.setState(state({ filters: { days: new Set(), search: 'zzz' } }))
-    expect(programme.textContent).toContain('Aucun créneau ne correspond à ta recherche.')
+    expect(programme.querySelector('p')!.textContent).toBe('Aucun créneau ne correspond à ta recherche.')
+    expect(byText(programme, 'Effacer la recherche').dataset.key).toBe('clear-filters')
   })
 
   it('has no style attribute and no axe violation, field and people open', async () => {
@@ -436,7 +437,7 @@ describe('ProgrammeView', () => {
         const admin = mount({ admin: true, view: slotless, filters }).programme
         expect(titles(admin)).toEqual(['Sans créneau'])
         expect(admin.textContent).not.toContain('Aucun créneau ne correspond')
-        expect(mount({ view: slotless, filters }).programme.textContent).toBe('Aucun créneau ne correspond à ta recherche.')
+        expect(mount({ view: slotless, filters }).programme.querySelector('p')!.textContent).toBe('Aucun créneau ne correspond à ta recherche.')
       })
 
       it('keeps the focus on its row across a new state', () => {

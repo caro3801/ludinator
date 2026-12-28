@@ -1,6 +1,7 @@
 import '../../../../design-system/components/DsIcon'
 import '../../../../design-system/components/DsStatus'
 import { el, icon, section } from '../../../../shared/ui/dom'
+import { noResult } from '../../../../shared/ui/noResult'
 import { guardedButton } from '../../../../shared/ui/guardedButton'
 import { normalizeName } from '../../../../shared/text/normalizeName'
 import type { FestView, SlotView } from '../../../application/programme/FestView'
@@ -75,6 +76,7 @@ const dayTitleId = (day: string): string =>
  * The Programme: one subsection per festival day, its slots each with its fill, « Inscrire » (inline « Nom » field
  * opened under the slot) and its people in a disclosure (state, « Corriger », « Désinscrire »). For an admin,
  * a last subsection « Sans créneau » lists the activities that no day shows.
+ * A search without result offers to clear it (event `clear-filters`, handled by the screen).
  * Rebuilt on every state; the focus goes back to the element with the same `data-key` (for a row that opens
  * an activity and is gone: to another row of that activity), and the open
  * field is the same node, so typing survives a broadcast.
@@ -142,7 +144,9 @@ export class ProgrammeView extends HTMLElement {
     const { view, filters } = this.state!
     if (view.activities.length === 0) return [el('p', undefined, "Aucune activité pour l'instant.")]
     if (groups.length === 0 && slotless.length === 0) {
-      return [el('p', undefined, filters.search.trim() !== '' ? searchAnnouncement(0, 0) : 'Aucun créneau pour l\'instant.')]
+      return [filters.search.trim() !== ''
+        ? noResult(searchAnnouncement(0, 0), 'Effacer la recherche')
+        : el('p', undefined, 'Aucun créneau pour l\'instant.')]
     }
     const days = groups.map(group => section(dayTitleId(group.day), el('h3', undefined, capitalize(group.label)),
       group.slots.length === 0
