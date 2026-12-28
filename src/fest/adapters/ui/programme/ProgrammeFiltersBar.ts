@@ -37,8 +37,9 @@ export class ProgrammeFiltersBar extends HTMLElement {
   }
 
   private build(): void {
-    this.classList.add('ds-stack')
+    this.classList.add('ds-toolbar')
     this.dayGroup = el('div', 'ds-chips')
+    this.dayGroup.hidden = true // no day yet: an empty group would take a row of the toolbar
     this.dayGroup.setAttribute('role', 'group')
     this.dayGroup.setAttribute('aria-label', 'Jours')
     this.input = el('input', 'ds-field__input')
@@ -59,6 +60,7 @@ export class ProgrammeFiltersBar extends HTMLElement {
     // Chips are kept between updates (focus stays on the clicked chip); rebuilt only if the days change.
     if (this.dayNames.join('|') !== this.renderedDays) {
       this.renderedDays = this.dayNames.join('|')
+      this.dayGroup.hidden = this.dayNames.length === 0
       this.dayGroup.replaceChildren(...this.dayNames.map(name => {
         const chip = el('button', 'ds-chip')
         chip.type = 'button'

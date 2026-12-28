@@ -36,14 +36,34 @@ const openRegister = (root: ParentNode) => {
 afterEach(() => document.body.replaceChildren())
 
 describe('ProgrammeView', () => {
-  it('stacks its content with the design-system gap', () => {
+  it('shows each day as a named subsection', () => {
     const { programme } = mount()
-    expect(programme.classList.contains('ds-stack')).toBe(true)
+    expect(programme.className).toBe('ds-sections ds-sections--nested')
+    const days = [...programme.querySelectorAll(':scope > section.ds-section')]
+    expect(days.map(d => document.getElementById(d.getAttribute('aria-labelledby')!)!.tagName)).toEqual(['H3', 'H3'])
+    expect(programme.querySelector('h2')).toBeNull()
+  })
+
+  it('a day name with a space still names its subsection (an id cannot hold one)', () => {
+    const { programme } = mount({
+      editionDays: [],
+      view: { ...fixtureFest, activities: fixtureFest.activities.map(a => ({ ...a, slots: a.slots.map(s => ({ ...s, day: 'jour 1' })) })) },
+    })
+    const section = programme.querySelector(':scope > section.ds-section')!
+    expect(document.getElementById(section.getAttribute('aria-labelledby')!)!.textContent).toBe('Jour 1')
+    expect(section.getAttribute('aria-labelledby')).toMatch(/^fest-day-\S+$/)
+  })
+
+  it('puts the fill and the warning under the title, only « Inscrire » beside it', () => {
+    const { programme } = mount()
+    const row = slotRow(programme, 'quiz-dim-14')
+    expect([...row.querySelectorAll('.ds-list__item > .ds-list__statuses > ds-status')].map(s => s.textContent)).toEqual(['1 / 10', 'il manque 3'])
+    expect([...row.children].map(c => c.className)).toEqual(['ds-list__item', 'ds-button ds-button--secondary'])
   })
 
   it('groups the slots by day, with hours · activity, location, fill and warning', () => {
     const { programme } = mount()
-    expect([...programme.querySelectorAll('h2')].map(h => h.textContent)).toEqual(['Samedi 4 juillet', 'Dimanche 5 juillet'])
+    expect([...programme.querySelectorAll('h3')].map(h => h.textContent)).toEqual(['Samedi 4 juillet', 'Dimanche 5 juillet'])
     const tournoi = slotRow(programme, 'tournoi-sam-15')
     expect(tournoi.querySelector('.ds-list__title')!.textContent).toBe('15:00–17:00 · Tournoi')
     expect(tournoi.querySelector('.ds-list__meta')!.textContent).toBe('Grande tente')
@@ -324,33 +344,56 @@ describe('ProgrammeView', () => {
   }, 20_000) // axe over a whole screen can exceed the 5 s default under load
 
   describe('admin configuration', () => {
-    it('shows no configuration button to staff', () => {
+    const openButton = (root: ParentNode, slotId: string) => slotRow(root, slotId).querySelector<HTMLButtonElement>('button.ds-list__item--open')!
+
+    it('staff get a static row: no button but « Inscrire », no chevron', () => {
       const { programme } = mount()
-      expect(programme.querySelector('button[aria-label="Modifier Tournoi"]')).toBeNull()
-      expect([...programme.querySelectorAll('button')].some(b => b.textContent?.trim() === 'Nouvelle activité')).toBe(false)
+      expect(programme.querySelector('button.ds-list__item, .ds-list__item--open')).toBeNull()
+      expect([...slotRow(programme, 'tournoi-sam-15').querySelectorAll('button')].map(b => b.textContent)).toEqual(['Inscrire'])
     })
 
-    it('shows « Nouvelle activité » first, and « Modifier <nom> » per activity, to an admin', () => {
+    it('an admin opens the activity from its slot; the row says what it shows', () => {
       const { programme } = mount({ admin: true })
-      expect(programme.querySelector('button')!.textContent).toBe('Nouvelle activité')
-      expect(['Tournoi', 'Atelier crêpes', 'Quiz'].every(n => byLabel(programme, `Modifier ${n}`) !== undefined)).toBe(true)
+      const opened = vi.fn()
+      programme.addEventListener('open-activity', e => opened((e as CustomEvent).detail))
+      const row = openButton(programme, 'tournoi-sam-15')
+      expect(row.hasAttribute('aria-label')).toBe(false)
+      expect(row.textContent).toMatch(/^Modifier Tournoi, 15:00–17:00 · Tournoi/)
+      expect(row.querySelector('.ds-visually-hidden')!.textContent).toBe('Modifier Tournoi, ')
+      expect([row.type, row.dataset.key, row.dataset.activityId]).toEqual(['button', 'activity-slot:tournoi-sam-15', 'tournoi'])
+      row.click()
+      expect(opened).toHaveBeenCalledWith({ activityId: 'tournoi', key: 'activity-slot:tournoi-sam-15' })
     })
 
-    it('says which activity to open, null for a new one', () => {
+    it('no longer lists the activities above the programme', () => {
       const { programme } = mount({ admin: true })
-      const opened: Array<string | null> = []
-      programme.addEventListener('open-activity', e => opened.push((e as CustomEvent<{ activityId: string | null }>).detail.activityId))
-      byText(programme, 'Nouvelle activité').click()
-      byLabel(programme, 'Modifier Tournoi').click()
-      expect(opened).toEqual([null, 'tournoi'])
+      expect(byText(programme, 'Modifier')).toBeUndefined()
+      expect(programme.querySelector('[data-key="new-activity"]')).toBeNull()
     })
 
-    it('still offers « Nouvelle activité » without any activity', () => {
-      const { programme } = mount({ admin: true, view: { ...fixtureFest, activities: [] } })
-      expect(byText(programme, 'Nouvelle activité')).toBeDefined()
+    it('a past slot is a plain button that says « Terminé », without role nor aria-label', () => {
+      const { programme } = mount({ admin: true, now: new Date(2026, 6, 4, 12, 0) })
+      const row = openButton(programme, 'crepes-sam-10')
+      expect(row.classList.contains('ds-list__item--past')).toBe(true)
+      expect(row.textContent).toContain('Terminé')
+      expect(row.hasAttribute('role')).toBe(false)
+      expect(row.hasAttribute('aria-label')).toBe(false)
     })
 
-    it('has no axe violation with the admin buttons', async () => {
+    it('byActivity gives the first row that opens the activity', () => {
+      const { programme } = mount({ admin: true })
+      expect(programme.byActivity('tournoi')).toBe(openButton(programme, 'tournoi-sam-15'))
+      expect(programme.byActivity('nope')).toBeNull()
+    })
+
+    it('keeps the focus on the slot that opens across a new state', () => {
+      const { programme } = mount({ admin: true })
+      openButton(programme, 'tournoi-dim-15').focus()
+      programme.setState(state({ admin: true }))
+      expect(document.activeElement).toBe(openButton(programme, 'tournoi-dim-15'))
+    })
+
+    it('has no axe violation with the rows that open', async () => {
       const { programme } = mount({ admin: true })
       expect((await axe.run(programme.parentElement!)).violations).toEqual([])
     }, 20_000) // axe over a whole screen can exceed the 5 s default under load

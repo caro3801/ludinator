@@ -388,6 +388,16 @@ function listSection(): HTMLElement {
   past.children[1]!.className = 'ds-list__meta'
   past.setAttribute('aria-label', 'Accueil · 14:00–16:00 (passé)')
   list.append(el('li', {}, past))
+  const missing = el('ds-status', {}, el('span', { textContent: 'il manque 1' }))
+  missing.setAttribute('tone', 'warning')
+  const statuses = el('span', {}, el('ds-status', {}, el('span', { textContent: '1 / 3' })), missing)
+  statuses.className = 'ds-list__statuses'
+  const filled = el('div', {}, el('span', { textContent: '15:00–17:00 · Tournoi' }), statuses)
+  filled.className = 'ds-list__item'
+  filled.children[0]!.className = 'ds-list__title'
+  const register = el('button', { type: 'button', textContent: 'Inscrire' })
+  register.className = 'ds-button ds-button--secondary'
+  list.append(el('li', {}, filled, register))
   return section('ds-list', 'Liste', list)
 }
 

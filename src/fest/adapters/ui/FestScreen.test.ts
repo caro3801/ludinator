@@ -52,6 +52,9 @@ const byLabel = (root: ParentNode, label: string) =>
   [...root.querySelectorAll<HTMLButtonElement>('button')].find(b => b.getAttribute('aria-label') === label)!
 const byText = (root: ParentNode, text: string) =>
   [...root.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.trim() === text)
+/** The first row of the programme that opens this activity. */
+const activityRow = (root: ParentNode, activityId: string) =>
+  root.querySelector<HTMLButtonElement>(`fest-programme button.ds-list__item--open[data-activity-id="${activityId}"]`)!
 const sendMock = (screen: FestScreen) => screen.send as ReturnType<typeof vi.fn>
 const toastMock = (screen: FestScreen) => screen.toast as ReturnType<typeof vi.fn>
 const flush = () => new Promise(resolve => setTimeout(resolve, 0))
@@ -71,7 +74,9 @@ function withRegistration(registration: Partial<RegistrationView> & { id: string
 describe('FestScreen', () => {
   it('stacks its content with the design-system gap', () => {
     const screen = mount()
-    for (const e of [screen, screen.programmePane]) expect(e.classList.contains('ds-stack')).toBe(true)
+    const bar = screen.querySelector('programme-filters-bar')!
+    for (const e of [screen, bar.parentElement!]) expect(e.className).toBe('ds-stack')
+    expect(bar.nextElementSibling!.localName).toBe('fest-programme')
   })
 
   it('has a visually hidden h1 « Fest » and a « Fest » segmented control with the three sections', () => {
@@ -534,10 +539,27 @@ describe('FestScreen › Programme', () => {
     expect(byLabel(screen, 'Inscrire sur Atelier crêpes samedi 10:00–11:00').hasAttribute('aria-disabled')).toBe(false)
   })
 
-  it('staff see no « Nouvelle activité » nor « Modifier »', () => {
+  it('puts « + Nouvelle activité » in the header of « Programme », for an admin only', () => {
+    const section = mount(new MemoryStore(), 'admin').querySelector('programme-filters-bar')!.closest('section.ds-section')!
+    const title = section.querySelector(':scope > .ds-section__header h2')!
+    expect(title.textContent).toBe('Programme')
+    expect(section.getAttribute('aria-labelledby')).toBe(title.id)
+    const add = section.querySelector<HTMLButtonElement>('.ds-section__actions [data-key="new-activity"]')!
+    expect([add.textContent, add.className, add.hidden]).toEqual(['+ Nouvelle activité', 'ds-button ds-button--secondary', false])
+    document.body.replaceChildren()
+    expect(mount().querySelector<HTMLButtonElement>('[data-key="new-activity"]')!.hidden).toBe(true)
+  })
+
+  it('keeps the search text, its node and its focus when a new state arrives', () => {
     const screen = mount()
-    expect(byText(screen, 'Nouvelle activité')).toBeUndefined()
-    expect(byText(screen, 'Modifier')).toBeUndefined()
+    const input = screen.querySelector<HTMLInputElement>('programme-filters-bar input')!
+    input.focus()
+    input.value = 'tour'
+    input.dispatchEvent(new Event('input'))
+    screen.view = { ...fixtureFest }
+    expect(screen.querySelector('programme-filters-bar input')).toBe(input)
+    expect(input.value).toBe('tour')
+    expect(document.activeElement).toBe(input)
   })
 
   it('keeps the focus on the same key after a new state', () => {
@@ -561,23 +583,23 @@ describe('FestScreen › activity drawer (admin)', () => {
     return root.querySelector<HTMLInputElement>(`#${lab.htmlFor}`)!
   }
 
-  it('« Modifier Tournoi » opens a drawer titled with the activity name', () => {
+  it('a slot of Tournoi opens a drawer titled with the activity name', () => {
     const screen = adminScreen()
-    byLabel(screen, 'Modifier Tournoi').click()
+    activityRow(screen, 'tournoi').click()
     expect(drawerOf(screen).getAttribute('heading')).toBe('Tournoi')
     expect(inField(drawerOf(screen), 'Nom').value).toBe('Tournoi')
   })
 
-  it('« Nouvelle activité » opens a drawer with that title', () => {
+  it('« + Nouvelle activité » opens a drawer with that title', () => {
     const screen = adminScreen()
-    byText(screen, 'Nouvelle activité')!.click()
+    byText(screen, '+ Nouvelle activité')!.click()
     expect(drawerOf(screen).getAttribute('heading')).toBe('Nouvelle activité')
   })
 
   it('creating « Tournoi » sends CreateActivity and adopts the new activity', async () => {
     const screen = adminScreen()
     screen.view = { ...fixtureFest, activities: [] }
-    byText(screen, 'Nouvelle activité')!.click()
+    byText(screen, '+ Nouvelle activité')!.click()
     const name = inField(drawerOf(screen), 'Nom')
     name.value = 'Quiz musical'
     name.dispatchEvent(new Event('blur'))
@@ -589,7 +611,7 @@ describe('FestScreen › activity drawer (admin)', () => {
 
   it('a slot deletion hides the slot at once, « Annuler » brings it back and sends nothing', () => {
     const screen = adminScreen()
-    byLabel(screen, 'Modifier Tournoi').click()
+    activityRow(screen, 'tournoi').click()
     slotButton(screen, 'Supprimer le créneau samedi 15:00–17:00').click()
     expect(lastToast(screen).message).toBe('Créneau supprimé · 4 inscriptions')
     expect(lastToast(screen).actionLabel).toBe('Annuler')
@@ -603,7 +625,7 @@ describe('FestScreen › activity drawer (admin)', () => {
 
   it('sends RemoveSlotFromActivity when the toast closes otherwise', () => {
     const screen = adminScreen()
-    byLabel(screen, 'Modifier Tournoi').click()
+    activityRow(screen, 'tournoi').click()
     slotButton(screen, 'Supprimer le créneau dimanche 15:00–17:00').click()
     expect(lastToast(screen).message).toBe('Créneau supprimé')
     lastToast(screen).onClose!('dismiss')
@@ -612,10 +634,11 @@ describe('FestScreen › activity drawer (admin)', () => {
 
   it('an activity deletion closes the drawer and sends DeleteActivity once the toast closes', () => {
     const screen = adminScreen()
-    byLabel(screen, 'Modifier Quiz').click()
+    activityRow(screen, 'quiz').click()
     byText(drawerOf(screen), "Supprimer l'activité")!.click()
     expect(lastToast(screen).message).toBe('Activité supprimée · 1 inscription')
-    expect(byLabel(screen, 'Modifier Quiz')).toBeUndefined()
+    expect(activityRow(screen, 'quiz')).toBeNull()
+    expect(document.activeElement).toBe(screen.querySelector('[data-key="new-activity"]'))
     lastToast(screen).onClose!('dismiss')
     expect(sendMock(screen)).toHaveBeenCalledWith('DeleteActivity', { activityId: 'quiz', registrationIds: ['r-zoe'] })
   })
@@ -627,7 +650,7 @@ describe('FestScreen › activity drawer (admin)', () => {
     screen.toast = o => toaster.show(o)
     sendMock(screen).mockRejectedValue(new Error('boom'))
     const toastText = () => document.querySelector('.ds-toast__message')!.textContent
-    byLabel(screen, 'Modifier Tournoi').click()
+    activityRow(screen, 'tournoi').click()
     slotButton(screen, 'Supprimer le créneau samedi 15:00–17:00').click()
     slotButton(screen, 'Supprimer le créneau dimanche 15:00–17:00').click()
     await flush()
@@ -642,7 +665,7 @@ describe('FestScreen › activity drawer (admin)', () => {
   it('a refused activity deletion names the activity, and why', async () => {
     const screen = adminScreen()
     sendMock(screen).mockRejectedValue(new Error('Registrations changed since the deletion was decided'))
-    byLabel(screen, 'Modifier Quiz').click()
+    activityRow(screen, 'quiz').click()
     byText(drawerOf(screen), "Supprimer l'activité")!.click()
     lastToast(screen).onClose!('dismiss')
     await flush()
@@ -651,7 +674,7 @@ describe('FestScreen › activity drawer (admin)', () => {
 
   it('pagehide sends what is waiting, once', () => {
     const screen = adminScreen()
-    byLabel(screen, 'Modifier Tournoi').click()
+    activityRow(screen, 'tournoi').click()
     slotButton(screen, 'Supprimer le créneau dimanche 15:00–17:00').click()
     window.dispatchEvent(new Event('pagehide'))
     lastToast(screen).onClose!('dismiss')
@@ -659,18 +682,47 @@ describe('FestScreen › activity drawer (admin)', () => {
     expect(sent).toHaveLength(1)
   })
 
-  it('gives the focus back to « Modifier <nom> » when the drawer closes', () => {
+  it('gives the focus back to the very slot that opened the drawer', () => {
     const screen = adminScreen()
-    const opener = byLabel(screen, 'Modifier Tournoi')
-    opener.focus()
-    opener.click()
-    drawerOf(screen).dispatchEvent(new CustomEvent('close', { bubbles: true }))
-    expect(document.activeElement).toBe(byLabel(screen, 'Modifier Tournoi'))
+    const sunday = () => screen.querySelector<HTMLButtonElement>('[data-key="activity-slot:tournoi-dim-15"]')!
+    sunday().click()
+    screen.view = { ...fixtureFest } // the rows are rebuilt while the drawer is open
+    drawerOf(screen).close()
+    expect(document.activeElement).toBe(sunday())
+  })
+
+  it('that slot deleted in the drawer: the focus goes to another slot of the activity', () => {
+    const screen = adminScreen()
+    screen.querySelector<HTMLButtonElement>('[data-key="activity-slot:tournoi-dim-15"]')!.click()
+    slotButton(screen, 'Supprimer le créneau dimanche 15:00–17:00').click()
+    drawerOf(screen).close()
+    expect((document.activeElement as HTMLElement).dataset.key).toBe('activity-slot:tournoi-sam-15')
+  })
+
+  it('« + Nouvelle activité » gets the focus back', () => {
+    const screen = adminScreen()
+    byText(screen, '+ Nouvelle activité')!.click()
+    drawerOf(screen).close()
+    expect(document.activeElement).toBe(byText(screen, '+ Nouvelle activité'))
+  })
+
+  it('two activities with the same name: each row opens its own', () => {
+    const screen = adminScreen()
+    const quiz = fixtureFest.activities.find(a => a.id === 'quiz')!
+    screen.view = {
+      ...fixtureFest,
+      activities: [...fixtureFest.activities, { ...quiz, id: 'quiz2', slots: quiz.slots.map(s => ({ ...s, id: 'quiz2-dim', activityId: 'quiz2', registrations: [], registeredCount: 0 })) }],
+    }
+    for (const id of ['quiz', 'quiz2']) {
+      activityRow(screen, id).click()
+      expect(screen.querySelector('activity-drawer')!.activityId).toBe(id)
+      drawerOf(screen).close()
+    }
   })
 
   it('has no axe violation with the drawer open', async () => {
     const screen = adminScreen()
-    byLabel(screen, 'Modifier Tournoi').click()
+    activityRow(screen, 'tournoi').click()
     const results = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })
     expect(results.violations).toEqual([])
   }, 20_000) // axe over a whole screen can exceed the 5 s default under load

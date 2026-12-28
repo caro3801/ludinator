@@ -20,6 +20,9 @@ it.each([
   // A short text to read at a glance (hours) keeps its line: on a phone its buttons go below, together.
   ['components/list.css', '.ds-list__item--line', 'flex-basis: min(100%, 11rem)'],
   ['components/list.css', '.ds-list__actions', 'flex-wrap: wrap'],
+  // Statuses under a title, in the same item: they wrap, and never widen the row.
+  ['components/list.css', '.ds-list__statuses', 'flex-wrap: wrap'],
+  ['components/list.css', '.ds-list__statuses', 'gap: var(--space-1)'],
   ['components/list.css', '.ds-list__item--open::after', 'content: ""'],
   ['components/list.css', '.ds-list__item--open::after', 'border-color: var(--color-text-muted)'],
   ['components/layout.css', '.ds-section__heading', 'flex: 1 1 5rem'],
