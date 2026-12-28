@@ -9,6 +9,6 @@ function actions(n: number): string {
 }
 
 export function connectionLabel({ connected, queueLength }: ConnectionInfo): string | null {
-  if (connected) return queueLength > 0 ? `Synchronisation — ${actions(queueLength)}` : null
-  return queueLength > 0 ? `Hors ligne — ${actions(queueLength)} en attente` : 'Hors ligne'
+  if (connected) return queueLength > 0 ? `Synchronisation : ${actions(queueLength)}` : null
+  return queueLength > 0 ? `Hors ligne : ${actions(queueLength)} en attente` : 'Hors ligne'
 }

@@ -64,7 +64,7 @@ function colourSection(): HTMLElement {
 function typographySection(): HTMLElement {
   const sizes = Object.keys(tokens.scale).filter(k => k.startsWith('font-size-'))
   const samples = sizes.map(name => {
-    const p = el('p', { textContent: `${name} — Le festival commence à 18 h` })
+    const p = el('p', { textContent: `${name} : Le festival commence à 18 h` })
     p.className = `ds-cat-${name}`
     return p
   })
@@ -454,7 +454,7 @@ function rowHeader(text: string): HTMLTableCellElement {
 }
 
 function tableSection(): HTMLElement {
-  const caption = el('caption', { id: 'ds-table-caption', textContent: 'Entrées par heure — Samedi 4 juillet' })
+  const caption = el('caption', { id: 'ds-table-caption', textContent: 'Entrées par heure, samedi 4 juillet' })
   const head = el('thead', {}, el('tr', {},
     el('th', { scope: 'col', textContent: 'Heure' }),
     numberCell('th', 'Adultes'), numberCell('th', 'Enfants'), numberCell('th', 'Total'),
@@ -540,7 +540,7 @@ function appBar(): HTMLElement {
   const nav = el('nav', {}, list)
   nav.className = 'ds-app-bar__nav ds-nav'
   nav.setAttribute('aria-label', 'Modules')
-  const offline = el('ds-status', {}, 'Hors ligne — 2 actions en attente')
+  const offline = el('ds-status', {}, 'Hors ligne : 2 actions en attente')
   offline.setAttribute('tone', 'warning')
   const live = el('div', {}, offline)
   live.setAttribute('role', 'status')
@@ -638,7 +638,7 @@ const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, 
 export function renderCatalogue(root: HTMLElement, store: ThemeStore = new LocalStorageThemeStore()): void {
   root.classList.add('ds-sections')
   root.replaceChildren(
-    el('h1', { textContent: 'Ludinator — Design system' }),
+    el('h1', { textContent: 'Ludinator : design system' }),
     themeSelector(store),
     ...SECTIONS.map(render => render()),
   )
