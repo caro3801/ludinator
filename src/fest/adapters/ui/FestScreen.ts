@@ -219,10 +219,15 @@ export class FestScreen extends HTMLElement {
     if (change === null || this.changes.isSent(change)) return
     this.changes.rejected(change)
     this.update()
+    this.toastChangeRefusal(change, null, new Error(rejection.error), true)
+  }
+
+  /** `known`: the person's name when the change was made, for a cancellation whose registration is gone. */
+  private toastChangeRefusal(change: PendingChange, known: string | null, err: unknown, waitForAction: boolean): void {
     const shown = this.registrationById(change.registrationId)
-    const personName = shown ? shown.personName : change.kind === 'update' ? change.personName : null
-    const message = changeRefusalMessage(change.kind, personName, new Error(rejection.error))
-    if (message !== null) this.toast({ message, waitForAction: true })
+    const personName = shown ? shown.personName : change.kind === 'update' ? change.personName : known
+    const message = changeRefusalMessage(change.kind, personName, err)
+    if (message !== null) this.toast(waitForAction ? { message, waitForAction } : { message })
   }
 
   private readonly onPageHide = (): void => this.deletions.commitAll()
@@ -342,11 +347,6 @@ export class FestScreen extends HTMLElement {
     drawer.open(this.openerNow())
   }
 
-  private toastRefusal(err: unknown, waitForAction: boolean): void {
-    const message = festRefusalMessage(err)
-    if (message !== null) this.toast(waitForAction ? { message, waitForAction } : { message })
-  }
-
   private register(slot: SlotRef, personName: string): string {
     const registration: PendingRegistration = { ...slot, registrationId: generateId(), personName }
     this.pending.track(registration)
@@ -364,10 +364,11 @@ export class FestScreen extends HTMLElement {
    * It waits behind an open « Annuler », unless that toast is the one it contradicts (`ownToastOpen`).
    */
   private sendChange(action: string, payload: unknown, change: PendingChange, ownToastOpen = () => false): void {
+    const known = this.registrationById(change.registrationId)?.personName ?? null
     this.changes.track(change)
     this.send(action, payload).then(
       () => { this.changes.acknowledged(change); this.update() },
-      err => { this.changes.rejected(change); this.update(); this.toastRefusal(err, !ownToastOpen()) },
+      err => { this.changes.rejected(change); this.update(); this.toastChangeRefusal(change, known, err, !ownToastOpen()) },
     )
     this.update()
   }

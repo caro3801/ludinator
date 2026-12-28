@@ -362,7 +362,7 @@ describe('wireFest › connection lost while the offline queue is replayed (real
     await vi.advanceTimersByTimeAsync(0)
     ws3.receive({ id: ws3.commands()[1].id, ok: false, error: 'Registration not found: r-noe' })
     await vi.advanceTimersByTimeAsync(0)
-    expect(toasts(screen)).toEqual(["Cet élément n'existe plus."])
+    expect(toasts(screen)).toEqual(["Noé non désinscrit·e : cet élément n'existe plus."])
   })
 
   it('a « Désinscrire » refused live is told once (by its promise), not again by the refusal report', async () => {
@@ -376,6 +376,6 @@ describe('wireFest › connection lost while the offline queue is replayed (real
     const [cancel] = ws.commands()
     ws.receive({ id: cancel.id, ok: false, error: 'Registration not found: r-noe' })
     await vi.advanceTimersByTimeAsync(0)
-    expect(toasts(screen)).toEqual(["Cet élément n'existe plus."])
+    expect(toasts(screen)).toEqual(["Noé non désinscrit·e : cet élément n'existe plus."])
   })
 })

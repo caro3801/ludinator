@@ -68,6 +68,8 @@ export function nameForm(options: NameFormOptions): NameForm {
       el('div', 'ds-notice__actions', yes, no))
     confirmSlot.replaceChildren(notice)
     question.focus()
+    // The focus only brings the text into view: its answers could stay under the bottom bar. (No scrollIntoView in jsdom.)
+    notice.scrollIntoView?.({ block: 'nearest' })
   }
 
   root.addEventListener('submit', e => {

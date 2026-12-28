@@ -104,6 +104,19 @@ describe('nameForm', () => {
     expect(document.activeElement).toBe(form.input)
   })
 
+  it('brings the whole question into view, its answers included, not only the focused text', () => {
+    const scrolled: Array<[Element, unknown]> = []
+    Element.prototype.scrollIntoView = function (options) { scrolled.push([this, options]) } // none in jsdom
+    try {
+      const { form } = mount({ duplicateOf: () => 'Léa' })
+      type(form.input, 'lea')
+      submit()
+      expect(scrolled).toEqual([[button('Inscrire quand même').closest('.ds-notice'), { block: 'nearest' }]])
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    }
+  })
+
   it('« Annuler » on the question sends nothing and keeps the typed name', () => {
     const { form, onSubmit } = mount({ duplicateOf: () => 'Léa' })
     type(form.input, 'lea')

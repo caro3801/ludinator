@@ -295,7 +295,21 @@ describe('FestScreen › Programme', () => {
     screen.querySelector<HTMLInputElement>('fest-programme form input')!.value = 'Thomas'
     byText(screen, 'Enregistrer')!.click()
     await flush()
-    expect(screen.toast).toHaveBeenCalledWith({ message: "Cet élément n'existe plus.", waitForAction: true })
+    expect(screen.toast).toHaveBeenCalledWith({ message: "Tom non corrigé·e : cet élément n'existe plus.", waitForAction: true })
+  })
+
+  it('a refused change whose registration is gone meanwhile still names the person', async () => {
+    const without = (id: string): FestView => ({ ...fixtureFest, activities: fixtureFest.activities.map(a => ({
+      ...a, slots: a.slots.map(s => ({ ...s, registrations: s.registrations.filter(r => r.id !== id) })) })) })
+    const screen = mount()
+    let refuse!: (err: Error) => void
+    screen.send = vi.fn(() => new Promise((_, reject) => { refuse = reject }))
+    byLabel(screen, 'Désinscrire Noé').click()
+    toastMock(screen).mockClear()
+    screen.view = without('r-noe')
+    refuse(new Error('Registration not found'))
+    await flush()
+    expect(toastMock(screen).mock.calls.map(c => c[0].message)).toEqual(["Noé non désinscrit·e : cet élément n'existe plus."])
   })
 
   describe('cancellations and corrections not sent yet', () => {
@@ -398,7 +412,7 @@ describe('FestScreen › Programme', () => {
       await flush()
       expect(noeRow(screen)!.textContent).not.toContain('à envoyer')
       expect(byLabel(screen, 'Désinscrire Noé').hasAttribute('aria-disabled')).toBe(false)
-      expect(screen.toast).toHaveBeenCalledWith({ message: "Cet élément n'existe plus." })
+      expect(screen.toast).toHaveBeenCalledWith({ message: "Noé non désinscrit·e : cet élément n'existe plus." })
     })
 
     it('a cancellation found in the queue (after a reload) stays marked until the next state, even once the queue no longer has it', () => {
@@ -450,7 +464,7 @@ describe('FestScreen › Programme', () => {
       screen.changeRefused({ action: 'CancelRegistration', error: 'Registration not found: r-noe', payload })
       refuse(new Error('Registration not found: r-noe'))
       await flush()
-      expect(toastMock(screen).mock.calls.map(c => c[0])).toEqual([{ message: "Cet élément n'existe plus." }])
+      expect(toastMock(screen).mock.calls.map(c => c[0])).toEqual([{ message: "Noé non désinscrit·e : cet élément n'existe plus." }])
       expect(noeRow(screen)!.textContent).not.toContain('à envoyer')
     })
 
@@ -737,7 +751,7 @@ describe('FestScreen › late messages wait behind an open « Annuler »', () =>
     expect(message()).toBe('Créneau supprimé')
     byText(document.querySelector('.ds-toast')!, 'Annuler')!.click()
     expect(sendMock(screen).mock.calls.map(c => c[0])).toEqual(['UpdateRegistration'])
-    expect(message()).toBe("Cet élément n'existe plus.")
+    expect(message()).toBe("Tom non corrigé·e : cet élément n'existe plus.")
   })
 
   it('a cancellation sent before the deletion is refused', async () => {
@@ -749,7 +763,7 @@ describe('FestScreen › late messages wait behind an open « Annuler »', () =>
     expect(message()).toBe('Créneau supprimé')
     byText(document.querySelector('.ds-toast')!, 'Annuler')!.click()
     expect(sendMock(screen).mock.calls.map(c => c[0])).toEqual(['CancelRegistration'])
-    expect(message()).toBe("Cet élément n'existe plus.")
+    expect(message()).toBe("Noé non désinscrit·e : cet élément n'existe plus.")
   })
 
   it('but the refusal of a cancellation takes the place of its own « Noé désinscrit·e », no longer true', async () => {
@@ -758,7 +772,7 @@ describe('FestScreen › late messages wait behind an open « Annuler »', () =>
     byLabel(screen, 'Désinscrire Noé').click()
     expect(message()).toBe('Noé désinscrit·e')
     await flush()
-    expect(message()).toBe("Cet élément n'existe plus.")
+    expect(message()).toBe("Noé non désinscrit·e : cet élément n'existe plus.")
   })
 })
 
