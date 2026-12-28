@@ -13,6 +13,12 @@ it.each([
 it.each([
   ['base.css', 'h1, h2, h3', 'overflow-wrap: anywhere'],
   ['components/segmented.css', 'ds-segmented', 'flex-wrap: wrap'],
+  ['components/chip.css', '.ds-chips--joined', 'gap: var(--border-width)'],
+  ['components/layout.css', '.ds-toolbar__search', 'flex: 1 1 16rem'],
+  ['components/layout.css', '.ds-toolbar__search', 'min-inline-size: 0'],
+  ['components/search.css', '.ds-search', 'min-inline-size: 0'],
+  ['components/search.css', '.ds-search > .ds-field__input', 'min-inline-size: 0'],
+  ['components/menu.css', '.ds-menu__item', 'overflow-wrap: anywhere'],
   ['components/list.css', '.ds-list > li', 'flex-wrap: wrap'],
   ['components/list.css', '.ds-list__item', 'flex: 1 1 5rem'],
   ['components/list.css', '.ds-list__item', 'min-inline-size: 0'],

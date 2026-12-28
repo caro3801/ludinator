@@ -1,0 +1,17 @@
+/* Search field with its icon inside: the hint text says what to look for, `aria-label` names the field. */
+.ds-search { position: relative; display: flex; flex: 1 1 auto; min-inline-size: 0; }
+.ds-search > ds-icon {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--space-3);
+  align-items: center;
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+.ds-search > .ds-field__input {
+  flex: 1 1 auto;
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding-inline-start: calc(var(--space-6) + var(--space-2));
+}
+.ds-search > .ds-field__input::placeholder { color: var(--color-text-muted); opacity: 1; }

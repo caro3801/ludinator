@@ -241,26 +241,51 @@ describe('catalogue', () => {
     expect(media).toMatch(/select\.ds-field__input\s*\{[^}]*background-image: none/)
   })
 
-  it('has a Puce de filtre section: a pressed chip with a check icon, an unpressed one without, a warning chip, in a named group', () => {
+  it('has a Puce de filtre section: joined days, and a warning chip with its count, off and on, without icons', () => {
     mount()
     expect(document.getElementById('ds-chips')?.textContent).toBe('Puce de filtre')
-    const group = document.querySelector('.ds-chips[role="group"]')!
-    expect(group.getAttribute('aria-label')).toBeTruthy()
-    const chips = [...group.querySelectorAll<HTMLButtonElement>('button.ds-chip')]
-    expect(chips.length).toBeGreaterThanOrEqual(3)
-    for (const c of chips) {
-      expect(c.type).toBe('button')
-      expect(['true', 'false']).toContain(c.getAttribute('aria-pressed'))
-      const hasCheck = c.querySelector('ds-icon[name="check"]') !== null
-      expect(hasCheck).toBe(c.getAttribute('aria-pressed') === 'true')
+    const s = document.querySelector('section[aria-labelledby="ds-chips"]')!
+    const days = s.querySelector('.ds-chips.ds-chips--joined[role="group"][aria-label="Jours"]')!
+    const pressed = (root: ParentNode) => [...root.querySelectorAll<HTMLButtonElement>('button.ds-chip')].map(c => c.getAttribute('aria-pressed'))
+    expect(pressed(days)).toEqual(['false', 'true', 'false'])
+    const todo = s.querySelector('.ds-chips[role="group"][aria-label="Filtres"]')!
+    expect(pressed(todo)).toEqual(['false', 'true'])
+    for (const c of todo.querySelectorAll('.ds-chip--warning')) {
+      expect(c.querySelector('.ds-chip__count')!.textContent).toBe('3')
+      expect(c.textContent).toBe('À compléter 3')
     }
-    expect(chips.some(c => c.getAttribute('aria-pressed') === 'true')).toBe(true)
-    expect(chips.some(c => c.getAttribute('aria-pressed') === 'false')).toBe(true)
-    // The warning variant: unpressed shows the warning icon, pressed shows the check like any chip.
-    expect(group.querySelector('.ds-chip.ds-chip--warning[aria-pressed="false"] ds-icon[name="warning"]')).not.toBeNull()
-    const pressedWarning = group.querySelector('.ds-chip.ds-chip--warning[aria-pressed="true"]')
-    expect(pressedWarning?.querySelector('ds-icon[name="check"]')).not.toBeNull()
-    expect(pressedWarning?.querySelector('ds-icon[name="warning"]')).toBeNull()
+    for (const c of s.querySelectorAll<HTMLButtonElement>('.ds-chip')) expect(c.type).toBe('button')
+    expect(s.querySelector('.ds-chip ds-icon')).toBeNull()
+  })
+
+  it('has a Menu section: one with the first choice, one with another, marked active', () => {
+    mount()
+    expect(document.getElementById('ds-menus')?.textContent).toBe('Menu')
+    const menus = [...document.querySelectorAll('section[aria-labelledby="ds-menus"] ds-menu')]
+    expect(menus.map(m => m.hasAttribute('data-active'))).toEqual([false, true])
+    for (const m of menus) expect(m.querySelector('button')!.getAttribute('aria-label')).toMatch(/^Trier par : /)
+  })
+
+  it('menu.css: square button, bar when active, list over the page that never gets wider than the screen', () => {
+    const css = readFileSync('src/design-system/components/menu.css', 'utf8')
+    expect(css).toMatch(ruleSetting('.ds-menu__button', 'min-inline-size:\\s*var\\(--target-min\\)'))
+    expect(css).toMatch(ruleSetting('.ds-menu__button', 'min-block-size:\\s*var\\(--target-min\\)'))
+    expect(css).toMatch(ruleSetting('ds-menu[data-active] > .ds-menu__button', 'linear-gradient'))
+    expect(css).toMatch(ruleSetting('.ds-menu__panel', 'z-index:\\s*var\\(--z-overlay\\)'))
+    expect(css).toMatch(ruleSetting('.ds-menu__panel', 'inset-inline-end:\\s*0'))
+    expect(css).toMatch(ruleSetting('.ds-menu__panel', 'max-inline-size:\\s*calc\\(100vw - 2 \\* var\\(--space-4\\)\\)'))
+    expect(css).toMatch(ruleSetting('.ds-menu__item', 'min-block-size:\\s*var\\(--target-min\\)'))
+    expect(css).toMatch(ruleSetting('.ds-menu__item[aria-checked="true"]', 'font-weight:\\s*var\\(--font-weight-bold\\)'))
+    expect(cssBlock(css, '@media (forced-colors: active)')).toMatch(/ds-menu\[data-active\] > \.ds-menu__button\s*\{[^}]*border-block-end/)
+    expect(readFileSync('src/design-system/index.css', 'utf8')).toContain('./components/menu.css')
+  })
+
+  it('search.css: the icon sits in the field and lets clicks through, the hint text is readable', () => {
+    const css = readFileSync('src/design-system/components/search.css', 'utf8')
+    expect(css).toMatch(ruleSetting('.ds-search > ds-icon', 'pointer-events:\\s*none'))
+    expect(css).toMatch(ruleSetting('.ds-search > .ds-field__input::placeholder', 'color:\\s*var\\(--color-text-muted\\)'))
+    expect(css).toMatch(ruleSetting('.ds-search > .ds-field__input::placeholder', 'opacity:\\s*1'))
+    expect(readFileSync('src/design-system/index.css', 'utf8')).toContain('./components/search.css')
   })
 
   it('has a Section repliable section: details > summary with a chevron icon', () => {
@@ -281,15 +306,19 @@ describe('catalogue', () => {
     expect(area.closest('.ds-field')?.querySelector('.ds-field__error[aria-live]')).not.toBeNull()
   })
 
-  it('chip.css: 44px target, bold pressed state, warning variant, focus-free of literals, imported by index.css', () => {
+  it('chip.css: 44px target, pressed told by weight and a bar as well as colour, warning variant, imported by index.css', () => {
     const css = readFileSync('src/design-system/components/chip.css', 'utf8')
     expect(css).toMatch(ruleSetting('.ds-chip', 'min-block-size:\\s*var\\(--target-min\\)'))
-    expect(css).toMatch(ruleSetting('.ds-chip[aria-pressed="true"]', 'font-weight:\\s*var\\(--font-weight-bold\\)'))
-    // Pressed is unmistakable: a filled accent chip (like the selected segmented option), whatever the variant.
-    expect(css).toMatch(ruleSetting('.ds-chip[aria-pressed="true"]', 'background:\\s*var\\(--color-accent\\);'))
-    expect(css).toMatch(ruleSetting('.ds-chip[aria-pressed="true"]', 'color:\\s*var\\(--color-on-accent\\)'))
-    expect(css).toMatch(ruleSetting('.ds-chip[aria-pressed="true"]', 'border-color:\\s*var\\(--color-accent\\)'))
-    expect(css).toContain('.ds-chip--warning')
+    const pressed = '.ds-chip[aria-pressed="true"]'
+    expect(css).toMatch(ruleSetting(pressed, 'font-weight:\\s*var\\(--font-weight-bold\\)'))
+    expect(css).toMatch(ruleSetting(pressed, 'color:\\s*var\\(--color-accent-subtle-text\\)'))
+    expect(css).toMatch(ruleSetting(pressed, 'background-color:\\s*var\\(--color-accent-subtle\\)'))
+    expect(css).toMatch(ruleSetting(pressed, 'background-image:\\s*linear-gradient'))
+    const todo = '.ds-chip--warning[aria-pressed="true"]'
+    expect(css).toMatch(ruleSetting(todo, 'background-color:\\s*var\\(--color-warning-bg\\)'))
+    expect(css).toMatch(ruleSetting(todo, 'color:\\s*var\\(--color-warning-text\\)'))
+    expect(cssBlock(css, '@media (forced-colors: active)')).toMatch(/\.ds-chip\[aria-pressed="true"\]\s*\{[^}]*border-block-end/)
+    expect(css).toMatch(/:root\[data-theme="contrast"\] \.ds-chip\[aria-pressed="true"\] \{ text-decoration: underline; \}/)
     expect(css).toMatch(ruleSetting('.ds-chips', 'flex-wrap:\\s*wrap'))
     expect(readFileSync('src/design-system/index.css', 'utf8')).toContain('./components/chip.css')
   })
@@ -469,7 +498,8 @@ describe('catalogue', () => {
     for (const selector of [
       '.ds-section > .ds-section__header > .ds-section__heading > h3', '.ds-section__heading > .ds-section__meta',
       '.ds-section__heading > h3 > .ds-section__count',
-      '.ds-section__heading + .ds-section__actions button', '.ds-toolbar select',
+      '.ds-section__heading + .ds-section__actions button', '.ds-toolbar > .ds-chips--joined',
+      '.ds-toolbar > .ds-toolbar__search > .ds-search > ds-icon[name="search"] + input[type="search"]', '.ds-toolbar__search > .ds-search + ds-menu',
       '.ds-section > .ds-list', '.ds-stack', '.ds-actions', '.ds-field > .ds-field__row > button',
     ]) expect(s.querySelector(selector), selector).not.toBeNull()
   })

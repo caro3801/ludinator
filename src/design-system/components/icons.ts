@@ -16,12 +16,14 @@ import wifiSlash from '@phosphor-icons/core/assets/regular/wifi-slash.svg?raw'
 import info from '@phosphor-icons/core/assets/regular/info.svg?raw'
 import discord from '@phosphor-icons/core/assets/regular/discord-logo.svg?raw'
 import google from '@phosphor-icons/core/assets/regular/google-logo.svg?raw'
+import search from '@phosphor-icons/core/assets/regular/magnifying-glass.svg?raw'
+import sort from '@phosphor-icons/core/assets/regular/arrows-down-up.svg?raw'
 
 export type IconName =
   | 'plus' | 'minus' | 'close' | 'edit' | 'trash' | 'copy'
   | 'check' | 'warning' | 'user' | 'chevron-down' | 'undo'
   | 'users' | 'ticket' | 'user-circle' | 'wifi-slash' | 'info'
-  | 'discord' | 'google'
+  | 'discord' | 'google' | 'search' | 'sort'
 
 export const ICONS: Readonly<Record<IconName, string>> = {
   plus,
@@ -42,6 +44,8 @@ export const ICONS: Readonly<Record<IconName, string>> = {
   info,
   discord,
   google,
+  search,
+  sort,
 }
 
 export function isIconName(name: string): name is IconName {
