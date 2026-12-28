@@ -1,10 +1,7 @@
+export { shortDay as shortDayLabel } from '../../../shared/edition/shortDay'
+
 export function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1)
-}
-
-/** 'samedi' -> 'Sam'; unknown names: first three letters, first capitalised. */
-export function shortDayLabel(day: string): string {
-  return capitalize(day.slice(0, 3).toLowerCase())
 }
 
 /** 2 -> '2 h', 6.5 -> '6 h 30', 0 -> '0 h'; minutes rounded to the minute. */
