@@ -198,6 +198,19 @@ describe('<entry-counter>', () => {
     expect(figure(counter, 'Total')).toBe('15')
   })
 
+  it('while loading, deleting the only entry « à envoyer » moves the focus to the form, not to <body>', () => {
+    const queue: QueuedEntryCommand[] = [
+      { module: 'fest', action: 'RecordEntry', payload: { entryId: 'q-1', adults: 1, children: 0, recordedAt: NOW } },
+    ]
+    const { counter } = mount([], queue)
+    counter.loading = true
+    const remove = byLabel(counter, 'Supprimer la saisie de 15:00 · 1 adulte')
+    remove.focus()
+    remove.click()
+    expect(counter.querySelector<HTMLElement>('section')!.hidden).toBe(true)
+    expect(document.activeElement).toBe(byLabel(form(counter), 'Augmenter Adultes'))
+  })
+
   it('re-reads the queue on refresh()', () => {
     const queue: QueuedEntryCommand[] = []
     const { counter } = mount(fixtureEntries, queue)

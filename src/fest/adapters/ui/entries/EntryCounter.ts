@@ -168,8 +168,11 @@ export class EntryCounter extends HTMLElement {
       ...([['Total', view.total], ['Adultes', view.adults], ['Enfants', view.children]] as const).map(([label, value]) =>
         el('div', 'ds-figures__item', el('dt', 'ds-figures__label', label), el('dd', 'ds-figures__value', String(value)))))
     this.figures.hidden = this.isLoading
+    const hadFocus = this.latest.contains(document.activeElement)
     this.latestSection.hidden = this.isLoading && view.latest.length === 0
     this.renderLatest(view.latest)
+    // Nothing left to focus in a hidden section: the form takes the focus, as after recording an entry.
+    if (hadFocus && this.latestSection.hidden) increase(this.adultsStepper)?.focus()
   }
 
   private renderLatest(latest: readonly LatestEntry[]): void {
