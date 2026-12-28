@@ -616,7 +616,9 @@ export class PostDrawer extends HTMLElement {
     })
     // Short, as in « Postes »: beside two buttons, a phone would cut the full day; the buttons' names keep it.
     const text = `${shortDayLabel(slot.window.day)} ${slot.window.startTime}–${slot.window.endTime}`
-    return el('li', undefined, el('div', 'ds-list__item', el('span', 'ds-list__title', text)), ...(this.noFestivalDays ? [] : [edit]), del)
+    return el('li', undefined,
+      el('div', 'ds-list__item ds-list__item--line', el('span', 'ds-list__title', text)),
+      el('div', 'ds-list__actions', ...(this.noFestivalDays ? [] : [edit]), del))
   }
 
   // --- copy ---------------------------------------------------------------------------------

@@ -133,6 +133,12 @@ describe('PostDrawer', () => {
     expect(items.some(t => t?.startsWith('Sam 18:00–20:00'))).toBe(true)
   })
 
+  it('keeps the hours of a slot on one line, its two buttons together', () => {
+    const row = button(mount('bar').drawer, 'Modifier').closest('li')!
+    expect([...row.children].map(c => c.className)).toEqual(['ds-list__item ds-list__item--line', 'ds-list__actions'])
+    expect([...row.lastElementChild!.children].map(b => b.textContent)).toEqual(['Modifier', 'Supprimer'])
+  })
+
   it('sends UpdatePostLocation on blur when the location changed, nothing if unchanged', () => {
     const { drawer, send } = mount('bar')
     const lieu = input(drawer, 'Lieu')

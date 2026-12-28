@@ -41,6 +41,8 @@
 }
 /* A field needs room for its text: on a phone the action wraps under it. */
 .ds-list__item:has(> .ds-field) { flex-basis: min(100%, 16rem); }
+/* A short text to read at a glance (a day and its hours) keeps its line: on a phone the actions go below, together. */
+.ds-list__item--line { flex-basis: min(100%, 11rem); }
 .ds-list__item > ds-status { align-self: flex-start; }
 .ds-list > li:has(> :is(.ds-button, .ds-list__actions, .ds-stack)) > .ds-list__item { padding-block: 0; padding-inline-start: var(--space-2); }
 /* A row that is only one item or « + » button: it fills the row, so its hover background reaches the

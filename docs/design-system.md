@@ -209,6 +209,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 - a11y : l'élément principal est un vrai bouton/lien (ou un `<div>` pour une ligne statique, sans rôle ni focus) ; chaque action icône nomme l'élément concerné.
 
 - **Ligne qui ouvre** : `.ds-list__item--open`, sur un `button` ou un `a` `.ds-list__item` qui ouvre une fiche, un panneau ou une page : un chevron dessiné en CSS (`--color-text-muted`), sans texte, donc rien n'est lu. Jamais sur une ligne statique, ni sur une ligne dont le toucher agit tout de suite (ex. affecter une personne) : le chevron tromperait.
+- **Texte court sur une ligne** : `.ds-list__item--line`, pour un texte lu d'un coup d'œil (« Sam 18:00–20:00 ») : il garde 11rem, et sur un téléphone les actions passent dessous, ensemble (dans `.ds-list__actions`).
 - **Ligne avec action** (`.ds-button` ou `.ds-list__actions` directement dans le `<li>`, ou formulaire en `.ds-stack`) : la ligne porte 8 px (`--space-2`) sur ses quatre côtés, dans les deux thèmes ; le texte n'ajoute pas les siens en haut et en bas. Une action qui passe à la ligne s'aligne à la fin. Une ligne sans action garde sa hauteur et son survol pleine largeur.
 - **Champ dans une ligne** : un `.ds-list__item` qui contient un `.ds-field` demande 16rem ; sur téléphone, l'action passe dessous. Un `ds-status` y garde sa largeur naturelle.
 - **Texte agrandi** : la ligne et ses actions passent à la ligne quand la place manque.
