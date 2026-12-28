@@ -1,6 +1,6 @@
 import '../../../../design-system/components/DsBarChart'
 import type { DsBarChart } from '../../../../design-system/components/DsBarChart'
-import { el, icon } from '../../../../shared/ui/dom'
+import { el } from '../../../../shared/ui/dom'
 import { guardedButton, replaceKeepingFocus } from '../../../../shared/ui/guardedButton'
 import { CURRENT_EDITION } from '../../../../shared/edition'
 import type { FestView } from '../../../application/programme/FestView'
@@ -51,7 +51,7 @@ export class AttendanceView extends HTMLElement {
   private renderedChips = ''
   private built = false
 
-  private readonly chipGroup = el('div', 'ds-chips')
+  private readonly chipGroup = el('div', 'ds-chips ds-chips--joined')
   private readonly content = el('div', 'ds-stack')
   private readonly chart = el('ds-bar-chart') as DsBarChart
   private readonly caption = el('caption')
@@ -136,7 +136,7 @@ export class AttendanceView extends HTMLElement {
       const pressed = day.date === this.selected
       chip.setAttribute('aria-pressed', String(pressed))
       // « (hors festival) » is read in the name, after the visible label (WCAG 2.5.3): no aria-label.
-      chip.replaceChildren(...(pressed ? [icon('check')] : []), shortDayLabel(day.date),
+      chip.replaceChildren(shortDayLabel(day.date),
         ...(day.festival ? [] : [' ', el('span', 'ds-visually-hidden', '(hors festival)')]))
     })
   }
