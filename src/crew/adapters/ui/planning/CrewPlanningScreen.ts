@@ -100,6 +100,8 @@ export class CrewPlanningScreen extends HTMLElement {
   private addPost?: HTMLButtonElement
   private addVolunteers?: HTMLButtonElement
   private vuePane?: HTMLElement
+  /** The toolbar and the view under it. */
+  private vueBody?: HTMLElement
   private drawer?: DsDrawer
   private postDrawer?: PostDrawer
   private assignDrawer?: AssignDrawer
@@ -267,7 +269,8 @@ export class CrewPlanningScreen extends HTMLElement {
     addVolunteers.addEventListener('click', () => this.openAddVolunteers())
     this.addVolunteers = addVolunteers
     const header = el('div', 'ds-section__header', el('div', 'ds-section__heading', title), el('div', 'ds-section__actions', add, addVolunteers))
-    const section = el('section', 'ds-section', header, this.countStatus, bar, vuePane)
+    this.vueBody = el('div', 'ds-stack', bar, vuePane)
+    const section = el('section', 'ds-section', header, this.countStatus, this.vueBody)
     section.setAttribute('aria-labelledby', title.id)
     section.addEventListener(CLEAR_FILTERS, () => this.clearFilters())
     // From « + Nouveau poste » (header) and each « Modifier » (posts list).
@@ -351,6 +354,8 @@ export class CrewPlanningScreen extends HTMLElement {
     if (!this.vuePane || !this.postsList || !this.volunteersList || !this.derouleView || !this.bar) return
     this.vuePane.replaceChildren(
       this.vue === 'posts' ? this.postsList : this.vue === 'volunteers' ? this.volunteersList : this.derouleView)
+    // A list sits close to its toolbar; the posts start with a title, which would look like part of the toolbar.
+    this.vueBody?.classList.toggle('ds-stack--tight', this.vue !== 'posts')
     this.bar.setState({ vue: this.vue, sort: this.sort })
     this.syncVueHeader(this.currentView && withoutPending(this.currentView, this.deletions))
     // The count said for the previous view is not true of this one; emptying the region announces nothing.

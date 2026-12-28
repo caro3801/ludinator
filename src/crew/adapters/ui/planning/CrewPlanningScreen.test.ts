@@ -311,9 +311,19 @@ describe('CrewPlanningScreen', () => {
     expect(posts[2]!.querySelector('.ds-list')!.textContent).toBe('Aucun créneau')
   })
 
+  it('leaves 1rem between the toolbar and the posts, 0.5rem before the other views', () => {
+    const { screen } = mount()
+    const block = () => screen.querySelector('planning-filters-bar')!.parentElement!.className
+    expect(block()).toBe('ds-stack')
+    for (const [vue, expected] of [['volunteers', 'ds-stack ds-stack--tight'], ['deroule', 'ds-stack ds-stack--tight'], ['posts', 'ds-stack']] as const) {
+      showVue(screen, vue)
+      expect([vue, block()]).toEqual([vue, expected])
+    }
+  })
+
   it('puts the title and « + Nouveau poste » above the toolbar, the toolbar right above the posts', () => {
     const { screen } = mount()
-    const section = screen.querySelector('planning-filters-bar')!.parentElement!
+    const section = screen.querySelector('planning-filters-bar')!.closest('section')!
     expect(section.matches('section.ds-section')).toBe(true)
     expect(document.getElementById(section.getAttribute('aria-labelledby')!)!.tagName).toBe('H2')
     expect(section.querySelector(':scope > .ds-section__header > .ds-section__heading > h2')!.textContent).toMatch(/^Postes/)
@@ -327,7 +337,7 @@ describe('CrewPlanningScreen', () => {
   it('titles the section after the view, with one action at a time, on the same nodes', () => {
     const { screen } = mount()
     const bar = screen.querySelector('planning-filters-bar')!
-    const title = bar.parentElement!.querySelector('h2')!
+    const title = bar.closest('section')!.querySelector('h2')!
     const add = button(screen, '+ Nouveau poste')
     const addVolunteers = button(screen, '+ Ajouter des bénévoles')
     const seen = (['posts', 'volunteers', 'deroule', 'posts'] as const).map(vue => {

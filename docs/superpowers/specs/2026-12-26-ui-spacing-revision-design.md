@@ -15,7 +15,7 @@ Cause relevée dans le code : l'espacement **à l'intérieur** des briques suit 
    - 24 px (`--space-5`) entre deux sous-sections d'une même section (les postes dans « Postes », comme sur la maquette B) ;
    - 8 px (`--space-2`) entre le titre d'une section et son contenu ;
    - 16 px (`--space-4`) entre deux briques d'une même section ;
-   - 8 px entre une barre d'outils (recherche, tri, filtres) et la liste qu'elle commande, pour qu'elles forment un seul bloc.
+   - 8 px entre une barre d'outils (recherche, tri, filtres) et la liste qu'elle commande, pour qu'elles forment un seul bloc ; 16 px (1rem) dans « Postes », où la barre est suivie d'un titre de poste (décision de l'utilisatrice, 2026-12-28).
    Les briques ne portent plus de marge externe : c'est le conteneur (section, pile) qui espace ce qu'il contient.
 2. **Des sections partout** : une page est faite de sections ; chaque section a un en-tête (titre + éventuelle action à droite) puis son contenu.
 3. **Postes : piste B (choisie)**. Le nom du poste sort de la liste et devient l'en-tête d'une section (titre + résumé, ex. « min 2 · 1 à compléter ») ; la liste ne contient que ses créneaux.

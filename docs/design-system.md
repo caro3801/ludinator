@@ -79,7 +79,7 @@ L'espace entre les blocs vient du `gap` du conteneur, jamais d'une marge posée 
 
 - 32 px (`--space-6`) entre deux sections ;
 - 24 px (`--space-5`) entre deux sous-sections ;
-- 8 px (`--space-2`) entre un titre et son contenu, et entre une barre d'outils et sa liste ;
+- 8 px (`--space-2`) entre un titre et son contenu, et entre une barre d'outils et sa liste ; 16 px (`ds-stack`) quand elle est suivie de blocs titrés (les postes) ;
 - 16 px (`--space-4`) entre deux briques d'une section.
 
 | Classe | Rôle | Règles |
@@ -264,7 +264,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 - Markup : un seul `<ds-toaster>` par page ; `toaster.show({ message, actionLabel?, onAction?, durationMs?, onClose?, waitForAction? })`.
 - **Dans l'app** : `<app-shell>` porte le `<ds-toaster>` de la page (il annonce notamment « Action refusée » via `shell.notifyRejected()`) ; un écran n'en ajoute pas un second et passe par `shell.notify(message)` (ex. « Crew réinitialisé »).
 - **Durée (WCAG 2.2.1)** : un toast **avec action** (« Annuler ») ne disparaît **jamais** tout seul ; il reste jusqu'à ce que l'action soit utilisée, qu'il soit fermé (bouton « Fermer » ou Échap quand le focus est dans le toast) ou remplacé par un autre `show()`. Un toast **sans action** disparaît après `durationMs` (5 s par défaut), minuterie en pause au survol et au focus.
-- **Remplacement (par défaut)** : chaque `show()` remplace aussitôt le toast affiché (`onClose('replaced')`), même un toast avec « Annuler » : un retour immédiat (« Action refusée ») doit se voir tout de suite. Le catalogue le montre (« Afficher un message (démo) » pendant « Supprimer le poste (démo) »).
+- **Remplacement (par défaut)** : chaque `show()` remplace aussitôt le toast affiché (`onClose('replaced')`), même un toast avec « Annuler » : un retour immédiat (« Crew réinitialisé ») doit se voir tout de suite. « Action refusée » fait exception : il attend (`AppShell.notifyRejected`). Le catalogue le montre (« Afficher un message (démo) » pendant « Supprimer le poste (démo) »).
 - **Attente (opt-in, `waitForAction: true`)** : si un toast avec action (sans `waitForAction`) est ouvert, le nouveau ne le remplace pas (l'« Annuler » serait perdu et une suppression différée partirait sur `'replaced'`) : il attend sa fermeture. **Aucun toast en attente n'est perdu** : ils s'affichent l'un après l'autre, dans l'ordre, et un nouveau passe derrière ceux qui attendent encore. Trois usages :
   - un message **sans action** qui arrive **plus tard, de façon asynchrone** (ex. refus d'un `RecordEntry` mis en file, `tellEntryRefusal` dans `src/fest/wireFest.ts` ; refus d'une suppression différée, `PendingDeletions`, qui nomme l'élément : « Poste « Bar » non supprimé : … », car il peut s'afficher juste après le toast d'un autre) ;
   - un **accusé de réception avec sa propre action** (« Léa ajouté·e » + « Voir la fiche », « Tom affecté·e » + « Annuler »). Une fois à l'écran, si rien n'attend, il laisse sa place au toast suivant, accusé ou message (`onClose('replaced')`). Une **suppression différée** ne met donc jamais `waitForAction` : son « Annuler » serait remplacé ;
