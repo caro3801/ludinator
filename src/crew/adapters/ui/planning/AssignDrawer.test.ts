@@ -53,7 +53,7 @@ describe('AssignDrawer', () => {
     const [there, available, unavailable] = [...drawer.children]
     expect(drawer.children).toHaveLength(3)
     expect(there!.classList.contains('ds-stack')).toBe(true)
-    expect(there!.textContent).toContain('déjà là : Léa')
+    expect(there!.textContent).toContain('Déjà là : Léa')
     expect(there!.contains(button(drawer, 'Retirer Léa'))).toBe(true)
     expect([...drawer.querySelectorAll('section.ds-section')]).toEqual([available])
     const title = available!.querySelector(`#${available!.getAttribute('aria-labelledby')}`)!
@@ -79,14 +79,14 @@ describe('AssignDrawer', () => {
     drawer.addEventListener(HEADING_CHANGE, e => heading((e as CustomEvent).detail.heading))
     drawer.view = fixtureA
     expect(heading).toHaveBeenCalledWith('Affecter : Bar 18:00–20:00')
-    expect(drawer.textContent).toContain('Samedi déjà là : Léa il manque 2')
+    expect(drawer.textContent).toContain('Samedi, il manque 2. Déjà là : Léa')
   })
 
   it('says il manque 3 when nobody is there, and complet at the minimum', () => {
     const { drawer } = mount({ ...fixtureA, schedule: { ...fixtureA.schedule!, assignments: [] } })
-    expect(drawer.textContent).toContain('Samedi il manque 3')
+    expect(drawer.textContent).toContain('Samedi, il manque 3')
     drawer.view = withAssignments(['tom', SLOT], ['ines', SLOT])
-    expect(drawer.textContent).toContain('Samedi déjà là : Léa, Tom, Inès complet')
+    expect(drawer.textContent).toContain('Samedi, complet. Déjà là : Léa, Tom, Inès')
   })
 
   it('marks no row as opening something: touching a name assigns the person', () => {

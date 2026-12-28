@@ -108,9 +108,9 @@ describe('VolunteerDrawer', () => {
   it('lists the slots sorted by day then time, with total', () => {
     const { drawer } = mount('karim')
     const items = [...drawer.querySelectorAll('[data-list="slots"] li')].map(li => [
-      li.querySelector('.ds-list__title')!.textContent, li.querySelector('button')!.textContent,
+      [...li.querySelectorAll('.ds-list__title.ds-parts > *')].map(p => p.textContent), li.querySelector('button')!.textContent,
     ])
-    expect(items).toEqual([['vendredi Cuisine 08:00–10:00', 'Retirer'], ['samedi Cuisine 09:30–14:00', 'Retirer']])
+    expect(items).toEqual([[['Vendredi', 'Cuisine', '08:00–10:00'], 'Retirer'], [['Samedi', 'Cuisine', '09:30–14:00'], 'Retirer']])
     expect(drawer.textContent).toContain('6 h 30')
   })
 

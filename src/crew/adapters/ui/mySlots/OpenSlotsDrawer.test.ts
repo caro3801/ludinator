@@ -30,6 +30,12 @@ describe('OpenSlotsDrawer', () => {
     expect(d.textContent).toBe('Tous les créneaux sont complets.')
   })
 
+  it('tells the post and its hours apart by the gap', () => {
+    const d = mount()
+    d.slots = [slot('a', 'samedi')]
+    expect([...d.querySelectorAll('.ds-list__title.ds-parts > *')].map(p => p.textContent)).toEqual(['Accueil', '19:00–21:00'])
+  })
+
   it('groups by day and takes a slot', () => {
     const d = mount()
     const taken: string[] = []

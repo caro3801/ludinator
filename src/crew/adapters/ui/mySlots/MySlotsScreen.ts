@@ -6,7 +6,7 @@ import { presenceSummary } from '../../../application/planning/volunteersView'
 import { mySlots, myVolunteerId, type MySlotRow } from '../../../application/mySlots/mySlots'
 import { openSlots, changeCandidates } from '../../../application/mySlots/openSlots'
 import { mySlotsErrorMessage } from '../../../application/mySlots/mySlotsErrors'
-import { el, icon, section } from '../../../../shared/ui/dom'
+import { el, icon, parts, section } from '../../../../shared/ui/dom'
 import { PresenceEditor } from '../planning/PresenceEditor'
 import '../planning/PresenceEditor'
 import '../../../../design-system/components/DsDrawer'
@@ -20,8 +20,15 @@ import { guardedButton } from '../../../../shared/ui/guardedButton'
 const REFRESH_MS = 60_000
 let nextScreenId = 0
 
-function windowText(row: { postName: string; startTime: string; endTime: string }): string {
+interface SlotWindow { postName: string; startTime: string; endTime: string }
+
+/** For a sentence or an accessible name; on screen, `windowFacts`. */
+function windowText(row: SlotWindow): string {
   return `${row.postName} ${row.startTime}–${row.endTime}`
+}
+
+function windowFacts(className: string, row: SlotWindow): HTMLElement {
+  return parts(className, row.postName, `${row.startTime}–${row.endTime}`)
 }
 
 function actionButton(label: string, action: string, variant: string, enabled: boolean, run: () => void): HTMLButtonElement {
@@ -338,7 +345,7 @@ export class MySlotsScreen extends HTMLElement {
     }
     const { row, label } = next
     if (label) card.append(el('h3', 'ds-card__title', label))
-    card.append(el('p', 'ds-card__text', windowText(row)))
+    card.append(windowFacts('ds-card__text', row))
     if (row.location) card.append(el('p', 'ds-card__meta', row.location))
     card.append(el('p', 'ds-card__meta', row.colleagues.length > 0 ? `Avec ${row.colleagues.join(', ')}` : 'Seul·e sur ce créneau'))
     const change: HTMLButtonElement = actionButton('Changer', 'change', 'secondary', this.isOnline, () => this.openChange(row.slotId, change))
@@ -356,14 +363,13 @@ export class MySlotsScreen extends HTMLElement {
   }
 
   private row(row: MySlotRow): HTMLElement {
-    const text = windowText(row)
-    const item = el('div', row.past ? 'ds-list__item ds-list__item--past' : 'ds-list__item', el('span', 'ds-list__title', text))
+    const item = el('div', row.past ? 'ds-list__item ds-list__item--past' : 'ds-list__item', windowFacts('ds-list__title', row))
     if (row.location) item.append(el('span', 'ds-list__meta', row.location))
     if (row.past) item.append(el('span', 'ds-list__meta', 'Terminé')) // the past state is never told by colour alone
     item.dataset.slotId = row.slotId
     if (row.past) {
       item.setAttribute('role', 'group')
-      item.setAttribute('aria-label', `${text} (passé)`)
+      item.setAttribute('aria-label', `${windowText(row)} (passé)`)
     }
     return item
   }

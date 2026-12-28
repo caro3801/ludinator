@@ -3,7 +3,7 @@ import type { CrewView } from '../../../application/planning/CrewView'
 import { findSlot, slotStatus, textMatches } from '../../../application/planning/filters'
 import { capitalize, formatHours } from '../../../application/planning/format'
 import { pickerGroups } from '../../../application/planning/picker'
-import { el, field, icon, parts, section, shellToast, type Field } from '../../../../shared/ui/dom'
+import { el, field, icon, section, shellToast, type Field } from '../../../../shared/ui/dom'
 import { refuseAssignment, unassignWithUndo, type AssignmentDeps } from './assignmentCommands'
 import { CLEAR_FILTERS, noResult } from './noResult'
 import { HEADING_CHANGE } from './PostDrawer'
@@ -139,10 +139,8 @@ export class AssignDrawer extends HTMLElement {
     const names = new Map(view.volunteers.map(v => [v.id, v.name]))
     const assignments = (view.schedule?.assignments ?? []).filter(a => a.slotId === slotId)
     const present = assignments.map(a => names.get(a.volunteerId)).filter((n): n is string => n !== undefined)
-    const facts = [capitalize(found.slot.window.day)]
-    if (present.length > 0) facts.push(`déjà là : ${present.join(', ')}`)
-    facts.push(complete ? 'complet' : `il manque ${missing}`)
-    this.summary!.replaceChildren(parts('', ...facts))
+    const status = `${capitalize(found.slot.window.day)}, ${complete ? 'complet' : `il manque ${missing}`}`
+    this.summary!.textContent = present.length > 0 ? `${status}. Déjà là : ${present.join(', ')}` : status
     this.there!.replaceChildren(...assignments.flatMap(a => {
       const name = names.get(a.volunteerId)
       if (name === undefined) return []

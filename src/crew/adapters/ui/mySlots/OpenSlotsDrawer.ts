@@ -43,12 +43,12 @@ export class OpenSlotsDrawer extends HTMLElement {
   }
 
   private row(row: OpenSlot): HTMLElement {
-    const title = `${row.postName} ${row.startTime}–${row.endTime}`
+    const hours = `${row.startTime}–${row.endTime}`
     const button = guardedButton('Je prends', 'secondary', this.isOnline && !this.busy, () => this.take(row.slotId))
     button.dataset.key = `take:${row.slotId}`
-    button.setAttribute('aria-label', `Je prends ${row.postName} ${row.day} ${row.startTime}–${row.endTime}`)
+    button.setAttribute('aria-label', `Je prends ${row.postName} ${row.day} ${hours}`)
     return el('li', undefined,
-      el('div', 'ds-list__item', el('span', 'ds-list__title', title), parts('ds-list__meta', row.location, `il manque ${row.missing}`)),
+      el('div', 'ds-list__item', parts('ds-list__title', row.postName, hours), parts('ds-list__meta', row.location, `il manque ${row.missing}`)),
       el('div', 'ds-list__actions', button))
   }
 

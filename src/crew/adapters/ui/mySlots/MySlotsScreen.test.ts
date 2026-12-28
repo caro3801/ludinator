@@ -126,6 +126,13 @@ describe('MySlotsScreen', () => {
     ])
   })
 
+  it('tells the post and its hours apart by the gap, in the card and in the rows', () => {
+    const screen = mount()
+    const facts = (selector: string) => texts(screen.querySelectorAll(`${selector} > *`))
+    expect(facts('.ds-card .ds-card__text.ds-parts')).toEqual(['Bar', '18:00–20:00'])
+    expect(facts('[data-slot-id="accueil-sam"] .ds-list__title.ds-parts')).toEqual(['Accueil', '14:00–16:00'])
+  })
+
   it('dims a past row and names it « (passé) »', () => {
     const screen = mount()
     const accueil = screen.querySelector<HTMLElement>('[data-slot-id="accueil-sam"]')!
@@ -389,7 +396,7 @@ describe('MySlotsScreen', () => {
       const d = drawer(screen, 'change-slot-drawer')
       expect(d.getAttribute('heading')).toBe('Changer : Bar 18:00–20:00')
       const rows = texts(d.querySelectorAll('li .ds-list__item'))
-      expect(rows[0]).toContain('samedi Cuisine 19:00–21:00')
+      expect(rows[0]).toContain('Samedi Cuisine 19:00–21:00')
       expect(rows[0]).toContain('il manque 3')
       d.querySelector<HTMLButtonElement>('button[data-key="move:acc-sam"]')!.click()
       await flush()
