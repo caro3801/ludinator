@@ -66,6 +66,12 @@ function withThreeRegistered(): FestView {
 afterEach(() => document.body.replaceChildren())
 
 describe('ActivityDrawer', () => {
+  it('stacks its content with the design-system gap', () => {
+    const { drawer } = mount('tournoi')
+    const content = input(drawer, 'Nom').closest('.ds-field')!.parentElement!
+    expect(content.classList.contains('ds-stack')).toBe(true)
+  })
+
   it('prefills an existing activity and lists its slots', () => {
     const { drawer } = mount('tournoi')
     expect(input(drawer, 'Nom').value).toBe('Tournoi')
@@ -287,7 +293,7 @@ describe('ActivityDrawer', () => {
       button(drawer, 'Ajouter un créneau').click()
       drawer.view = withThreeRegistered()
       ;[...drawer.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Supprimer le créneau dimanche 15:00–17:00')!.click()
-      expect(deletions.request).toHaveBeenCalledWith({ kind: 'slot', activityId: 'tournoi', id: 'tournoi-dim-15', registrationIds: ['a', 'b', 'c'] }, 'Créneau supprimé · 3 inscriptions')
+      expect(deletions.request).toHaveBeenCalledWith({ kind: 'slot', activityId: 'tournoi', id: 'tournoi-dim-15', registrationIds: ['a', 'b', 'c'] }, 'Créneau supprimé · 3 inscriptions', 'Créneau dimanche 15:00–17:00 (Tournoi) non supprimé')
     })
 
     it('puts a « max below registered count » refusal under Maximum', async () => {
@@ -304,20 +310,20 @@ describe('ActivityDrawer', () => {
     it('asks for a deferred deletion of a slot, with the registrations it loses', () => {
       const { drawer, deletions } = mount('tournoi')
       ;[...drawer.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Supprimer le créneau samedi 15:00–17:00')!.click()
-      expect(deletions.request).toHaveBeenCalledWith({ kind: 'slot', activityId: 'tournoi', id: 'tournoi-sam-15', registrationIds: ['r-lea', 'r-tom', 'r-ines', 'r-noe'] }, 'Créneau supprimé · 4 inscriptions')
+      expect(deletions.request).toHaveBeenCalledWith({ kind: 'slot', activityId: 'tournoi', id: 'tournoi-sam-15', registrationIds: ['r-lea', 'r-tom', 'r-ines', 'r-noe'] }, 'Créneau supprimé · 4 inscriptions', 'Créneau samedi 15:00–17:00 (Tournoi) non supprimé')
     })
 
     it('says only « Créneau supprimé » for a slot without registration', () => {
       const { drawer, deletions } = mount('tournoi')
       ;[...drawer.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Supprimer le créneau dimanche 15:00–17:00')!.click()
-      expect(deletions.request).toHaveBeenCalledWith({ kind: 'slot', activityId: 'tournoi', id: 'tournoi-dim-15', registrationIds: [] }, 'Créneau supprimé')
+      expect(deletions.request).toHaveBeenCalledWith({ kind: 'slot', activityId: 'tournoi', id: 'tournoi-dim-15', registrationIds: [] }, 'Créneau supprimé', 'Créneau dimanche 15:00–17:00 (Tournoi) non supprimé')
     })
   })
 
   it('asks for a deferred deletion of the activity, with its registrations', () => {
     const { drawer, deletions } = mount('tournoi')
     button(drawer, "Supprimer l'activité").click()
-    expect(deletions.request).toHaveBeenCalledWith({ kind: 'activity', id: 'tournoi', registrationIds: ['r-lea', 'r-tom', 'r-ines', 'r-noe'] }, 'Activité supprimée · 4 inscriptions')
+    expect(deletions.request).toHaveBeenCalledWith({ kind: 'activity', id: 'tournoi', registrationIds: ['r-lea', 'r-tom', 'r-ines', 'r-noe'] }, 'Activité supprimée · 4 inscriptions', 'Activité « Tournoi » non supprimée')
   })
 
   it('says « Cette activité n\'existe plus. » when it disappears, keeping its name as the heading', () => {

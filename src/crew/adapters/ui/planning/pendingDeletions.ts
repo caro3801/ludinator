@@ -9,7 +9,8 @@ export type DeletionItem =
   | { kind: 'volunteer'; id: string }
 
 export interface DeletionRequester {
-  request(item: DeletionItem, message: string): void
+  /** `refused` names the item if the server refuses: « Poste « Bar » non supprimé ». */
+  request(item: DeletionItem, message: string, refused: string): void
 }
 
 interface Deps {
@@ -39,6 +40,6 @@ export class PendingDeletions implements DeletionRequester, PendingIds {
   get slots(): ReadonlySet<string> { return this.inner.hidden('slot') }
   get volunteers(): ReadonlySet<string> { return this.inner.hidden('volunteer') }
 
-  request(item: DeletionItem, message: string): void { this.inner.request(item, message) }
+  request(item: DeletionItem, message: string, refused: string): void { this.inner.request(item, message, refused) }
   commitAll(): void { this.inner.commitAll() }
 }

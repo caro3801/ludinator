@@ -11,6 +11,7 @@ ds-toaster { display: contents; }
 .ds-toast {
   pointer-events: auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   box-sizing: border-box;
@@ -22,7 +23,23 @@ ds-toaster { display: contents; }
   border-radius: var(--radius-md);
   animation: ds-toast-in var(--duration) ease-out;
 }
-.ds-toast__message { flex: 1 1 auto; min-inline-size: 0; overflow-wrap: anywhere; }
+.ds-toast__message { flex: 1 1 5rem; min-inline-size: 0; overflow-wrap: anywhere; }
+/* In a drawer the toast has its own place under the body, which shrinks and still scrolls to its end: a toast
+   with an action stays until it is closed, so it must never lie over a field or a button. */
+.ds-drawer > .ds-toaster__region {
+  position: static;
+  flex: none;
+  /* A click beside the toast must not reach the dialog, which would take it for its backdrop and close. */
+  pointer-events: auto;
+}
+.ds-drawer > .ds-toaster__region:not(:empty) { padding: var(--space-2) var(--space-4); }
+.ds-drawer > .ds-toaster__region > .ds-toast { max-inline-size: 100%; }
+/* Enlarged text on a phone: the message, then its buttons on one row, so a drawer keeps room for its fields. */
+@media (max-width: 20rem) {
+  .ds-toast { gap: var(--space-1); padding: var(--space-2) var(--space-1); }
+  .ds-toast > .ds-toast__action { padding-inline: var(--space-1); }
+  .ds-drawer > .ds-toaster__region:not(:empty) { padding: 0; }
+}
 @keyframes ds-toast-in {
   from { opacity: 0; transform: translateY(var(--space-2)); }
   to { opacity: 1; transform: none; }

@@ -50,6 +50,17 @@ describe('catalogue', () => {
     expect(res.violations.map(v => v.id)).toEqual([])
   }, AXE_TIMEOUT_MS)
 
+  it('is laid out with its own layout bricks', () => {
+    const root = mount()
+    expect(root.classList).toContain('ds-sections')
+    const sections = document.querySelectorAll('section.ds-cat-section')
+    expect(sections.length).toBeGreaterThan(0)
+    for (const section of sections) {
+      expect(section.classList).toContain('ds-section')
+      expect([...section.children].map(c => c.matches('h2') ? 'h2' : c.className)).toEqual(['h2', 'ds-stack'])
+    }
+  })
+
   it('shows every colour token as a labelled swatch', () => {
     mount()
     const swatches = document.querySelectorAll('[data-token]')
@@ -419,6 +430,14 @@ describe('catalogue', () => {
     expect(document.querySelector('.ds-notice__actions .ds-button')).not.toBeNull()
   })
 
+  it('shows a notice without icon', () => {
+    mount()
+    const notice = document.getElementById('ds-notice-no-icon')!.closest('section.ds-notice')!
+    expect(notice.querySelector('.ds-notice__icon')).toBeNull()
+    expect(notice.querySelector('.ds-notice__body')).not.toBeNull()
+    expect(notice.querySelector('.ds-notice__actions .ds-button')).not.toBeNull()
+  })
+
   it('shows the inline confirmation use of a warning notice: title, warning text, danger « Confirmer » then « Annuler »', () => {
     mount()
     const confirmation = document.getElementById('ds-notices')!.closest('section')!
@@ -444,6 +463,17 @@ describe('catalogue', () => {
     expect(main.contains(demo)).toBe(true)
   })
 
+  it('shows the layout bricks: a section with header, toolbar and list, and a field with its button', () => {
+    const s = mount().querySelector('section[aria-labelledby="ds-layout"]')!
+    expect(s).not.toBeNull()
+    for (const selector of [
+      '.ds-section > .ds-section__header > .ds-section__heading > h3', '.ds-section__heading > .ds-section__meta',
+      '.ds-section__heading > h3 > .ds-section__count',
+      '.ds-section__heading + .ds-section__actions button', '.ds-toolbar select',
+      '.ds-section > .ds-list', '.ds-stack', '.ds-actions', '.ds-field > .ds-field__row > button',
+    ]) expect(s.querySelector(selector), selector).not.toBeNull()
+  })
+
   it('notice.css header comment matches the doc (blocking state or inline confirmation; a passing message is a toast)', () => {
     const css = readFileSync('src/design-system/components/notice.css', 'utf8')
     const header = css.slice(0, css.indexOf('*/'))
@@ -452,21 +482,10 @@ describe('catalogue', () => {
     expect(header).toMatch(/toast/i)
   })
 
-  it('a notice slot inside a .ds-page adds no second gutter (the page padding is the gutter)', () => {
-    const css = readFileSync('src/design-system/components/notice.css', 'utf8')
-    expect(css).toMatch(ruleSetting('.ds-page .ds-notice-slot > .ds-notice', 'margin:\\s*var\\(--space-\\d\\)\\s+0'))
-  })
-
   it('notice.css uses the tone colours and is imported by index.css', () => {
     const css = readFileSync('src/design-system/components/notice.css', 'utf8')
     for (const tone of ['info', 'warning', 'danger']) expect(css).toContain(`.ds-notice--${tone}`)
     expect(readFileSync('src/design-system/index.css', 'utf8')).toContain('./components/notice.css')
-  })
-
-  it('notice.css gives a notice placed in a .ds-notice-slot a token gutter, and an empty slot takes no space', () => {
-    const css = readFileSync('src/design-system/components/notice.css', 'utf8')
-    expect(css).toMatch(ruleSetting('.ds-notice-slot > .ds-notice', 'margin:\\s*var\\(--space-\\d\\)'))
-    expect(css).not.toMatch(ruleSetting('.ds-notice-slot', '(?:padding|margin)'))
   })
 
   it('page.css: .ds-page is a centred, token-padded column capped at --page-max-width, imported by index.css', () => {
@@ -539,6 +558,13 @@ describe('catalogue', () => {
     expect(root.querySelector('.ds-list__item--past .ds-list__meta')!.textContent).toBe('Terminé')
   })
 
+  it('shows the opening row variant in the « Liste » section', () => {
+    const root = document.createElement('div')
+    document.body.append(root)
+    renderCatalogue(root)
+    expect(root.querySelector('button.ds-list__item.ds-list__item--open')).not.toBeNull()
+  })
+
   it('has a « Histogramme » section: a stacked bar chart of two series with its text legend', () => {
     const root = mount()
     const s = root.querySelector('section[aria-labelledby="ds-bar-chart"]')!
@@ -550,13 +576,13 @@ describe('catalogue', () => {
     expect([...chart.querySelectorAll('.ds-bar-chart__legend > li')].map(li => li.textContent)).toEqual(['Adultes', 'Enfants'])
   })
 
-  it('bar-chart.css: series filled with the series tokens, axis text sized and coloured by tokens, imported by the index', () => {
+  it('bar-chart.css: series filled with the series tokens, axis text in SVG units, coloured by tokens, imported by the index', () => {
     const css = readFileSync('src/design-system/components/bar-chart.css', 'utf8')
     expect(css).toMatch(ruleSetting('.ds-bar-chart__segment--1', 'fill:\\s*var\\(--color-series-1\\)'))
     expect(css).toMatch(ruleSetting('.ds-bar-chart__segment--2', 'fill:\\s*var\\(--color-series-2\\)'))
     expect(css).toMatch(ruleSetting('.ds-bar-chart__swatch--1', 'background:\\s*var\\(--color-series-1\\)'))
     expect(css).toMatch(ruleSetting('.ds-bar-chart__swatch--2', 'background:\\s*var\\(--color-series-2\\)'))
-    expect(css).toMatch(ruleSetting('.ds-bar-chart__axis', 'font-size:\\s*var\\(--font-size-xs\\)'))
+    expect(css).toMatch(ruleSetting('.ds-bar-chart__axis', 'font-size:\\s*12px'))
     expect(css).toMatch(ruleSetting('.ds-bar-chart__axis', 'fill:\\s*var\\(--color-text-muted\\)'))
     expect(css).toMatch(ruleSetting('.ds-bar-chart__total', 'fill:\\s*var\\(--color-text\\)'))
     expect(css).toMatch(ruleSetting('.ds-bar-chart__scroll', 'overflow-x:\\s*auto'))

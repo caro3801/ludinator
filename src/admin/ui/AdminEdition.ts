@@ -1,6 +1,8 @@
 import type { WsClient } from '../../client/WsClient'
 import { frenchDateLabel } from '../../shared/edition/editionDays'
 import { CURRENT_EDITION } from '../../shared/edition'
+import { fieldRow } from '../../shared/ui/dom'
+import type { NotifyWithAction } from './AdminAccounts'
 
 const FORBIDDEN = 'forbidden'
 const SAVED = 'Jours du festival enregistrés'
@@ -20,8 +22,8 @@ function el<K extends keyof HTMLElementTagNameMap>(
 }
 
 /** The page's single toaster lives in the shell. */
-function shellNotify(message: string): void {
-  document.querySelector('app-shell')?.notify(message)
+function shellNotify(message: string, action?: { label: string; run: () => void }): void {
+  document.querySelector('app-shell')?.notify(message, action)
 }
 
 /**
@@ -32,7 +34,7 @@ function shellNotify(message: string): void {
 export class AdminEdition extends HTMLElement {
   ws: Pick<WsClient, 'send'> | null = null
   /** Passing messages; defaults to the shell's toaster. */
-  notify: (message: string) => void = shellNotify
+  notify: NotifyWithAction = shellNotify
 
   private days: string[] = []
   private heading?: HTMLElement
@@ -85,7 +87,7 @@ export class AdminEdition extends HTMLElement {
     input.setAttribute('aria-describedby', errorId)
     input.addEventListener('input', () => this.clearError())
     this.input = input
-    const label = el('label', 'ds-field__label', 'Ajouter un jour')
+    const label = el('label', 'ds-field__label', 'Jour du festival')
     label.htmlFor = inputId
     const errorText = el('span')
     const error = el('p', 'ds-field__error')
@@ -93,12 +95,13 @@ export class AdminEdition extends HTMLElement {
     error.setAttribute('aria-live', 'polite')
     this.error = error
     this.errorText = errorText
-    const add = el('button', 'ds-button ds-button--primary', 'Ajouter')
+    const add = el('button', 'ds-button ds-button--primary', 'Ajouter le jour')
     add.type = 'button'
     add.addEventListener('click', () => void this.add())
-    const field = el('div', 'ds-field', label, input, error)
+    const field = el('div', 'ds-field', label, fieldRow(input, add), error)
 
-    const section = el('section', undefined, heading, el('p', undefined, CURRENT_EDITION.label), this.list, field, add)
+    const content = el('div', 'ds-stack', el('p', undefined, CURRENT_EDITION.label), this.list, field)
+    const section = el('section', 'ds-section', heading, content)
     section.setAttribute('aria-labelledby', heading.id)
     this.replaceChildren(section)
     this.renderList()
@@ -118,7 +121,7 @@ export class AdminEdition extends HTMLElement {
     const remove = el('button', 'ds-button ds-button--secondary', 'Retirer')
     remove.type = 'button'
     remove.setAttribute('aria-label', `Retirer ${label}`)
-    remove.addEventListener('click', () => void this.save(this.days.filter(d => d !== date), true))
+    remove.addEventListener('click', () => void this.removeDay(date))
     return el('li', undefined,
       el('div', 'ds-list__item', el('span', 'ds-list__title', label)),
       el('div', 'ds-list__actions', remove))
@@ -126,25 +129,57 @@ export class AdminEdition extends HTMLElement {
 
   private async add(): Promise<void> {
     const date = this.input?.value ?? ''
-    if (!date || this.days.includes(date)) return
-    await this.save([...this.days, date].sort(), false)
+    if (!date) return this.rejectDate('Choisis une date.')
+    if (this.days.includes(date)) return this.rejectDate('Ce jour est déjà dans la liste.')
+    if (!(await this.save([...this.days, date].sort()))) return
+    if (this.input) this.input.value = ''
+    this.notify(SAVED)
   }
 
-  private async save(dates: string[], removal: boolean): Promise<void> {
+  private async removeDay(date: string): Promise<void> {
+    if (!(await this.save(this.days.filter(d => d !== date)))) return
+    // The removed row is gone: keep the focus inside the section.
+    this.heading?.focus()
+    this.notify(`${frenchDateLabel(date, { year: true })} retiré`, {
+      label: 'Annuler',
+      run: () => void this.restoreDay(date),
+    })
+  }
+
+  /** Undo of a removal: starts from the days of the moment, which may have changed since. */
+  private async restoreDay(date: string): Promise<void> {
     if (!this.ws) return
+    const label = frenchDateLabel(date, { year: true })
+    try {
+      await this.ws.send('crew', 'SetEditionDays', { dates: [...new Set([...this.days, date])].sort() })
+    } catch (error) {
+      // 'forbidden' is already announced by the shell's « Action refusée » toast.
+      if (!(error instanceof Error && error.message === FORBIDDEN)) this.notify(`${label} n'a pas pu être remis.`)
+      return
+    }
+    this.clearError()
+    this.notify(`${label} remis`)
+  }
+
+  /** Sends the full list; a refusal is shown under the field. */
+  private async save(dates: string[]): Promise<boolean> {
+    if (!this.ws) return false
     try {
       await this.ws.send('crew', 'SetEditionDays', { dates })
     } catch (error) {
       const reason = error instanceof Error ? error.message : ''
       // 'forbidden' is already announced by the shell's « Action refusée » toast.
       if (reason && reason !== FORBIDDEN) this.showError(reason)
-      return
+      return false
     }
     this.clearError()
-    if (this.input && !removal) this.input.value = ''
-    // The removed row is gone: keep the focus inside the section.
-    if (removal) this.heading?.focus()
-    this.notify(SAVED)
+    return true
+  }
+
+  /** A date refused before anything is sent: say why and go back to the field. */
+  private rejectDate(message: string): void {
+    this.showError(message)
+    this.input?.focus()
   }
 
   private showError(message: string): void {

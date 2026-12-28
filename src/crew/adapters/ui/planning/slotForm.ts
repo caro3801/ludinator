@@ -95,7 +95,7 @@ export function slotForm({ days, draft, errors, submitLabel, onSubmit, onCancel 
   cancel.type = 'button'
   cancel.addEventListener('click', onCancel)
   return {
-    root: el('div', undefined, jour.root, debut.root, fin.root, el('div', undefined, submit, cancel)),
+    root: el('div', 'ds-stack', jour.root, debut.root, fin.root, el('div', 'ds-actions', submit, cancel)),
     setErrors: next => { current = next; setErrors(next) },
     focusError: () => fields[order.find(key => current[key]) ?? 'day'].control.focus(),
   }

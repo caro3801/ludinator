@@ -19,7 +19,8 @@ export type ActivityDeletion =
   | { kind: 'slot'; id: string; activityId: string; registrationIds: string[] }
 
 export interface ActivityDeletionRequester {
-  request(item: ActivityDeletion, message: string): void
+  /** `refused` names the item if the server refuses: « Activité « Tournoi » non supprimée ». */
+  request(item: ActivityDeletion, message: string, refused: string): void
 }
 
 type Editing = { kind: 'new' } | { kind: 'slot'; slotId: string }
@@ -136,11 +137,12 @@ export class ActivityDrawer extends HTMLElement {
       const activity = this.activity
       if (!activity) return
       const ids = registrationIds(activity.slots)
-      this.deletions?.request({ kind: 'activity', id: activity.id, registrationIds: ids }, deletionMessage('Activité supprimée', ids.length))
+      this.deletions?.request({ kind: 'activity', id: activity.id, registrationIds: ids },
+        deletionMessage('Activité supprimée', ids.length), `Activité « ${activity.name} » non supprimée`)
     })
 
     this.missing = el('p', undefined, "Cette activité n'existe plus.")
-    this.content = el('div', undefined,
+    this.content = el('div', 'ds-stack',
       this.name.root, this.location.root,
       this.slotsHeading, this.slotsEl, this.noDays, this.addButton,
       this.deleteButton)
@@ -385,10 +387,12 @@ export class ActivityDrawer extends HTMLElement {
     del.setAttribute('aria-label', `Supprimer le créneau ${name}`)
     del.addEventListener('click', () => {
       // The row may outlive broadcasts (unchanged list): the registrations are those of the latest view.
-      const current = this.activity?.slots.find(s => s.id === slot.id) ?? slot
+      const activity = this.activity
+      if (!activity) return
+      const current = activity.slots.find(s => s.id === slot.id) ?? slot
       const ids = registrationIds([current])
       this.deletions?.request({ kind: 'slot', activityId: current.activityId, id: current.id, registrationIds: ids },
-        deletionMessage('Créneau supprimé', ids.length))
+        deletionMessage('Créneau supprimé', ids.length), `Créneau ${slotName(current)} (${activity.name}) non supprimé`)
     })
     return el('li', undefined, el('div', 'ds-list__item', el('span', 'ds-list__title', slotLabel(slot))), ...(this.noFestivalDays ? [] : [edit]), del)
   }

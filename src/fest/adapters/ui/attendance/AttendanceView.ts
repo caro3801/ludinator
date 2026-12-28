@@ -52,7 +52,7 @@ export class AttendanceView extends HTMLElement {
   private built = false
 
   private readonly chipGroup = el('div', 'ds-chips')
-  private readonly content = el('div')
+  private readonly content = el('div', 'ds-stack')
   private readonly chart = el('ds-bar-chart') as DsBarChart
   private readonly caption = el('caption')
   private readonly tableScroll = el('div', 'ds-table-scroll')
@@ -90,6 +90,7 @@ export class AttendanceView extends HTMLElement {
   connectedCallback(): void {
     if (!this.built) {
       this.built = true
+      this.classList.add('ds-stack')
       this.replaceChildren(el('h2', undefined, 'Fréquentation par heure'), this.chipGroup, this.content, el('p', undefined, this.csvButton))
     }
     this.update()

@@ -1,4 +1,5 @@
 import type { ToastOptions } from '../../design-system/components/DsToaster'
+import { withReason } from '../text/withReason'
 
 interface Deps<Item> {
   send(action: string, payload: unknown): Promise<unknown>
@@ -7,7 +8,7 @@ interface Deps<Item> {
   changed(): void
   /** The command that deletes the item, built when the toast closes. */
   command(item: Item): { action: string; payload: unknown }
-  /** User-facing message of a refusal, or null to stay silent (e.g. offline). */
+  /** User-facing reason of a refusal, or null to stay silent (e.g. offline). */
   refusal(err: unknown): string | null
 }
 
@@ -18,8 +19,8 @@ interface Deps<Item> {
 export class PendingDeletions<Item extends { kind: string; id: string }> {
   private readonly hiddenByKind = new Map<string, Set<string>>()
 
-  /** Items whose toast is still open (neither cancelled nor sent). */
-  private readonly waiting = new Set<Item>()
+  /** Items whose toast is still open (neither cancelled nor sent), each with its `refused` text. */
+  private readonly waiting = new Map<Item, string>()
 
   constructor(private readonly deps: Deps<Item>) {}
 
@@ -27,9 +28,13 @@ export class PendingDeletions<Item extends { kind: string; id: string }> {
     return this.setOf(kind)
   }
 
-  request(item: Item, message: string): void {
+  /**
+   * `refused` names the item for a refusal (« Poste « Bar » non supprimé »): it shows late, maybe right after
+   * the toast of another deletion, and is written now because the item may be gone by then.
+   */
+  request(item: Item, message: string, refused: string): void {
     this.setOf(item.kind).add(item.id)
-    this.waiting.add(item)
+    this.waiting.set(item, refused)
     this.deps.changed()
     this.deps.toast({
       message,
@@ -44,7 +49,7 @@ export class PendingDeletions<Item extends { kind: string; id: string }> {
    * `send` writes to the persisted offline queue at once, which replays on the next load.
    */
   commitAll(): void {
-    for (const item of [...this.waiting]) this.commit(item)
+    for (const item of [...this.waiting.keys()]) this.commit(item)
   }
 
   private setOf(kind: string): Set<string> {
@@ -59,12 +64,15 @@ export class PendingDeletions<Item extends { kind: string; id: string }> {
   }
 
   private commit(item: Item): void {
-    if (!this.waiting.delete(item)) return
+    const refused = this.waiting.get(item)
+    if (refused === undefined) return
+    this.waiting.delete(item)
     const { action, payload } = this.deps.command(item)
     this.deps.send(action, payload).catch(err => {
       this.restore(item)
-      const message = this.deps.refusal(err)
-      if (message !== null) this.deps.toast({ message })
+      const reason = this.deps.refusal(err)
+      // Waits: replacing the « Annuler » of a later deletion would send that one.
+      if (reason !== null) this.deps.toast({ message: withReason(refused, reason), waitForAction: true })
     })
   }
 }

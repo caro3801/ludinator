@@ -12,7 +12,7 @@
         </#if>
     <#elseif section = "form">
         <#if social?? && social.providers?has_content>
-            <ul id="kc-social-providers" class="kc-login__providers">
+            <ul id="kc-social-providers" class="kc-login__providers ds-stack ds-stack--tight">
                 <#list social.providers as p>
                     <li>
                         <a data-once-link id="social-${p.alias}" class="ds-button ${(p.alias == "discord")?then("ds-button--primary", "ds-button--secondary")} ds-button--block" href="${p.loginUrl}"><#if p.alias == "discord" || p.alias == "google"><@layout.icon name=p.alias/></#if><#if p.alias == "discord">${msg("doLogInWithDiscord")}<#elseif p.alias == "google">${msg("doLogInWithGoogle")}<#else>${msg("doLogInWithProvider", p.displayName!p.alias)}</#if></a>
@@ -21,7 +21,7 @@
             </ul>
             <p class="kc-login__separator">${msg("loginSeparator")}</p>
         </#if>
-        <form id="kc-register-form" action="${url.registrationAction}" method="post" novalidate="novalidate">
+        <form id="kc-register-form" class="ds-stack" action="${url.registrationAction}" method="post" novalidate="novalidate">
             <@userProfileCommons.userProfileFormFields; callback, attribute>
                 <#if callback = "afterField">
                     <#if passwordRequired?? && (attribute.name == 'username' || (attribute.name == 'email' && realm.registrationEmailAsUsername))>
@@ -47,7 +47,7 @@
                 <div class="g-recaptcha" data-size="compact" data-sitekey="${recaptchaSiteKey}" data-action="${recaptchaAction}"></div>
             </#if>
 
-            <div id="kc-form-buttons" class="kc-login__actions">
+            <div id="kc-form-buttons" class="ds-stack ds-stack--tight">
                 <#if recaptchaRequired?? && !(recaptchaVisible!false)>
                     <script>
                         function onSubmitRecaptcha(token) {

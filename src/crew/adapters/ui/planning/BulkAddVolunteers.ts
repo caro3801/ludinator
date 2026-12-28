@@ -1,6 +1,7 @@
 import type { ToastOptions } from '../../../../design-system/components/DsToaster'
 import { parseVolunteerList } from '../../../application/planning/bulkAdd'
 import { el, field, shellToast, type Field } from '../../../../shared/ui/dom'
+import { normalizeName } from '../../../../shared/text/normalizeName'
 import { refusalMessage } from './refusals'
 import { VOLUNTEER_NAME_TOO_LONG } from '../../../domain/model/VolunteerName'
 
@@ -10,6 +11,7 @@ const addLabel = (n: number): string => `Ajouter ${n} ${n <= 1 ? 'bénévole' : 
  * « Coller une liste »: one name per line, a live preview, then one CreateVolunteer per name, in order.
  * It stops at the first refusal: the failed and unsent names stay in the textarea. Names over 100
  * characters are flagged line by line in the preview, never sent, and stay in the textarea to be shortened.
+ * What is typed while the list is being sent stays too.
  */
 export class BulkAddVolunteers extends HTMLElement {
   send: (action: string, payload: unknown) => Promise<unknown> = () => Promise.reject(new Error('not connected'))
@@ -28,12 +30,8 @@ export class BulkAddVolunteers extends HTMLElement {
   }
 
   connectedCallback(): void {
+    this.classList.add('ds-stack')
     if (!this.area) this.build()
-  }
-
-  focusInput(): void {
-    this.build()
-    this.area!.control.focus()
   }
 
   private build(): void {
@@ -55,15 +53,20 @@ export class BulkAddVolunteers extends HTMLElement {
     if (!this.area) return
     const parsed = parseVolunteerList(this.area.control.value, this.names)
     // Each line ends with a full stop so screen readers pause between them (the <br> alone gives no pause).
-    this.preview!.replaceChildren(parsed.tooLong.length > 0 ? `${parsed.summary}.` : parsed.summary,
-      ...parsed.tooLong.flatMap(({ line }) => [el('br'), `Ligne ${line} : ${VOLUNTEER_NAME_TOO_LONG}`]))
+    const lines = [parsed.tooLong.length > 0 ? `${parsed.summary}.` : parsed.summary,
+      ...parsed.tooLong.map(({ line }) => `Ligne ${line} : ${VOLUNTEER_NAME_TOO_LONG}`)]
+    // Every received state comes here: the same text again must not be announced again.
+    if (this.preview!.textContent !== lines.join('')) {
+      this.preview!.replaceChildren(...lines.flatMap((line, i) => i === 0 ? [line] : [el('br'), line]))
+    }
     this.submitButton!.textContent = addLabel(parsed.toCreate.length)
     this.submitButton!.disabled = this.sending || parsed.toCreate.length === 0
   }
 
   private async submit(): Promise<void> {
     const area = this.area!
-    const { toCreate, tooLong } = parseVolunteerList(area.control.value, this.names)
+    const text = area.control.value
+    const { toCreate, tooLong } = parseVolunteerList(text, this.names)
     const kept = tooLong.map(({ name }) => name)
     if (this.sending || toCreate.length === 0) return
     this.sending = true
@@ -80,17 +83,38 @@ export class BulkAddVolunteers extends HTMLElement {
       }
     }
     this.sending = false
+    // Both toasts wait for an open « Annuler »: replacing it would send the deletion it can still cancel.
     if (added === toCreate.length) {
-      area.control.value = kept.join('\n')
+      this.leave(kept, text)
       area.setError(null)
-      this.toast({ message: `${added} ${added === 1 ? 'bénévole ajouté' : 'bénévoles ajoutés'}` })
+      this.toast({ message: `${added} ${added === 1 ? 'bénévole ajouté·e' : 'bénévoles ajouté·es'}`, waitForAction: true })
     } else {
-      area.control.value = [...toCreate.slice(added), ...kept].join('\n')
+      this.leave([...toCreate.slice(added), ...kept], text)
       area.setError(refusalMessage(failure))
-      this.toast({ message: `${added} sur ${toCreate.length} ajoutés` })
+      this.toast({ message: `${added} sur ${toCreate.length} ajouté·es`, waitForAction: true })
     }
     this.refresh()
-    area.control.focus()
+    // On the body: the button that had it is disabled while sending. Elsewhere, the person has moved on.
+    const active = document.activeElement
+    if (active === null || active === document.body || this.contains(active)) area.control.focus()
+  }
+
+  /** Leaves these names in the textarea. If `sent` was edited meanwhile, only its other lines go away. */
+  private leave(names: readonly string[], sent: string): void {
+    const { control } = this.area!
+    if (control.value === sent) {
+      control.value = names.join('\n')
+      return
+    }
+    const left = new Set(names.map(normalizeName))
+    const done = new Set(sent.split('\n').map(normalizeName).filter(name => !left.has(name)))
+    // From the last line up, cut out one by one: the caret stays in the line being typed.
+    let end = control.value.length
+    for (const line of control.value.split('\n').reverse()) {
+      const start = end - line.length
+      if (done.has(normalizeName(line))) control.setRangeText('', start, Math.min(end + 1, control.value.length), 'preserve')
+      end = start - 1
+    }
   }
 }
 

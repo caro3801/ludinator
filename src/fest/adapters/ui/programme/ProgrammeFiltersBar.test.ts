@@ -22,6 +22,11 @@ const chips = (bar: HTMLElement) => [...bar.querySelectorAll<HTMLButtonElement>(
 afterEach(() => document.body.replaceChildren())
 
 describe('ProgrammeFiltersBar', () => {
+  it('stacks its content with the design-system gap', () => {
+    const { bar } = mount()
+    expect(bar.classList.contains('ds-stack')).toBe(true)
+  })
+
   it('shows one chip per day in a group « Jours », and no « À compléter » chip', () => {
     const { bar } = mount()
     expect(bar.querySelector('.ds-chips')!.getAttribute('aria-label')).toBe('Jours')

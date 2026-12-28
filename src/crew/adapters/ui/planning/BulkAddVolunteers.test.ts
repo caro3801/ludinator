@@ -30,6 +30,10 @@ function paste(p: ParentNode, text: string) {
 afterEach(() => document.body.replaceChildren())
 
 describe('BulkAddVolunteers', () => {
+  it('stacks its content with the design-system gap', () => {
+    expect(mount().panel.classList.contains('ds-stack')).toBe(true)
+  })
+
   it('has a labelled textarea, a permanent status and a disabled button when empty', () => {
     const { panel } = mount()
     const label = panel.querySelector('label')!
@@ -58,6 +62,16 @@ describe('BulkAddVolunteers', () => {
     expect(status(panel).textContent).toBe('1 nouveau, 1 déjà présent')
   })
 
+  it('leaves an unchanged preview alone when a state arrives: nothing to announce again', () => {
+    const { panel } = mount()
+    paste(panel, 'Léa\nTom')
+    const update = vi.spyOn(status(panel), 'replaceChildren')
+    panel.existingNames = ['Ana']
+    expect(update).not.toHaveBeenCalled()
+    panel.existingNames = ['Ana', 'Tom']
+    expect(status(panel).textContent).toBe('1 nouveau, 1 déjà présent')
+  })
+
   it('sends one CreateVolunteer per name, in order, then clears and toasts', async () => {
     const { panel, send, toast } = mount()
     paste(panel, 'Léa\n\n  léa \nTom')
@@ -65,16 +79,16 @@ describe('BulkAddVolunteers', () => {
     await flush()
     expect(send.mock.calls).toEqual([['CreateVolunteer', { name: 'Léa' }], ['CreateVolunteer', { name: 'Tom' }]])
     expect(area(panel).value).toBe('')
-    expect(toast).toHaveBeenCalledWith({ message: '2 bénévoles ajoutés' })
+    expect(toast).toHaveBeenCalledWith({ message: '2 bénévoles ajouté·es', waitForAction: true })
     expect(status(panel).textContent).toBe('Rien à ajouter')
   })
 
-  it('toasts « 1 bénévole ajouté » for one name', async () => {
+  it('toasts « 1 bénévole ajouté·e » for one name', async () => {
     const { panel, toast } = mount()
     paste(panel, 'Léa')
     ;(submit(panel) as HTMLButtonElement).click()
     await flush()
-    expect(toast).toHaveBeenCalledWith({ message: '1 bénévole ajouté' })
+    expect(toast).toHaveBeenCalledWith({ message: '1 bénévole ajouté·e', waitForAction: true })
   })
 
   it('awaits each command before sending the next', async () => {
@@ -102,7 +116,7 @@ describe('BulkAddVolunteers', () => {
     await flush()
     expect(send).toHaveBeenCalledTimes(2)
     expect(area(panel).value).toBe('B\nC')
-    expect(toast).toHaveBeenCalledWith({ message: '1 sur 3 ajoutés' })
+    expect(toast).toHaveBeenCalledWith({ message: '1 sur 3 ajouté·es', waitForAction: true })
     expect(panel.querySelector('.ds-field__error')!.textContent).toContain('Un bénévole avec le nom "X" existe déjà.')
     expect(status(panel).textContent).toBe('2 nouveaux')
   })
@@ -136,7 +150,7 @@ describe('BulkAddVolunteers', () => {
       await flush()
       expect(send.mock.calls).toEqual([['CreateVolunteer', { name: 'Léa' }], ['CreateVolunteer', { name: 'Tom' }]])
       expect(area(panel).value).toBe(LONG)
-      expect(toast).toHaveBeenCalledWith({ message: '2 bénévoles ajoutés' })
+      expect(toast).toHaveBeenCalledWith({ message: '2 bénévoles ajouté·es', waitForAction: true })
       expect(lines(panel)).toEqual(['1 nom trop long.', `Ligne 1 : ${TOO_LONG}`])
     })
 
@@ -159,10 +173,66 @@ describe('BulkAddVolunteers', () => {
     expect(panel.querySelector('.ds-field__error')!.textContent).toBe('')
   })
 
-  it('focuses the textarea on focusInput()', () => {
-    const { panel } = mount()
-    panel.focusInput()
-    expect(document.activeElement).toBe(area(panel))
+  describe('while the list is being sent', () => {
+    /** Sends the text; `end` settles every command (`refused`: the names refused). */
+    function sending(text: string, refused: string[] = []) {
+      let release!: () => void
+      const gate = new Promise<void>(resolve => { release = resolve })
+      const send = vi.fn((_action: string, payload: unknown) => gate.then(() => {
+        if (refused.includes((payload as { name: string }).name)) throw new Error('Un bénévole avec le nom "X" existe déjà.')
+        return {}
+      }))
+      const { panel } = mount(send)
+      paste(panel, text)
+      const submitButton = submit(panel) as HTMLButtonElement
+      submitButton.focus()
+      submitButton.click()
+      return { panel, end: async () => { release(); await flush() } }
+    }
+
+    it('gives the focus back to the textarea when it is still here, or lost', async () => {
+      for (const lost of [false, true]) {
+        const { panel, end } = sending('Léa\nTom')
+        // A browser drops the focus of a button that gets disabled.
+        if (lost) (document.activeElement as HTMLElement).blur()
+        await end()
+        expect(document.activeElement).toBe(area(panel))
+        document.body.replaceChildren()
+      }
+    })
+
+    it('leaves the focus where the person went meanwhile', async () => {
+      const { end } = sending('Léa\nTom')
+      const elsewhere = document.body.appendChild(document.createElement('input'))
+      elsewhere.focus()
+      await end()
+      expect(document.activeElement).toBe(elsewhere)
+    })
+
+    it('keeps the names typed meanwhile, without those just added', async () => {
+      const { panel, end } = sending('Léa\n\nléa\nTom')
+      paste(panel, 'Léa\n\nléa\nTom\nAna\nZo')
+      area(panel).setSelectionRange(area(panel).value.length - 3, area(panel).value.length - 3) // after « Ana »
+      await end()
+      expect(area(panel).value).toBe('Ana\nZo')
+      expect(area(panel).selectionStart).toBe(3)
+      expect(submit(panel).textContent).toBe('Ajouter 2 bénévoles')
+    })
+
+    it('keeps a new list typed over the one being sent', async () => {
+      const { panel, end } = sending('Léa\nTom')
+      paste(panel, 'Ana')
+      await end()
+      expect(area(panel).value).toBe('Ana')
+    })
+
+    it('after a refusal, keeps the names not added as they were corrected, and those typed meanwhile', async () => {
+      const long = 'a'.repeat(101)
+      const { panel, end } = sending(`Léa\n${long}\nTom\nMax`, ['Tom'])
+      paste(panel, `Léa\n${long}\nTom\nMaxime\nAna`)
+      await end()
+      expect(area(panel).value).toBe(`${long}\nTom\nMaxime\nAna`)
+    })
   })
 
   describe('a11y', () => {

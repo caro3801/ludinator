@@ -6,7 +6,7 @@
         ${msg("confirmLinkIdpTitle")}
     <#elseif section = "form">
         <form id="kc-register-form" action="${url.loginAction}" method="post">
-            <div class="kc-login__actions">
+            <div class="ds-stack ds-stack--tight">
                 <button type="submit" class="ds-button ds-button--primary ds-button--block" name="submitAction" id="linkAccount" value="linkAccount">${msg("confirmLinkIdpContinue", idpDisplayName)}</button>
                 <#if !hideReviewButton?has_content>
                     <button type="submit" class="ds-button ds-button--secondary ds-button--block" name="submitAction" id="updateProfile" value="updateProfile">${msg("confirmLinkIdpReviewProfile")}</button>

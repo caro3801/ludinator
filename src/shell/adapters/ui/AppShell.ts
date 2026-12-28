@@ -151,9 +151,12 @@ export class AppShell extends HTMLElement {
     this.renderNotice()
   }
 
-  /** The server refused a command (role): say so, never lose it silently. */
+  /**
+   * The server refused a command (role): say so, never lose it silently. It waits behind an open « Annuler »:
+   * replacing it would send the deletion it can still cancel.
+   */
   notifyRejected(): void {
-    this.notify(REJECTED_MESSAGE)
+    this.toast({ message: REJECTED_MESSAGE, waitForAction: true })
   }
 
   /** A passing message from a screen (« Crew réinitialisé »), on the page's single toaster. */
@@ -287,7 +290,7 @@ export class AppShell extends HTMLElement {
       el('span', 'ds-list__title', user.name), el('span', 'ds-list__meta', ROLE_LABELS[user.role]))
     const items: HTMLElement[] = [el('li', undefined, identity)]
     if (isAllowed('admin', user.role)) {
-      const admin = el('a', 'ds-list__item', el('span', 'ds-list__title', 'Administration'))
+      const admin = el('a', 'ds-list__item ds-list__item--open', el('span', 'ds-list__title', 'Administration'))
       admin.href = '/admin.html'
       items.push(el('li', undefined, admin))
     }

@@ -5,6 +5,7 @@ import type { DerouleView } from './DerouleView'
 import { fixtureA } from '../../../application/planning/fixtureA'
 import type { CrewView } from '../../../application/planning/CrewView'
 import type { PlanningFilters } from '../../../application/planning/filters'
+import { names } from '../testSupport'
 
 const NONE: PlanningFilters = { days: new Set(), todoOnly: false, search: '' }
 
@@ -22,16 +23,30 @@ function mount(view: CrewView = fixtureA, readonly = false, filters: PlanningFil
 afterEach(() => document.body.replaceChildren())
 
 describe('DerouleView', () => {
-  it('has one h2 per day, in order, with the date when the edition has dates', () => {
+  it('is a column of named sections', () => {
     const list = mount()
-    expect([...list.querySelectorAll('h2')].map(h => h.textContent)).toEqual([
+    expect(list.className).toBe('ds-sections ds-sections--nested')
+    const sections = [...list.children]
+    expect(sections.every(s => s.matches('section.ds-section'))).toBe(true)
+    // Under the « Déroulé » h2 of the screen.
+    expect(names(list, sections)).toEqual([
+      ['H3', 'Vendredi 3 juillet'], ['H3', 'Samedi 4 juillet'], ['H3', 'Dimanche 5 juillet'],
+    ])
+    expect(sections.map(s => [...s.children].map(c => c.localName))).toEqual([['h3', 'ul'], ['h3', 'ul'], ['h3', 'ul']])
+    expect(list.byKey('deroule:first-day')).toBe(sections[0]!.querySelector('h3'))
+    expect(list.querySelectorAll('[data-key="deroule:first-day"]')).toHaveLength(1)
+  })
+
+  it('has one h3 per day, in order, with the date when the edition has dates', () => {
+    const list = mount()
+    expect([...list.querySelectorAll('h3')].map(h => h.textContent)).toEqual([
       'Vendredi 3 juillet', 'Samedi 4 juillet', 'Dimanche 5 juillet',
     ])
   })
 
   it('has just the capitalised day name when no date is configured', () => {
     const list = mount({ ...fixtureA, editionDays: [] })
-    expect([...list.querySelectorAll('h2')].map(h => h.textContent)).toEqual(['Vendredi', 'Samedi', 'Dimanche'])
+    expect([...list.querySelectorAll('h3')].map(h => h.textContent)).toEqual(['Vendredi', 'Samedi', 'Dimanche'])
   })
 
   it('writes rows as « start–end · post · location · names », by start time', () => {
@@ -69,9 +84,15 @@ describe('DerouleView', () => {
     expect(list.querySelectorAll('button')).toHaveLength(0)
   })
 
+  it('marks the rows that open something', () => {
+    expect(mount().byKey('deroule:bar-sam-18')!.classList.contains('ds-list__item--open')).toBe(true)
+    document.body.replaceChildren()
+    expect(mount(fixtureA, true).querySelector('.ds-list__item--open')).toBeNull()
+  })
+
   it('applies the shared filters', () => {
     const list = mount(fixtureA, false, { ...NONE, days: new Set(['dimanche']) })
-    expect([...list.querySelectorAll('h2')].map(h => h.textContent)).toEqual(['Dimanche 5 juillet'])
+    expect([...list.querySelectorAll('h3')].map(h => h.textContent)).toEqual(['Dimanche 5 juillet'])
     expect(list.querySelectorAll('li')).toHaveLength(1)
   })
 

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { OpenSlotsDrawer } from './OpenSlotsDrawer'
 import './OpenSlotsDrawer'
+import { names } from '../testSupport'
 
 const slot = (slotId: string, day: string) => ({ slotId, postName: 'Accueil', location: 'Hall', day, startTime: '19:00', endTime: '21:00', missing: 1 })
 
@@ -13,6 +14,16 @@ function mount(): OpenSlotsDrawer {
 afterEach(() => document.body.replaceChildren())
 
 describe('OpenSlotsDrawer', () => {
+  it('is a column of named sections', () => {
+    const d = mount()
+    d.slots = [slot('a', 'samedi'), slot('b', 'dimanche'), slot('c', 'samedi')]
+    expect(d.className).toBe('ds-sections ds-sections--nested')
+    const sections = [...d.children]
+    expect(sections.every(s => s.matches('section.ds-section'))).toBe(true)
+    expect(names(d, sections)).toEqual([['H3', 'Samedi'], ['H3', 'Dimanche']])
+    expect(sections.map(s => s.querySelectorAll(':scope > ul.ds-list > li').length)).toEqual([2, 1])
+  })
+
   it('says when everything is full', () => {
     const d = mount()
     d.slots = []

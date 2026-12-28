@@ -30,6 +30,36 @@ function unknownVars(css: string, known: ReadonlySet<string>): string[] {
   return [...css.matchAll(/var\(\s*--([\w-]+)/g)].map(m => m[1]).filter(name => !known.has(name))
 }
 
+/** Splits on `separator` outside parentheses, so `calc()`, `var()` and `:is()` stay whole. */
+function splitOutsideParens(text: string, separator: RegExp): string[] {
+  const parts = ['']
+  let depth = 0
+  for (const char of text) {
+    if (char === '(') depth++
+    else if (char === ')') depth--
+    if (depth === 0 && separator.test(char)) parts.push('')
+    else parts[parts.length - 1] += char
+  }
+  return parts.map(p => p.trim()).filter(Boolean)
+}
+
+/** Whether a declaration puts a non-zero margin above or below the box. */
+function setsVerticalMargin(declaration: string): boolean {
+  const [property, value = ''] = declaration.split(':').map(s => s.trim())
+  const values = splitOutsideParens(value.replace('!important', ''), /\s/)
+  if (property === 'margin') return [values[0], values[2] ?? values[0]].some(v => v !== '0')
+  return /^margin-(top|bottom|block(-start|-end)?)$/.test(property) && values.some(v => v !== '0')
+}
+
+/** Selectors that carry an outer vertical margin: an element of a brick (`.ds-x__y`) may space itself. */
+function outerVerticalMargins(css: string): string[] {
+  const rules = css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{};]+)\{([^{}]*)\}/g)
+  return [...rules]
+    .filter(([, , body]) => body.split(';').some(setsVerticalMargin))
+    .flatMap(([, selectors]) => splitOutsideParens(selectors, /,/))
+    .filter(selector => !/\.ds-[\w-]+__[\w-]+/.test(splitOutsideParens(selector, /[\s>+~]/).at(-1) ?? ''))
+}
+
 const colourLiteral = /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i
 const literalZIndex = /z-index\s*:\s*-?\d/
 
@@ -103,5 +133,25 @@ describe('stylesheet hygiene', () => {
 
   it('button.css has no contrast-only secondary override (it would undo the dashed disabled border)', () => {
     expect(read('button.css')).not.toMatch(/\]\s*\.ds-button--secondary/)
+  })
+})
+
+describe('no brick carries an outer vertical margin (layout bricks space what they hold)', () => {
+  it('in the base, the components, the catalogue and the login layout', () => {
+    const offenders = cssFiles(GUARDED).flatMap(f => outerVerticalMargins(readFileSync(f, 'utf8')).map(s => `${f}: ${s}`))
+    expect(offenders).toEqual(['src/design-system/base.css: .ds-visually-hidden'])
+  })
+
+  it.each([
+    ['.a { margin: 0 auto }', []], ['.a { margin-inline-start: auto }', []],
+    ['.ds-x__y { margin-block-start: var(--space-2) }', []],
+    ['.ds-x__y:empty { margin-block-start: calc(-1 * var(--space-1)) }', []],
+    ['.a { margin-top: 1px }', ['.a']], ['.a { margin: calc(1px + 2px) 0 }', ['.a']],
+    ['.a { margin: 0 0 var(--space-4) }', ['.a']],
+    ['h1, p { margin: 0 0 var(--space-3) }', ['h1', 'p']],
+    ['@media print { .a { margin-bottom: var(--space-1) } }', ['.a']],
+    ['.ds-x__y > .ds-z { margin: var(--space-1) }', ['.ds-x__y > .ds-z']],
+  ])('%s', (css, expected) => {
+    expect(outerVerticalMargins(css)).toEqual(expected)
   })
 })

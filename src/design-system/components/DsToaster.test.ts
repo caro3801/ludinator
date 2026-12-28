@@ -287,6 +287,85 @@ describe('ds-toaster', () => {
     expect(region(t).textContent).toContain('Annulable')
   })
 
+  it('waitForAction with an action: waits for an open undo, then shows with its own action', () => {
+    const t = make()
+    const undoClose = vi.fn()
+    const onAction = vi.fn()
+    t.show({ message: 'Poste supprimé', actionLabel: 'Annuler', onAction: vi.fn(), onClose: undoClose })
+    t.show({ message: 'Léa ajouté·e', actionLabel: 'Voir la fiche', onAction, waitForAction: true })
+    expect(undoClose).not.toHaveBeenCalled()
+    expect(region(t).textContent).toContain('Poste supprimé')
+    expect(region(t).textContent).not.toContain('Léa')
+    closeButton(t).click()
+    expect(undoClose).toHaveBeenCalledWith('dismiss')
+    expect(toasts(t).length).toBe(1)
+    expect(region(t).textContent).toContain('Léa ajouté·e')
+    // Like any toast with an action, it never times out.
+    vi.advanceTimersByTime(60_000)
+    actionButton(t)!.click()
+    expect(onAction).toHaveBeenCalledTimes(1)
+    expect(toasts(t).length).toBe(0)
+  })
+
+  it('waitForAction with an action: a newer one takes the place of the one shown (chained additions)', () => {
+    const t = make()
+    const firstClose = vi.fn()
+    t.show({ message: 'Léa ajouté·e', actionLabel: 'Voir la fiche', onAction: vi.fn(), waitForAction: true, onClose: firstClose })
+    t.show({ message: 'Tom ajouté·e', actionLabel: 'Voir la fiche', onAction: vi.fn(), waitForAction: true })
+    expect(firstClose).toHaveBeenCalledWith('replaced')
+    expect(region(t).textContent).toContain('Tom ajouté·e')
+    expect(toasts(t).length).toBe(1)
+  })
+
+  it('waitForAction with an action: none that waits is lost, each is shown in turn with its own action', () => {
+    const t = make()
+    const undoTom = vi.fn()
+    const closes = vi.fn()
+    t.show({ message: 'Poste supprimé', actionLabel: 'Annuler', onAction: vi.fn() })
+    t.show({ message: 'Tom retiré·e', actionLabel: 'Annuler', onAction: undoTom, waitForAction: true, onClose: closes })
+    t.show({ message: 'Refusé', waitForAction: true, onClose: closes })
+    t.show({ message: 'Léa affecté·e', actionLabel: 'Annuler', onAction: vi.fn(), waitForAction: true, onClose: closes })
+    t.show({ message: 'Zoé ajouté·e', actionLabel: 'Voir la fiche', onAction: vi.fn(), waitForAction: true, onClose: closes })
+    expect(closes).not.toHaveBeenCalled()
+    closeButton(t).click()
+    expect(region(t).textContent).toContain('Tom retiré·e')
+    actionButton(t)!.click()
+    expect(undoTom).toHaveBeenCalledTimes(1)
+    expect(region(t).textContent).toContain('Refusé')
+    vi.advanceTimersByTime(5000)
+    expect(region(t).textContent).toContain('Léa affecté·e')
+    closeButton(t).click()
+    expect(region(t).textContent).toContain('Zoé ajouté·e')
+    closeButton(t).click()
+    expect(toasts(t).length).toBe(0)
+    expect(closes.mock.calls.map(([reason]) => reason)).toEqual(['action', 'timeout', 'dismiss', 'dismiss'])
+  })
+
+  it('waitForAction: a newer toast goes behind those that still wait, without replacing the one shown', () => {
+    const t = make()
+    const tomClose = vi.fn()
+    t.show({ message: 'Poste supprimé', actionLabel: 'Annuler', onAction: vi.fn() })
+    t.show({ message: 'Tom retiré·e', actionLabel: 'Annuler', onAction: vi.fn(), waitForAction: true, onClose: tomClose })
+    t.show({ message: 'Refusé', waitForAction: true })
+    closeButton(t).click()
+    t.show({ message: 'Léa affecté·e', actionLabel: 'Annuler', onAction: vi.fn(), waitForAction: true })
+    expect(tomClose).not.toHaveBeenCalled()
+    expect(region(t).textContent).toContain('Tom retiré·e')
+    closeButton(t).click()
+    t.show({ message: 'Zoé ajouté·e', waitForAction: true })
+    expect(region(t).textContent).toContain('Refusé')
+    vi.advanceTimersByTime(5000)
+    expect(region(t).textContent).toContain('Léa affecté·e')
+  })
+
+  it('waitForAction: a refusal takes the place of an acknowledgement on screen, it is not hidden behind it', () => {
+    const t = make()
+    t.show({ message: 'Tom affecté·e', actionLabel: 'Annuler', onAction: vi.fn(), waitForAction: true })
+    t.show({ message: 'Élodie est déjà pris', waitForAction: true })
+    expect(toasts(t).length).toBe(1)
+    expect(region(t).textContent).toContain('Élodie est déjà pris')
+  })
+
   it('waitForAction: reports disconnect for the waiting messages, which never show', () => {
     const t = make()
     const infoClose = vi.fn()
@@ -413,6 +492,33 @@ describe('ds-toaster with an open modal ds-drawer', () => {
     drawer.open()
     await settle()
     expect(dialog.querySelector('.ds-toast')).not.toBeNull()
+  })
+
+  it('brings the focused field back in view: the toast takes its height from the drawer', () => {
+    const { t, drawer } = setup()
+    const field = document.createElement('div')
+    field.className = 'ds-field'
+    const input = document.createElement('input')
+    field.append(input)
+    drawer.body.append(field)
+    drawer.open()
+    input.focus()
+    const scrolled: Array<[Element, unknown]> = []
+    for (const e of [field, input]) e.scrollIntoView = options => { scrolled.push([e, options]) }
+    t.show({ message: 'Léa ajouté·e', actionLabel: 'Voir la fiche' })
+    // The whole field with its error if it fits, the control in any case.
+    expect(scrolled).toEqual([[field, { block: 'nearest' }], [input, { block: 'nearest' }]])
+    expect(document.activeElement).toBe(input)
+  })
+
+  it('never scrolls the page itself', () => {
+    const t = make()
+    const input = document.createElement('input')
+    document.body.append(input)
+    input.focus()
+    input.scrollIntoView = vi.fn()
+    t.show({ message: 'm' })
+    expect(input.scrollIntoView).not.toHaveBeenCalled()
   })
 
   it('the action still works from inside the dialog', () => {

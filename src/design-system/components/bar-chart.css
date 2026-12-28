@@ -1,8 +1,9 @@
-/* Stacked bar chart (<ds-bar-chart>): geometry in SVG attributes, colours and text sizes here, tokens only.
+/* Stacked bar chart (<ds-bar-chart>): geometry in SVG attributes, colours and text sizes here.
+   Tokens only, except the svg text: 12 SVG units, so it grows once with the chart (sized in rem).
    Each series fill is >= 3:1 against --color-surface and --color-bg, and the two series >= 1.5:1 apart
    (tokens.test.ts). The legend names each series in text: colour is never the only signal. Nothing moves (prefers-reduced-motion needs no rule). */
 ds-bar-chart { display: block; }
-.ds-bar-chart { margin: 0 0 var(--space-4); }
+.ds-bar-chart { margin: 0; }
 .ds-bar-chart__legend {
   display: flex;
   flex-wrap: wrap;
@@ -40,13 +41,14 @@ ds-bar-chart { display: block; }
 }
 .ds-bar-chart__axis {
   font-family: var(--font-family);
-  font-size: var(--font-size-xs);
+  /* viewBox unit, not a screen pixel: a rem token would grow twice. */
+  font-size: 12px;
   fill: var(--color-text-muted);
   text-anchor: middle;
 }
 .ds-bar-chart__total {
   font-family: var(--font-family);
-  font-size: var(--font-size-xs);
+  font-size: 12px; /* viewBox unit, as on the axis */
   font-weight: var(--font-weight-semibold);
   font-variant-numeric: tabular-nums;
   fill: var(--color-text);

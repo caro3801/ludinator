@@ -82,7 +82,6 @@ export class AdminPanel extends HTMLElement {
   notify: (message: string) => void = shellNotify
 
   private currentUser: CurrentUser | null = null
-  private confirmSlot?: HTMLElement
   private readonly ids = `admin-panel-${++panelIds}`
 
   get user(): CurrentUser | null {
@@ -95,6 +94,7 @@ export class AdminPanel extends HTMLElement {
   }
 
   connectedCallback(): void {
+    this.classList.add('ds-sections')
     this.render()
   }
 
@@ -108,12 +108,22 @@ export class AdminPanel extends HTMLElement {
       this.renderAdminsOnly()
       return
     }
-    this.confirmSlot = el('div', 'ds-notice-slot')
-    const rows = RESETTABLE_MODULES.map(module => this.moduleRow(module))
     const accounts = this.accounts ? [this.accounts] : []
     const edition = this.edition ? [this.edition] : []
-    this.replaceChildren(el('h1', undefined, 'Administration'), ...accounts, ...edition, el('h2', undefined, 'Réinitialiser un module'), el('ul', 'ds-list', ...rows),
-      el('h2', undefined, 'Données personnelles'), el('ul', 'ds-list', this.eraseNamesRow()), this.confirmSlot)
+    const resetSlot = el('div', 'ds-notice-slot')
+    const dataSlot = el('div', 'ds-notice-slot')
+    this.replaceChildren(el('h1', undefined, 'Administration'), ...accounts, ...edition,
+      this.section('reset', 'Réinitialiser un module', RESETTABLE_MODULES.map(module => this.moduleRow(module, resetSlot)), resetSlot),
+      this.section('data', 'Données personnelles', [this.eraseNamesRow(dataSlot)], dataSlot))
+  }
+
+  /** A named section: its rows, then the slot where their confirmations open. */
+  private section(id: string, title: string, rows: HTMLLIElement[], slot: HTMLElement): HTMLElement {
+    const heading = el('h2', undefined, title)
+    heading.id = `${this.ids}-${id}`
+    const section = el('section', 'ds-section', heading, el('ul', 'ds-list', ...rows), slot)
+    section.setAttribute('aria-labelledby', heading.id)
+    return section
   }
 
   private renderAdminsOnly(): void {
@@ -129,36 +139,35 @@ export class AdminPanel extends HTMLElement {
     title.focus()
   }
 
-  private moduleRow(module: ResettableModule): HTMLLIElement {
+  private moduleRow(module: ResettableModule, slot: HTMLElement): HTMLLIElement {
     const reset = dsButton('danger', `Réinitialiser ${module.label}`, () => this.askConfirmation({
       title: `Réinitialiser ${module.label}${NBSP}?`,
       body: ['Toutes les données ' + module.label + ' seront effacées.', module.extraWarning, 'Cette action est irréversible.'].filter(Boolean).join(' '),
       confirmLabel: 'Confirmer la réinitialisation',
       run: () => this.reset(module),
-    }, reset))
+    }, reset, slot))
     return el('li', undefined,
       el('div', 'ds-list__item', el('span', 'ds-list__title', module.label)),
       el('div', 'ds-list__actions', reset))
   }
 
-  private eraseNamesRow(): HTMLLIElement {
+  private eraseNamesRow(slot: HTMLElement): HTMLLIElement {
     const label = 'Effacer les noms des participant·es'
     const erase = dsButton('danger', label, () => this.askConfirmation({
       title: `${label}${NBSP}?`,
       body: "Tous les noms d'inscrit·es seront effacés. Les inscriptions restent, mais sans nom. Cette action est irréversible.",
       confirmLabel: "Confirmer l'effacement",
       run: () => this.eraseNames(),
-    }, erase))
+    }, erase, slot))
     return el('li', undefined,
       el('div', 'ds-list__item', el('span', 'ds-list__title', label), el('span', 'ds-list__meta', 'Les inscriptions restent, sans nom.')),
       el('div', 'ds-list__actions', erase))
   }
 
   /** Inline confirmation (no native confirm(), no delayed send): the action is irreversible. */
-  private askConfirmation(confirmation: Confirmation, opener: HTMLButtonElement): void {
-    if (!this.confirmSlot) return
+  private askConfirmation(confirmation: Confirmation, opener: HTMLButtonElement, slot: HTMLElement): void {
     const close = (): void => {
-      this.confirmSlot?.replaceChildren()
+      slot.replaceChildren()
       opener.focus()
     }
     const confirm = dsButton('danger', confirmation.confirmLabel, () => {
@@ -166,7 +175,7 @@ export class AdminPanel extends HTMLElement {
       void confirmation.run()
     })
     const cancel = dsButton('secondary', 'Annuler', close)
-    const title = el('h2', 'ds-notice__title', confirmation.title)
+    const title = el('h3', 'ds-notice__title', confirmation.title)
     title.id = `${this.ids}-confirm`
     // Focus lands on the title so the irreversibility warning is read; Tab then reaches « Confirmer ».
     title.tabIndex = -1
@@ -177,7 +186,9 @@ export class AdminPanel extends HTMLElement {
       el('div', 'ds-notice__actions', confirm, cancel))
     notice.setAttribute('aria-labelledby', title.id)
     notice.setAttribute('aria-describedby', warning.id)
-    this.confirmSlot.replaceChildren(notice)
+    // One confirmation at a time on the page: the other section's slot is emptied.
+    for (const other of this.querySelectorAll(':scope > section > .ds-notice-slot')) other.replaceChildren()
+    slot.replaceChildren(notice)
     title.focus()
   }
 

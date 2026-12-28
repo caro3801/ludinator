@@ -27,8 +27,12 @@ const seg = (root: ParentNode, label: string) =>
 const choose = (root: ParentNode, day: string, value: string) =>
   [...seg(root, day).querySelectorAll('button')].find(b => b.value === value)!.click()
 
+/** The row of a day, named by its visible title. */
+const group = (root: ParentNode, day: string) => [...root.querySelectorAll('[role="group"]')]
+  .find(g => root.querySelector(`#${g.getAttribute('aria-labelledby')}`)?.textContent?.toLowerCase() === day)!
+
 function time(root: ParentNode, day: string, label: 'De' | 'À'): HTMLInputElement {
-  const row = [...root.querySelectorAll('[role="group"]')].find(g => g.getAttribute('aria-label') === day)!
+  const row = group(root, day)
   const lab = [...row.querySelectorAll('label')].find(l => l.textContent === label)!
   return row.querySelector<HTMLInputElement>(`#${lab.htmlFor}`)!
 }
@@ -42,6 +46,26 @@ function setTime(input: HTMLInputElement, value: string) {
 afterEach(() => document.body.replaceChildren())
 
 describe('PresenceEditor', () => {
+  it('stacks its content with the design-system gap', () => {
+    const { editor } = mount({ samedi: { kind: 'range', from: '10:00', to: '12:00' } })
+    expect(editor.classList.contains('ds-stack')).toBe(true)
+    const row = group(editor, 'samedi')
+    expect(row.classList.contains('ds-stack')).toBe(true)
+    expect(row.querySelector('input[type="time"]')!.closest('.ds-field')!.parentElement!.classList.contains('ds-stack')).toBe(true)
+  })
+
+  it('shows which day each row is for, above its choice, ids unique in the page', () => {
+    const { editor } = mount()
+    const other = mount()
+    const rows = [...editor.querySelectorAll('[role="group"]')]
+    expect(rows.map(g => [g.firstElementChild!.textContent, g.children[1]!.localName])).toEqual([
+      ['Samedi', 'ds-segmented'], ['Dimanche', 'ds-segmented'],
+    ])
+    expect(rows.map(g => g.getAttribute('aria-labelledby'))).toEqual(rows.map(g => g.firstElementChild!.id))
+    const ids = [editor, other.editor].flatMap(e => [...e.querySelectorAll('[id]')].map(n => n.id))
+    expect(new Set(ids).size).toBe(4)
+  })
+
   it('has one segmented per day, labelled by the capitalized day, with the three choices', () => {
     const { editor } = mount()
     const segs = [...editor.querySelectorAll('ds-segmented')]

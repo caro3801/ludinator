@@ -10,13 +10,19 @@
 }
 .ds-list > li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   padding-inline-end: var(--space-2);
 }
 .ds-list > li + li { border-block-start: var(--border-width) solid var(--color-border); }
+/* A row with an action (or an inline form): the row keeps 8px around its content, on one line or
+   wrapped, and what wraps goes to the end. The item gives up its own block padding, so a row whose
+   text is taller than the action does not grow. */
+.ds-list > li:has(> :is(.ds-button, .ds-list__actions, .ds-stack)) { justify-content: flex-end; padding: var(--space-2); }
 .ds-list__item {
-  flex: 1;
+  /* The 5rem basis keeps a short action beside the row; with enlarged text it wraps below. */
+  flex: 1 1 5rem;
   min-inline-size: 0;
   display: flex;
   flex-direction: column;
@@ -30,12 +36,48 @@
   text-decoration: none;
   background: transparent;
   border: 0;
+  /* A long word (an e-mail) breaks rather than running under the actions. */
+  overflow-wrap: anywhere;
+}
+/* A field needs room for its text: on a phone the action wraps under it. */
+.ds-list__item:has(> .ds-field) { flex-basis: min(100%, 16rem); }
+/* A short text to read at a glance (a day and its hours) keeps its line: on a phone the actions go below, together. */
+.ds-list__item--line { flex-basis: min(100%, 11rem); }
+.ds-list__item > ds-status { align-self: flex-start; }
+.ds-list > li:has(> :is(.ds-button, .ds-list__actions, .ds-stack)) > .ds-list__item { padding-block: 0; padding-inline-start: var(--space-2); }
+/* A row that is only one item or « + » button: it fills the row, so its hover background reaches the
+   frame on every side and follows its inner curve. */
+.ds-list > li:has(> :is(.ds-list__item, .ds-list__add):only-child) { padding-inline-end: 0; }
+.ds-list > li:first-child > :is(.ds-list__item, .ds-list__add):only-child {
+  border-start-start-radius: calc(var(--radius-md) - var(--border-width));
+  border-start-end-radius: calc(var(--radius-md) - var(--border-width));
+}
+.ds-list > li:last-child > :is(.ds-list__item, .ds-list__add):only-child {
+  border-end-start-radius: calc(var(--radius-md) - var(--border-width));
+  border-end-end-radius: calc(var(--radius-md) - var(--border-width));
 }
 button.ds-list__item, a.ds-list__item { cursor: pointer; }
 button.ds-list__item:hover, a.ds-list__item:hover { background: var(--color-accent-subtle); }
+/* A row that opens a sheet, a drawer or a page: a chevron drawn with two borders, so nothing is read aloud. */
+.ds-list__item--open { position: relative; padding-inline-end: var(--space-6); }
+.ds-list__item--open::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: var(--space-4);
+  inset-block-start: 50%;
+  inline-size: var(--space-2);
+  block-size: var(--space-2);
+  border-style: solid;
+  border-width: calc(2 * var(--border-width)) calc(2 * var(--border-width)) 0 0;
+  border-color: var(--color-text-muted);
+  transform: translateY(-50%) rotate(45deg);
+}
 .ds-list__title { font-weight: var(--font-weight-semibold); }
 .ds-list__meta { font-size: var(--font-size-sm); color: var(--color-text-muted); }
-.ds-list__actions { display: flex; align-items: center; gap: var(--space-1); }
+.ds-list__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.ds-list > li > .ds-list__actions { justify-content: flex-end; }
+/* An inline form or confirmation takes its own line, aligned with the text of the rows. */
+.ds-list > li > .ds-stack { flex: 1 1 100%; min-inline-size: 0; padding-inline: var(--space-2); }
 .ds-list__add {
   display: flex;
   align-items: center;

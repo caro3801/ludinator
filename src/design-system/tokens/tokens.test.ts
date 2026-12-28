@@ -71,11 +71,11 @@ describe('tokens', () => {
   })
 
   it('defines the bottom navigation height (room reserved under the page content)', () => {
-    expect(tokens.scale['bottom-nav-height']).toBe('64px')
+    expect(tokens.scale['bottom-nav-height']).toBe('4rem')
   })
 
   it('defines the app bar height (its minimum size and the room kept under it when focus scrolls)', () => {
-    expect(tokens.scale['app-bar-height']).toBe('64px')
+    expect(tokens.scale['app-bar-height']).toBe('4rem')
   })
 
   it('defines the page max width (the readable column of a .ds-page)', () => {
@@ -130,5 +130,29 @@ describe('tokens', () => {
   it.each(['normal', 'contrast'] as const)('%s theme keeps the two chart series apart (>= 1.5:1 between them)', theme => {
     const t = tokens.themes[theme]
     expect(contrastRatio(t['color-series-1'], t['color-series-2'])).toBeGreaterThanOrEqual(1.5)
+  })
+})
+
+describe('units', () => {
+  const REM = {
+    'space-1': '0.25rem', 'space-2': '0.5rem', 'space-3': '0.75rem', 'space-4': '1rem',
+    'space-5': '1.5rem', 'space-6': '2rem', 'space-7': '3rem', 'space-8': '4rem',
+    'font-size-xs': '0.75rem', 'font-size-sm': '0.875rem', 'font-size-md': '1rem',
+    'font-size-lg': '1.125rem', 'font-size-xl': '1.375rem', 'font-size-2xl': '1.75rem',
+    'target-min': '2.75rem', 'target-large': '3.25rem',
+    'bottom-nav-height': '4rem', 'app-bar-height': '4rem',
+  }
+  it('spacing, text sizes, targets and bar heights are in rem (they follow the browser text size)', () => {
+    const scaled = Object.entries(tokens.scale)
+      .filter(([name]) => /^(space|font-size|target)-|^(app-bar|bottom-nav)-height$/.test(name))
+    expect(Object.fromEntries(scaled)).toEqual(REM)
+  })
+  it('hairlines and radii stay in px', () => {
+    const thin = [
+      ...Object.entries(tokens.scale).filter(([name]) => /^(radius|focus-ring)-/.test(name)).map(([, v]) => v),
+      tokens.themes.normal['border-width'], tokens.themes.contrast['border-width'],
+    ]
+    expect(thin).toHaveLength(7)
+    for (const value of thin) expect(value).toMatch(/^\d+px$/)
   })
 })

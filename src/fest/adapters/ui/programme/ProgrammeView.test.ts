@@ -36,6 +36,11 @@ const openRegister = (root: ParentNode) => {
 afterEach(() => document.body.replaceChildren())
 
 describe('ProgrammeView', () => {
+  it('stacks its content with the design-system gap', () => {
+    const { programme } = mount()
+    expect(programme.classList.contains('ds-stack')).toBe(true)
+  })
+
   it('groups the slots by day, with hours · activity, location, fill and warning', () => {
     const { programme } = mount()
     expect([...programme.querySelectorAll('h2')].map(h => h.textContent)).toEqual(['Samedi 4 juillet', 'Dimanche 5 juillet'])

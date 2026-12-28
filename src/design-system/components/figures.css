@@ -4,12 +4,12 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  margin: 0 0 var(--space-4);
+  margin: 0;
   padding: 0;
 }
 .ds-figures__item {
-  flex: 1;
-  min-inline-size: 0;
+  flex: 1 1 auto;
+  min-inline-size: min-content;
   display: flex;
   flex-direction: column;
   gap: var(--space-1);

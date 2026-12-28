@@ -1,13 +1,14 @@
 import type { CrewView } from '../../../application/planning/CrewView'
-import type { PlanningFilters } from '../../../application/planning/filters'
+import { onlyFilledSlotsHidden, type PlanningFilters } from '../../../application/planning/filters'
 import { capitalize } from '../../../application/planning/format'
 import { deroule, type DerouleRow } from '../../../application/planning/deroule'
 import { dateOfDay, festivalDays, frenchDateLabel } from '../../../../shared/edition/editionDays'
-import { el } from '../../../../shared/ui/dom'
+import { el, section } from '../../../../shared/ui/dom'
+import { allFilled, noResult } from './noResult'
 
 const NO_FILTERS: PlanningFilters = { days: new Set(), todoOnly: false, search: '' }
 
-/** The running order: one heading per day, one row per slot. Admin rows open the assign drawer. */
+/** The running order: one section per day, one row per slot. Admin rows open the assign drawer. */
 export class DerouleView extends HTMLElement {
   private currentView: CrewView | null = null
   private currentFilters: PlanningFilters = NO_FILTERS
@@ -37,10 +38,11 @@ export class DerouleView extends HTMLElement {
   }
 
   connectedCallback(): void {
+    this.classList.add('ds-sections', 'ds-sections--nested')
     this.render()
   }
 
-  /** The current row carrying this `data-key` (`deroule:<slotId>`, `deroule:first-day`, `deroule:view`). */
+  /** The current element carrying this `data-key` (`deroule:<slotId>`, `deroule:first-day`, `deroule:view`, `clear-filters`). */
   byKey(key: string): HTMLElement | null {
     if (key === 'deroule:view') return this
     return [...this.querySelectorAll<HTMLElement>('[data-key]')].find(e => e.dataset.key === key) ?? null
@@ -52,16 +54,20 @@ export class DerouleView extends HTMLElement {
     const view = this.currentView
     const days = deroule(view, this.currentFilters)
     const children: Node[] = []
-    if (days.length === 0) {
+    if (onlyFilledSlotsHidden(view, this.currentFilters)) {
+      children.push(allFilled('Voir tous les créneaux'))
+    } else if (days.length === 0) {
       const anySlot = view.posts.some(p => p.slots.length > 0)
-      children.push(el('p', undefined, anySlot ? 'Aucun créneau ne correspond aux filtres.' : "Aucun créneau pour l'instant."))
+      children.push(anySlot
+        ? noResult('Aucun créneau ne correspond aux filtres.', 'Effacer les filtres')
+        : el('p', undefined, "Aucun créneau pour l'instant."))
     }
     const festival = festivalDays(view.editionDays, view.posts.flatMap(p => p.slots.map(s => s.window.day)))
-    for (const { day, rows } of days) {
+    for (const [i, { day, rows }] of days.entries()) {
       const date = dateOfDay(festival, day)
-      children.push(
+      children.push(section(`deroule-day-${i}`,
         this.heading(capitalize(date ? frenchDateLabel(date, { year: false }) : day), children.length === 0),
-        el('ul', 'ds-list', ...rows.map(row => el('li', undefined, this.row(row)))))
+        el('ul', 'ds-list', ...rows.map(row => el('li', undefined, this.row(row))))))
     }
     // Rebuilt on every state broadcast: give the focus back to the same stable key.
     const active = document.activeElement
@@ -72,7 +78,7 @@ export class DerouleView extends HTMLElement {
 
   /** Headings are focusable only to take the focus back (key `deroule:first-day`) when a row has left. */
   private heading(text: string, first: boolean): HTMLElement {
-    const h = el('h2', undefined, text)
+    const h = el('h3', undefined, text)
     if (first) {
       h.tabIndex = -1
       h.dataset.key = 'deroule:first-day'
@@ -83,7 +89,7 @@ export class DerouleView extends HTMLElement {
   private row(row: DerouleRow): HTMLElement {
     const text = [`${row.startTime}–${row.endTime}`, row.postName, row.location, row.names.join(', ')]
       .filter(Boolean).join(' · ')
-    const item = this.isReadonly ? el('div', 'ds-list__item', text) : el('button', 'ds-list__item', text)
+    const item = this.isReadonly ? el('div', 'ds-list__item', text) : el('button', 'ds-list__item ds-list__item--open', text)
     item.dataset.key = `deroule:${row.slotId}`
     if (item instanceof HTMLButtonElement) {
       item.type = 'button'

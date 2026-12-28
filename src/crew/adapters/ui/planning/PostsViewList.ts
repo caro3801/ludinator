@@ -1,16 +1,23 @@
 import type { CrewView } from '../../../application/planning/CrewView'
-import type { PlanningFilters } from '../../../application/planning/filters'
+import { onlyFilledSlotsHidden, type PlanningFilters } from '../../../application/planning/filters'
 import { shortDayLabel } from '../../../application/planning/format'
-import { postsView, type PostRows, type SlotRow } from '../../../application/planning/postsView'
+import { postSummary, postsView, type PostRows, type SlotRow } from '../../../application/planning/postsView'
+import type { PostSort } from '../../../application/planning/sorting'
 import { el } from '../../../../shared/ui/dom'
+import { allFilled, noResult } from './noResult'
 
 const NO_FILTERS: PlanningFilters = { days: new Set(), todoOnly: false, search: '' }
 
-/** One block per post: header button (opens the post; a static row when read-only), one row per slot, « + Nouveau poste ». */
+/** A valid, unique HTML id per post: every other character, `_` included, becomes `_<hex>_`. */
+const titleId = (postId: string): string =>
+  `post-title-${postId.replace(/[^A-Za-z0-9-]/g, c => `_${c.charCodeAt(0).toString(16)}_`)}`
+
+/** One section per post: its name, its summary and « Modifier » (absent when read-only), then one row per slot. */
 export class PostsViewList extends HTMLElement {
   private currentView: CrewView | null = null
   private currentFilters: PlanningFilters = NO_FILTERS
   private isReadonly = false
+  private sort: PostSort = 'name'
 
   set view(view: CrewView) {
     this.currentView = view
@@ -27,28 +34,33 @@ export class PostsViewList extends HTMLElement {
     this.render()
   }
 
-  /** View, filters and mode at once: a single render per state update. */
-  setState({ view, filters, readonly }: { view: CrewView; filters: PlanningFilters; readonly: boolean }): void {
+  /** View, filters, mode and order at once: a single render per state update. */
+  setState({ view, filters, readonly, sort }: { view: CrewView; filters: PlanningFilters; readonly: boolean; sort: PostSort }): void {
     this.currentView = view
     this.currentFilters = filters
     this.isReadonly = readonly
+    this.sort = sort
     this.render()
   }
 
   connectedCallback(): void {
+    this.classList.add('ds-sections', 'ds-sections--nested')
     this.render()
   }
 
   private render(): void {
     if (!this.isConnected || !this.currentView) return
-    const blocks = postsView(this.currentView, this.currentFilters)
+    const blocks = postsView(this.currentView, this.currentFilters, this.sort)
     const children: Node[] = []
-    if (blocks.length === 0) {
-      children.push(el('p', undefined,
-        this.currentView.posts.length === 0 ? "Aucun poste pour l'instant." : 'Aucun créneau ne correspond aux filtres.'))
+    if (onlyFilledSlotsHidden(this.currentView, this.currentFilters)) {
+      // Above the posts without slot, which stay listed.
+      children.push(allFilled('Voir tous les postes'))
+    } else if (blocks.length === 0) {
+      children.push(this.currentView.posts.length === 0
+        ? el('p', undefined, "Aucun poste pour l'instant.")
+        : noResult('Aucun créneau ne correspond aux filtres.', 'Effacer les filtres'))
     }
     for (const block of blocks) children.push(this.postBlock(block))
-    if (!this.isReadonly) children.push(this.addList())
     // The list is rebuilt on every state broadcast: give the focus back to the same stable key.
     const active = document.activeElement
     const focusKey = active instanceof HTMLElement && this.contains(active) ? active.dataset.key : undefined
@@ -56,29 +68,34 @@ export class PostsViewList extends HTMLElement {
     if (focusKey) this.byKey(focusKey)?.focus()
   }
 
-  /** The current element carrying this `data-key` (`post:<id>`, `assign:<slotId>`, `add-post`). */
+  /** The current element carrying this `data-key` (`post:<id>`, `assign:<slotId>`, `clear-filters`). */
   byKey(key: string): HTMLElement | null {
     return [...this.querySelectorAll<HTMLElement>('[data-key]')].find(e => e.dataset.key === key) ?? null
   }
 
-  private emitOpenPost(postId: string | null): void {
-    this.dispatchEvent(new CustomEvent('open-post', { detail: { postId }, bubbles: true }))
+  private postBlock(row: PostRows): HTMLElement {
+    const { post, slots } = row
+    const title = el('h3', undefined, post.name)
+    title.id = titleId(post.id)
+    const header = el('div', 'ds-section__header',
+      el('div', 'ds-section__heading', title, el('span', 'ds-section__meta', postSummary(row))))
+    if (!this.isReadonly) header.append(el('div', 'ds-section__actions', this.editButton(post)))
+    const items = slots.length === 0
+      ? [el('li', undefined, el('div', 'ds-list__item', 'Aucun créneau'))]
+      : slots.map(slot => this.slotRow(post.name, slot))
+    const section = el('section', 'ds-section', header, el('ul', 'ds-list', ...items))
+    section.setAttribute('aria-labelledby', title.id)
+    return section
   }
 
-  private postBlock({ post, slots }: PostRows): HTMLElement {
-    const title = [el('span', 'ds-list__title', post.name), el('span', 'ds-list__meta', `min ${post.min}`)]
-    const items: HTMLElement[] = [el('li', undefined, this.isReadonly ? el('div', 'ds-list__item', ...title) : this.openButton(post.id, title))]
-    if (slots.length === 0) items.push(el('li', undefined, el('div', 'ds-list__item', 'Aucun créneau')))
-    for (const slot of slots) items.push(this.slotRow(post.name, slot))
-    return el('ul', 'ds-list', ...items)
-  }
-
-  private openButton(postId: string, content: HTMLElement[]): HTMLButtonElement {
-    const open = el('button', 'ds-list__item', ...content)
-    open.type = 'button'
-    open.dataset.key = `post:${postId}`
-    open.addEventListener('click', () => this.emitOpenPost(postId))
-    return open
+  private editButton(post: PostRows['post']): HTMLButtonElement {
+    const edit = el('button', 'ds-button ds-button--secondary', 'Modifier')
+    edit.type = 'button'
+    edit.dataset.key = `post:${post.id}`
+    edit.setAttribute('aria-label', `Modifier ${post.name}`)
+    edit.addEventListener('click', () =>
+      this.dispatchEvent(new CustomEvent('open-post', { detail: { postId: post.id }, bubbles: true })))
+    return edit
   }
 
   private slotRow(postName: string, slot: SlotRow): HTMLElement {
@@ -101,14 +118,6 @@ export class PostsViewList extends HTMLElement {
       children.push(assign)
     }
     return el('li', undefined, ...children)
-  }
-
-  private addList(): HTMLElement {
-    const add = el('button', 'ds-list__add', '+ Nouveau poste')
-    add.type = 'button'
-    add.dataset.key = 'add-post'
-    add.addEventListener('click', () => this.emitOpenPost(null))
-    return el('ul', 'ds-list', el('li', undefined, add))
   }
 }
 

@@ -4,7 +4,7 @@ import { formatHours } from '../../../application/planning/format'
 import { hoursByVolunteer } from '../../../application/planning/volunteersView'
 import { festivalDays } from '../../../../shared/edition/editionDays'
 import { compareDays } from '../../../../shared/edition/dayOrder'
-import { el, field, neighbourRow, shellToast, type Field } from '../../../../shared/ui/dom'
+import { el, field, neighbourRow, section, shellToast, type Field } from '../../../../shared/ui/dom'
 import { MAX_PERSON_NAME_LENGTH } from '../../../../shared/text/personName'
 import { refusalMessage } from './refusals'
 import { unassignWithUndo, type AssignmentDeps } from './assignmentCommands'
@@ -91,15 +91,16 @@ export class VolunteerDrawer extends HTMLElement {
     const del = el('button', 'ds-button ds-button--danger', 'Supprimer le bénévole')
     del.type = 'button'
     del.addEventListener('click', () => {
-      if (this.currentId) this.deletions?.request({ kind: 'volunteer', id: this.currentId }, 'Bénévole supprimé')
+      const volunteer = this.volunteer
+      if (volunteer) this.deletions?.request({ kind: 'volunteer', id: volunteer.id }, 'Bénévole supprimé', `${volunteer.name} non supprimé·e`)
     })
     this.missing = el('p', undefined, "Ce bénévole n'existe plus.")
-    this.content = el('div', undefined,
-      this.name.root,
-      el('h3', undefined, 'Compte'), this.account,
-      el('h3', undefined, 'Présence'), this.presenceEditor, this.noDays,
-      this.slotsHeading, this.slots, this.total,
-      del)
+    this.content = el('div', 'ds-sections',
+      el('div', 'ds-stack', this.name.root),
+      section('volunteer-account', el('h3', undefined, 'Compte'), this.account),
+      section('volunteer-presence', el('h3', undefined, 'Présence'), this.presenceEditor, this.noDays),
+      section('volunteer-slots', this.slotsHeading, el('div', 'ds-stack', this.slots, this.total)),
+      el('div', 'ds-actions', del))
     this.replaceChildren(this.missing, this.content)
   }
 
@@ -113,10 +114,10 @@ export class VolunteerDrawer extends HTMLElement {
       err => this.name.setError(refusalMessage(err)))
   }
 
-  /** A refused presence has no field of its own: toast it (never « forbidden »). */
+  /** A refused presence has no field of its own: toast it (never « forbidden »), without replacing an open « Annuler ». */
   private refuse(err: unknown): void {
     const message = refusalMessage(err)
-    if (message !== null) this.toast({ message })
+    if (message !== null) this.toast({ message, waitForAction: true })
   }
 
   private entries(view: CrewView, volunteerId: string): SlotEntry[] {

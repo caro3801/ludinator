@@ -4,6 +4,7 @@ import './CrewStatsView'
 import type { CrewStatsView } from './CrewStatsView'
 import { fixtureA } from '../../application/planning/fixtureA'
 import type { CrewView } from '../../application/planning/CrewView'
+import { names } from './testSupport'
 
 function mount(view: CrewView = fixtureA) {
   const el = document.createElement('crew-stats-view') as CrewStatsView
@@ -19,9 +20,13 @@ const text = (n: Element) => [...n.querySelectorAll('.ds-list__title, .ds-list__
 afterEach(() => document.body.replaceChildren())
 
 describe('CrewStatsView', () => {
-  it('has the two sections', () => {
+  it('is a column of named sections', () => {
     const el = mount()
-    expect([...el.querySelectorAll('h2')].map(h => h.textContent)).toEqual(['Heures par bénévole', 'Remplissage des postes'])
+    expect(el.className).toBe('ds-sections')
+    const sections = [...el.children]
+    expect(sections.every(s => s.matches('section.ds-section'))).toBe(true)
+    expect(names(el, sections)).toEqual([['H2', 'Heures par bénévole'], ['H2', 'Remplissage des postes']])
+    expect(sections.map(s => [...s.children].map(c => c.localName))).toEqual([['h2', 'ul'], ['h2', 'ul']])
   })
 
   it('lists volunteers by hours descending: Karim first with « 6 h 30 »', () => {
@@ -38,6 +43,12 @@ describe('CrewStatsView', () => {
     ])
     const tones = rows.map(r => r.querySelector('ds-status')!.getAttribute('tone'))
     expect(tones).toEqual(['warning', 'warning', 'success', 'success', 'warning'])
+  })
+
+  it('puts the state of a post under its name, in the row: beside it, a phone would cut the names', () => {
+    const rows = [...mount().querySelectorAll('.ds-list')[1].querySelectorAll('li')]
+    expect(rows.map(r => [...r.children].map(c => c.className))).toEqual(rows.map(() => ['ds-list__item']))
+    expect([...rows[0].firstElementChild!.children].map(c => c.textContent)).toEqual(['Bar', '0 / 3 créneaux complets'])
   })
 
   it('has no style attribute and no Bootstrap class', () => {

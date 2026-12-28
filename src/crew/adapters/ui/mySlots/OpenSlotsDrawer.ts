@@ -1,10 +1,10 @@
 import type { OpenSlot } from '../../../application/mySlots/openSlots'
 import { capitalize } from '../../../application/planning/format'
-import { el } from '../../../../shared/ui/dom'
+import { el, section } from '../../../../shared/ui/dom'
 import { guardedButton, replaceKeepingFocus } from '../../../../shared/ui/guardedButton'
 
 /**
- * Content of the « Créneaux à pourvoir » drawer: open slots grouped by day (the caller sorts them).
+ * Content of the « Créneaux à pourvoir » drawer: one section of open slots per day (the caller sorts them).
  * Pure UI: `onTake(slotId)` does the work; buttons are unavailable (aria-disabled, still focusable) while
  * one take is in flight and offline. Keyboard focus survives every re-render (`data-key`).
  */
@@ -26,6 +26,7 @@ export class OpenSlotsDrawer extends HTMLElement {
   }
 
   connectedCallback(): void {
+    this.classList.add('ds-sections', 'ds-sections--nested')
     this.render()
   }
 
@@ -36,10 +37,9 @@ export class OpenSlotsDrawer extends HTMLElement {
       return
     }
     const days = [...new Set(this.rows.map(r => r.day))]
-    replaceKeepingFocus(this, days.flatMap(day => [
+    replaceKeepingFocus(this, days.map((day, i) => section(`open-slots-day-${i}`,
       el('h3', undefined, capitalize(day)),
-      el('ul', 'ds-list', ...this.rows.filter(r => r.day === day).map(row => this.row(row))),
-    ]))
+      el('ul', 'ds-list', ...this.rows.filter(r => r.day === day).map(row => this.row(row))))))
   }
 
   private row(row: OpenSlot): HTMLElement {

@@ -1,8 +1,8 @@
 /* Blocking message for a page state, or the inline confirmation of an irreversible action:
-   section + h2 title + body + actions. A passing message (« Crew réinitialisé ») is a toast. */
+   section + title (h2, or h3 inside a section) + body + actions. A passing message (« Crew réinitialisé ») is a toast. */
 .ds-notice {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   column-gap: var(--space-3);
   row-gap: var(--space-2);
   align-items: start;
@@ -13,15 +13,22 @@
   color: var(--color-text);
   font-size: var(--font-size-md);
   line-height: var(--line-height);
+  /* Enlarged text: a long word breaks, in the buttons too, rather than widening the page. */
+  overflow-wrap: anywhere;
 }
+/* Without an icon every part takes the full width; after an icon (always first), the second column. */
+.ds-notice > * { grid-column: 1 / -1; }
+.ds-notice > .ds-notice__icon { grid-column: 1; }
+.ds-notice > .ds-notice__icon ~ * { grid-column: 2; }
 .ds-notice__icon { font-size: var(--font-size-xl); line-height: 1; }
 .ds-notice__title { margin: 0; font-size: var(--font-size-lg); font-weight: var(--font-weight-bold); }
-.ds-notice__body { grid-column: 2; margin: 0; }
-.ds-notice__actions { grid-column: 2; display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-2); }
+.ds-notice__body { margin: 0; }
+.ds-notice__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-2); }
 .ds-notice--info { background: var(--color-accent-subtle); color: var(--color-accent-subtle-text); border-color: var(--color-accent); }
 .ds-notice--warning { background: var(--color-warning-bg); color: var(--color-warning-text); border-color: var(--color-warning-text); }
 .ds-notice--danger { background: var(--color-surface); color: var(--color-danger-subtle-text); border-color: var(--color-danger); }
-/* Where a notice is inserted into a page (e.g. <app-shell>): the slot itself takes no space when empty. */
-.ds-notice-slot > .ds-notice { margin: var(--space-4); }
-/* Inside a .ds-page, the page padding already is the side gutter: keep only the vertical space. */
-.ds-page .ds-notice-slot > .ds-notice { margin: var(--space-4) 0; }
+/* Where a notice is inserted into a page (e.g. <app-shell>): the slot carries the gutter and takes no space when empty. */
+.ds-notice-slot:not(:empty) { padding: var(--space-4); }
+/* Inside a .ds-page, the page padding already is the gutter. */
+.ds-page .ds-notice-slot:not(:empty) { padding: 0; }
+.ds-notice-slot:empty { display: none; }

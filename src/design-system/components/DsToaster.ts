@@ -12,8 +12,10 @@ export interface ToastOptions {
   /** Called once when the toast goes away, whatever the reason (after onAction for 'action'). */
   onClose?: (reason: ToastCloseReason) => void
   /**
-   * Opt-in, for a message without action that arrives late (asynchronous refusal): instead of replacing
-   * an open action toast (its « Annuler » would be lost), it waits for that toast to close, then shows.
+   * Opt-in: instead of replacing an open action toast (its « Annuler » would be lost), it waits for that
+   * toast to close, then shows. For a message without action that arrives late (asynchronous refusal), or
+   * for an acknowledgement with its own action (« Léa ajouté·e » + « Voir la fiche »). Waiting toasts are all
+   * shown, in order. An acknowledgement on screen, with nothing waiting, gives way to the next toast.
    * By default a new toast replaces the current one at once (immediate feedback).
    */
   waitForAction?: boolean
@@ -39,10 +41,10 @@ export class DsToaster extends HTMLElement {
   private region?: HTMLElement
   private current?: HTMLElement
   private onClose?: (reason: ToastCloseReason) => void
-  /** The current toast has an action (« Annuler »): a `waitForAction` message waits instead of replacing it. */
-  private currentHasAction = false
-  /** `waitForAction` messages waiting for the current action toast to close, in order. */
-  private readonly waiting: ToastOptions[] = []
+  /** The current toast has an action and did not opt in to `waitForAction`: the toasts that did wait for it. */
+  private currentHolds = false
+  /** `waitForAction` toasts not shown yet, in order: none is dropped, its « Annuler » may be the only one. */
+  private waiting: ToastOptions[] = []
   private timed = false
   private timer?: ReturnType<typeof setTimeout>
   private durationMs = DEFAULT_DURATION_MS
@@ -79,8 +81,8 @@ export class DsToaster extends HTMLElement {
   show(options: ToastOptions): void {
     if (!this.region) this.build()
     // Opt-in: a late message does not take the place of an open action, whose « Annuler » (and the
-    // deletion committed on 'replaced') would be lost. It shows once that toast is closed.
-    if (options.waitForAction && !options.actionLabel && this.current && this.currentHasAction) {
+    // deletion committed on 'replaced') would be lost. It shows once that toast is closed, after those already waiting.
+    if (options.waitForAction && this.current && (this.currentHolds || this.waiting.length > 0)) {
       this.waiting.push(options)
       return
     }
@@ -146,10 +148,20 @@ export class DsToaster extends HTMLElement {
     })
 
     this.current = toast
-    this.currentHasAction = Boolean(actionLabel)
+    this.currentHolds = Boolean(actionLabel && !options.waitForAction)
     this.onClose = onClose
     this.region!.append(toast)
+    this.revealFocus()
     this.syncTimer()
+  }
+
+  /** In a dialog the toast takes its height from the body (toast.css): the focused field must stay in view. */
+  private revealFocus(): void {
+    const active = document.activeElement
+    if (!active || this.region!.contains(active) || !this.region!.closest('dialog')?.contains(active)) return
+    // The whole field with its error if it fits, the control in any case. (No scrollIntoView in jsdom.)
+    active.closest('.ds-field')?.scrollIntoView?.({ block: 'nearest' })
+    active.scrollIntoView?.({ block: 'nearest' })
   }
 
   private syncTimer(): void {
@@ -173,7 +185,7 @@ export class DsToaster extends HTMLElement {
     this.hovered = false
     this.focused = false
     this.previousFocus = null
-    this.currentHasAction = false
+    this.currentHolds = false
     toast.remove()
     if (hadFocus && back?.isConnected) back.focus()
     onAction?.()

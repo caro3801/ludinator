@@ -13,9 +13,9 @@ function setup() {
 describe('PendingDeletions.commitAll (page left before the toast closed)', () => {
   it('sends every pending deletion at once', () => {
     const { deletions, send } = setup()
-    deletions.request({ kind: 'post', id: 'bar' }, 'Poste supprimé')
-    deletions.request({ kind: 'slot', id: 's1', postId: 'cuisine' }, 'Créneau supprimé')
-    deletions.request({ kind: 'volunteer', id: 'tom' }, 'Bénévole supprimé')
+    deletions.request({ kind: 'post', id: 'bar' }, 'Poste supprimé', 'Poste non supprimé')
+    deletions.request({ kind: 'slot', id: 's1', postId: 'cuisine' }, 'Créneau supprimé', 'Créneau non supprimé')
+    deletions.request({ kind: 'volunteer', id: 'tom' }, 'Bénévole supprimé', 'Bénévole non supprimé')
     deletions.commitAll()
     expect(send.mock.calls).toEqual([
       ['DeletePost', { postId: 'bar' }],
@@ -26,7 +26,7 @@ describe('PendingDeletions.commitAll (page left before the toast closed)', () =>
 
   it('never sends twice: a toast closing later does nothing, and neither does Annuler', () => {
     const { deletions, send, toasts } = setup()
-    deletions.request({ kind: 'post', id: 'bar' }, 'Poste supprimé')
+    deletions.request({ kind: 'post', id: 'bar' }, 'Poste supprimé', 'Poste non supprimé')
     deletions.commitAll()
     toasts[0]!.onClose!('dismiss')
     toasts[0]!.onAction!()
@@ -38,7 +38,7 @@ describe('PendingDeletions.commitAll (page left before the toast closed)', () =>
 
   it('does not send an item already restored by Annuler', () => {
     const { deletions, send, toasts } = setup()
-    deletions.request({ kind: 'post', id: 'bar' }, 'Poste supprimé')
+    deletions.request({ kind: 'post', id: 'bar' }, 'Poste supprimé', 'Poste non supprimé')
     toasts[0]!.onAction!()
     toasts[0]!.onClose!('action')
     deletions.commitAll()

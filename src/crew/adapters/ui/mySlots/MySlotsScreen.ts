@@ -6,7 +6,7 @@ import { presenceSummary } from '../../../application/planning/volunteersView'
 import { mySlots, myVolunteerId, type MySlotRow } from '../../../application/mySlots/mySlots'
 import { openSlots, changeCandidates } from '../../../application/mySlots/openSlots'
 import { mySlotsErrorMessage } from '../../../application/mySlots/mySlotsErrors'
-import { el, icon } from '../../../../shared/ui/dom'
+import { el, icon, section } from '../../../../shared/ui/dom'
 import { PresenceEditor } from '../planning/PresenceEditor'
 import '../planning/PresenceEditor'
 import '../../../../design-system/components/DsDrawer'
@@ -18,7 +18,7 @@ import './OpenSlotsDrawer'
 import { guardedButton } from '../../../../shared/ui/guardedButton'
 
 const REFRESH_MS = 60_000
-let nextNoticeId = 0
+let nextScreenId = 0
 
 function slotText(row: MySlotRow): string {
   return `${row.postName} · ${row.startTime}–${row.endTime}`
@@ -52,7 +52,7 @@ export class MySlotsScreen extends HTMLElement {
   sendPresence: (payload: unknown) => Promise<unknown> = () => Promise.reject(new Error('not connected'))
 
   private currentView: CrewView | null = null
-  private content = el('div')
+  private content = el('div', 'ds-sections')
   private overlays = el('div')
   private busy = new Set<string>()
   private changeFrom: string | null = null
@@ -63,7 +63,8 @@ export class MySlotsScreen extends HTMLElement {
   private isOnline = true
   /** Whether the last render showed a linked volunteer: losing the link mid-session moves focus to the notice. */
   private wasLinked = false
-  private readonly noticeId = `my-slots-notice-${nextNoticeId++}`
+  /** Prefix of the ids of this screen's titles. */
+  private readonly idPrefix = `my-slots-${nextScreenId++}`
   private timer: ReturnType<typeof setInterval> | null = null
 
   set view(view: CrewView) {
@@ -101,33 +102,31 @@ export class MySlotsScreen extends HTMLElement {
     if (!this.isConnected || !this.currentView) return
     const view = this.currentView
     const first = this.userName.trim().split(/\s+/)[0] ?? ''
-    const children: Node[] = [
-      el('h2', undefined, first ? `Bonjour ${first}` : 'Bonjour'),
-      el('p', undefined, CURRENT_EDITION.label),
-    ]
+    const intro = el('div', 'ds-stack', el('p', undefined, CURRENT_EDITION.label))
+    const children = [section(`${this.idPrefix}-hello`, el('h2', undefined, first ? `Bonjour ${first}` : 'Bonjour'), intro)]
     const volunteerId = myVolunteerId(view, this.accountId)
     if (volunteerId === null) {
-      children.push(this.unlinkedNotice())
+      intro.append(this.unlinkedNotice())
     } else {
-      if (!this.isOnline) children.push(this.offlineNotice())
+      if (!this.isOnline) intro.append(this.offlineNotice())
       const mine = mySlots(view, volunteerId, this.now())
-      children.push(this.nextCard(mine.next))
-      if (mine.days.length === 0) children.push(el('p', undefined, "Tu n'as pas encore de créneau."))
-      for (const day of mine.days) {
+      intro.append(this.nextCard(mine.next))
+      if (mine.days.length === 0) intro.append(el('p', undefined, "Tu n'as pas encore de créneau."))
+      for (const [i, day] of mine.days.entries()) {
         const label = day.date ? `${capitalize(day.day)} ${frenchDateLabel(day.date, { year: false }).split(' ').slice(1).join(' ')}` : capitalize(day.day)
-        children.push(
-          el('h3', 'my-slots__day', label),
+        children.push(section(`${this.idPrefix}-day-${i}`,
+          el('h3', undefined, label),
           el('ul', 'ds-list', ...day.rows.map(row => el('li', undefined, this.row(row), ...(row.past ? [] : [el('div', 'ds-list__actions', this.leaveButton(row, 'row'))])))),
-        )
+        ))
       }
       const openButton: HTMLButtonElement = actionButton(`Créneaux à pourvoir (${openSlots(view, volunteerId).length})`, 'open-slots', 'secondary', this.isOnline, () => this.openOpenSlots(openButton))
       const presenceButton: HTMLButtonElement = actionButton('Modifier', 'edit-presence', 'ghost', true, () => this.openPresence(presenceButton))
-      children.push(
+      children.push(el('div', 'ds-stack',
         openButton,
         el('ul', 'ds-list', el('li', undefined,
           el('div', 'ds-list__item', el('span', 'ds-list__title', 'Ma présence'), el('span', 'ds-list__meta', presenceSummary(view, volunteerId))),
           el('div', 'ds-list__actions', presenceButton))),
-      )
+      ))
     }
     const lostLink = volunteerId === null && this.wasLinked
     this.wasLinked = volunteerId !== null
@@ -319,7 +318,7 @@ export class MySlotsScreen extends HTMLElement {
     const icn = icon(tone)
     icn.classList.add('ds-notice__icon')
     const heading = el('h3', 'ds-notice__title', title)
-    heading.id = this.noticeId
+    heading.id = `${this.idPrefix}-notice`
     heading.tabIndex = -1 // focused when the message appears mid-session (lost link)
     notice.setAttribute('aria-labelledby', heading.id)
     notice.append(icn, heading, el('p', 'ds-notice__body', body))

@@ -31,6 +31,20 @@ describe('validateActivitySlotDraft', () => {
 })
 
 describe('activitySlotForm', () => {
+  it('stacks its content with the design-system gap', () => {
+    const { root } = activitySlotForm({
+      days: [{ name: 'samedi', date: '2026-07-04' }],
+      draft: draft(),
+      errors: {},
+      submitLabel: 'Ajouter',
+      onSubmit: () => {},
+      onCancel: () => {},
+    })
+    expect(root.classList.contains('ds-stack')).toBe(true)
+    const cancel = [...root.querySelectorAll('button')].find(b => b.textContent === 'Annuler')!
+    expect(cancel.parentElement!.classList.contains('ds-actions')).toBe(true)
+  })
+
   const days = [{ name: 'samedi', date: '2026-07-04' }, { name: 'dimanche', date: '2026-07-05' }]
 
   it('has the five labelled fields and keeps the draft up to date', () => {

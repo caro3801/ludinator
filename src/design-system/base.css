@@ -13,7 +13,12 @@ body {
 /* Bricks set their own display (ds-status, flex rows): keep the hidden attribute authoritative. */
 [hidden] { display: none !important; }
 
-h1, h2, h3, p { margin: 0 0 var(--space-3); }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: var(--font-size-2xl); }
+h2 { font-size: var(--font-size-xl); }
+h3 { font-size: var(--font-size-lg); }
+/* Enlarged text: a long word breaks rather than widening the page. */
+h1, h2, h3 { overflow-wrap: anywhere; }
 
 a { color: var(--color-accent); }
 :root[data-theme="contrast"] a { text-decoration: underline; }

@@ -42,7 +42,7 @@ export function nameForm(options: NameFormOptions): NameForm {
   // Kept across names: a status region must exist before its text changes to be announced (WCAG 4.1.3).
   const status = el('p', 'ds-visually-hidden')
   status.setAttribute('role', 'status')
-  const root = el('form', undefined, name.root, confirmSlot, el('div', 'ds-list__actions', submit, close), status)
+  const root = el('form', 'ds-stack', name.root, confirmSlot, el('div', 'ds-list__actions', submit, close), status)
   root.noValidate = true
 
   const focus = () => input.focus()

@@ -36,5 +36,5 @@ Points relevés par les relectures (par tâche et relecture finale multi-angles)
 - Documentation : le fort contraste est décrit « noir sur blanc » alors que les surfaces accent restent bleues.
 - Catalogue : les valeurs hex des pastilles affichent toujours le thème normal ; certains états stylés ne sont pas montrés.
 - Fonds « attention » / « succès » légèrement teintés en fort contraste (`#fff8d6`, `#e6f9ec`), conformes AA.
-- Conteneur d'erreur de champ toujours présent → un petit espace vide sous chaque champ.
+- ~~Conteneur d'erreur de champ toujours présent → un petit espace vide sous chaque champ.~~ **Résolu** : le conteneur vide annule l'écart de la colonne et `.ds-field` n'a plus de marge.
 - `--z-overlay` défini mais pas encore utilisé (réservé aux barres et menus).

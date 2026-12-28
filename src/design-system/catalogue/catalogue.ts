@@ -24,8 +24,10 @@ function el<K extends keyof HTMLElementTagNameMap>(
 function section(id: string, title: string, ...content: Node[]): HTMLElement {
   const s = el('section', {})
   s.setAttribute('aria-labelledby', id)
-  s.className = 'ds-cat-section'
-  s.append(el('h2', { id, textContent: title }), ...content)
+  s.className = 'ds-cat-section ds-section'
+  const body = el('div', {}, ...content)
+  body.className = 'ds-stack'
+  s.append(el('h2', { id, textContent: title }), body)
   return s
 }
 
@@ -172,7 +174,11 @@ function liveValidationDemo(): HTMLElement {
   check.addEventListener('click', () => {
     setFieldError(input, error, /^\d{5}$/.test(input.value) ? null : 'Le code postal doit contenir 5 chiffres.')
   })
-  return el('div', {}, wrapper, check)
+  const row = el('div', {})
+  row.className = 'ds-field__row'
+  input.replaceWith(row)
+  row.append(input, check)
+  return wrapper
 }
 
 function fieldSection(): HTMLElement {
@@ -271,6 +277,13 @@ function notice(tone: string, icon: string, id: string, title: string, body: str
   return n
 }
 
+/** Without its icon the message takes the full width. */
+function noticeWithoutIcon(): HTMLElement {
+  const n = notice('info', 'info', 'ds-notice-no-icon', 'Indique les jours du festival', 'Sans icône, le message prend toute la largeur.', 'Configurer')
+  n.querySelector('.ds-notice__icon')!.remove()
+  return n
+}
+
 /** Inline confirmation of an irreversible action: warning notice, title focused on opening, danger then cancel. */
 function confirmationNotice(): HTMLElement {
   const n = notice('warning', 'warning', 'ds-notice-confirm', 'Réinitialiser Crew\u00a0?',
@@ -289,6 +302,7 @@ function noticeSection(): HTMLElement {
     notice('info', 'info', 'ds-notice-info', 'Information', 'Un message neutre qui bloque ou explique la page.', 'Compris'),
     notice('warning', 'warning', 'ds-notice-warning', 'Accès en attente', 'Ton compte n\u2019a pas encore accès à cette page.', 'Se déconnecter'),
     notice('danger', 'close', 'ds-notice-danger', 'Service injoignable', 'Impossible de joindre le service pour le moment.', 'Réessayer'),
+    noticeWithoutIcon(),
     el('p', { textContent: 'Confirmation en ligne d\u2019une action irréversible (focus sur le titre à l\u2019ouverture) :' }),
     confirmationNotice(),
   )
@@ -354,6 +368,14 @@ function listSection(): HTMLElement {
     actions.className = 'ds-list__actions'
     list.append(el('li', {}, main, actions))
   }
+  const open = el('button', { type: 'button' },
+    el('span', { textContent: 'Camille' }),
+    el('span', { textContent: 'Ouvre sa fiche' }),
+  )
+  open.className = 'ds-list__item ds-list__item--open'
+  open.children[0]!.className = 'ds-list__title'
+  open.children[1]!.className = 'ds-list__meta'
+  list.append(el('li', {}, open))
   const add = el('button', { type: 'button' })
   add.className = 'ds-list__add'
   const plus = el('ds-icon', {})
@@ -545,12 +567,66 @@ function navigationSection(): HTMLElement {
   )
 }
 
+function layoutSection(): HTMLElement {
+  const count = el('span', { textContent: '(3)' })
+  count.className = 'ds-section__count'
+  const title = el('h3', {}, 'Bénévoles ', count)
+  const meta = el('span', { textContent: '1 à compléter' })
+  meta.className = 'ds-section__meta'
+  const add = button('secondary', 'Ajouter')
+  add.prepend(icon('plus'))
+  const headerActions = el('div', {}, add)
+  headerActions.className = 'ds-section__actions'
+  const heading = el('div', {}, title, meta)
+  heading.className = 'ds-section__heading'
+  const header = el('div', {}, heading, headerActions)
+  header.className = 'ds-section__header'
+
+  const search = field('ds-layout-search', 'Rechercher')
+  search.querySelector<HTMLInputElement>('.ds-field__input')!.type = 'search'
+  const sort = field('ds-layout-sort', 'Trier par')
+  const input = sort.querySelector('.ds-field__input')!
+  const select = el('select', { id: input.id },
+    el('option', { value: 'name', textContent: 'Nom' }),
+    el('option', { value: 'slots', textContent: 'Nombre de créneaux' }),
+  )
+  select.className = 'ds-field__input'
+  select.setAttribute('aria-describedby', input.getAttribute('aria-describedby') ?? '')
+  input.replaceWith(select)
+  const toolbar = el('div', {}, search, sort)
+  toolbar.className = 'ds-toolbar'
+
+  const list = el('ul', {}, ...['Camille', 'Inès', 'Tom'].map(name => {
+    const row = el('div', {}, el('span', { textContent: name }))
+    row.className = 'ds-list__item'
+    row.children[0]!.className = 'ds-list__title'
+    return el('li', {}, row)
+  }))
+  list.className = 'ds-list'
+  const volunteers = el('div', {}, header, toolbar, list)
+  volunteers.className = 'ds-section'
+
+  const invite = field('ds-layout-invite', 'Courriel à inviter')
+  const control = invite.querySelector('.ds-field__input')!
+  const row = el('div', {})
+  row.className = 'ds-field__row'
+  control.replaceWith(row)
+  row.append(control, button('secondary', 'Inviter'))
+
+  const actions = el('div', {}, button('primary', 'Enregistrer'), button('ghost', 'Annuler'))
+  actions.className = 'ds-actions'
+  const stack = el('div', {}, volunteers, invite, actions)
+  stack.className = 'ds-stack'
+  return section('ds-layout', 'Mise en page', stack)
+}
+
 type SectionRenderer = () => HTMLElement
 
 // Add a new brick's section: write one function above and add one line here.
-const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, selectSection, textareaSection, chipSection, disclosureSection, statusSection, noticeSection, pageSection, stepperSection, segmentedSection, listSection, cardSection, figuresSection, tableSection, barChartSection, drawerSection, toastSection, navigationSection]
+const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, selectSection, textareaSection, chipSection, disclosureSection, statusSection, noticeSection, pageSection, stepperSection, segmentedSection, listSection, cardSection, figuresSection, tableSection, barChartSection, drawerSection, toastSection, navigationSection, layoutSection]
 
 export function renderCatalogue(root: HTMLElement, store: ThemeStore = new LocalStorageThemeStore()): void {
+  root.classList.add('ds-sections')
   root.replaceChildren(
     el('h1', { textContent: 'Ludinator — Design system' }),
     themeSelector(store),

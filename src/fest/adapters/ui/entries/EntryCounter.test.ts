@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import axe from 'axe-core'
 import './EntryCounter'
+import '../../../../design-system/components/DsToaster'
 import type { EntryCounter } from './EntryCounter'
 import type { ToastOptions } from '../../../../design-system/components/DsToaster'
 import type { EntryView } from '../../../application/programme/FestView'
@@ -41,6 +42,11 @@ const flush = () => new Promise(resolve => setTimeout(resolve, 0))
 afterEach(() => document.body.replaceChildren())
 
 describe('<entry-counter>', () => {
+  it('stacks its content with the design-system gap', () => {
+    const { counter } = mount()
+    expect(counter.classList.contains('ds-stack')).toBe(true)
+  })
+
   it('shows the totals of the whole entrance as key figures', () => {
     const { counter } = mount()
     expect(counter.querySelector('dl.ds-figures')).not.toBeNull()
@@ -257,6 +263,23 @@ describe('<entry-counter>', () => {
     byLabel(counter, 'Supprimer la saisie de 14:20 · 3 adultes').click()
     window.dispatchEvent(new Event('pagehide'))
     expect(send).toHaveBeenLastCalledWith('DeleteEntry', { entryId: 'e-4' })
+  })
+
+  it('a refused deletion does not cancel the « Annuler » of the next one', async () => {
+    const { counter, send } = mount()
+    const toaster = document.createElement('ds-toaster')
+    document.body.append(toaster)
+    counter.toast = o => toaster.show(o)
+    send.mockRejectedValue(new Error('boom'))
+    byLabel(counter, 'Supprimer la saisie de 14:32 · 2 adultes, 1 enfant').click()
+    byLabel(counter, 'Supprimer la saisie de 14:20 · 3 adultes').click()
+    await flush()
+    expect(send.mock.calls).toEqual([['DeleteEntry', { entryId: 'e-5' }]])
+    expect(toaster.textContent).toContain('Saisie supprimée')
+    byText(toaster, 'Annuler').click()
+    expect(rows(counter).slice(0, 2)).toEqual(['14:32 · 2 adultes, 1 enfant', '14:20 · 3 adultes'])
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(toaster.querySelector('.ds-toast__message')!.textContent).toBe('Saisie de 14:32 · 2 adultes, 1 enfant non supprimée : action impossible.')
   })
 
   it('−/+ targets are large (class and --target-large token)', () => {

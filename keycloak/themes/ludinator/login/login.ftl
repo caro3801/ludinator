@@ -7,7 +7,7 @@
         ${msg("loginAccountTitle")}
     <#elseif section = "form">
         <#if realm.password && social?? && social.providers?has_content>
-            <ul id="kc-social-providers" class="kc-login__providers">
+            <ul id="kc-social-providers" class="kc-login__providers ds-stack ds-stack--tight">
                 <#list social.providers as p>
                     <li>
                         <a data-once-link id="social-${p.alias}" class="ds-button ${(p.alias == "discord")?then("ds-button--primary", "ds-button--secondary")} ds-button--block" href="${p.loginUrl}"><#if p.alias == "discord" || p.alias == "google"><@layout.icon name=p.alias/></#if><#if p.alias == "discord">${msg("doLogInWithDiscord")}<#elseif p.alias == "google">${msg("doLogInWithGoogle")}<#else>${msg("doLogInWithProvider", p.displayName!p.alias)}</#if></a>
@@ -19,7 +19,7 @@
         <div id="kc-form">
             <#if realm.password>
                 <#assign credentialsError = messagesPerField.existsError('username','password')>
-                <form id="kc-form-login" onsubmit="login.disabled = true; return true;" action="${url.loginAction}" method="post" novalidate="novalidate">
+                <form id="kc-form-login" class="ds-stack" onsubmit="login.disabled = true; return true;" action="${url.loginAction}" method="post" novalidate="novalidate">
                     <#if !usernameHidden??>
                         <div class="ds-field">
                             <label for="username" class="ds-field__label"><#if !realm.loginWithEmailAllowed>${msg("username")}<#else>${msg("usernameOrEmail")}</#if></label>
@@ -47,7 +47,7 @@
                     </#if>
 
                     <input type="hidden" id="id-hidden-input" name="credentialId" <#if auth.selectedCredential?has_content>value="${auth.selectedCredential}"</#if>/>
-                    <div class="kc-login__actions">
+                    <div class="ds-stack ds-stack--tight">
                         <button class="ds-button ds-button--primary ds-button--block" name="login" id="kc-login" type="submit">${msg("doLogIn")}</button>
                     </div>
 

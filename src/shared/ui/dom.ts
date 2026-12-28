@@ -22,6 +22,14 @@ export function shellToast(options: ToastOptions): void {
   document.querySelector('app-shell')?.toast(options)
 }
 
+/** A design-system section named by its heading. `id` is given to the heading: unique in the page. */
+export function section(id: string, heading: HTMLElement, ...content: HTMLElement[]): HTMLElement {
+  heading.id = id
+  const node = el('section', 'ds-section', heading, ...content)
+  node.setAttribute('aria-labelledby', id)
+  return node
+}
+
 let nextFieldId = 0
 
 export type FieldControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
@@ -31,15 +39,22 @@ export interface Field<C extends FieldControl = FieldControl> {
   control: C
   /** Fills (or, with null, empties) the permanent live region and flags the control. */
   setError(message: string | null): void
+  /** Takes the hint away, once it has nothing more to say. */
+  removeHint(): void
 }
 
-/** A design-system field: label, control, optional hint, and its single permanent error region. */
-export function field<C extends FieldControl>(label: string, control: C, hint?: string): Field<C> {
+/** A control and its button on one row, inside a field, between the label and the error. */
+export function fieldRow(control: FieldControl, button: HTMLButtonElement): HTMLElement {
+  return el('div', 'ds-field__row', control, button)
+}
+
+/** A design-system field: label, control (with its button, if any), optional hint, and its single permanent error region. */
+export function field<C extends FieldControl>(label: string, control: C, hint?: string, button?: HTMLButtonElement): Field<C> {
   const id = `ds-f-${nextFieldId++}`
   control.id = id
   control.classList.add('ds-field__input')
   const describedBy: string[] = []
-  const children: HTMLElement[] = [el('label', 'ds-field__label', label), control]
+  const children: HTMLElement[] = [el('label', 'ds-field__label', label), button ? fieldRow(control, button) : control]
   ;(children[0] as HTMLLabelElement).htmlFor = id
   if (hint) {
     const p = el('p', 'ds-field__hint', hint)
@@ -64,6 +79,10 @@ export function field<C extends FieldControl>(label: string, control: C, hint?: 
       }
       error.replaceChildren(icon('warning'), el('span', undefined, message))
       control.setAttribute('aria-invalid', 'true')
+    },
+    removeHint() {
+      children.find(c => c.id === `${id}-hint`)?.remove()
+      control.setAttribute('aria-describedby', error.id)
     },
   }
 }

@@ -1,3 +1,5 @@
+import { withReason } from '../../../shared/text/withReason'
+
 const FRENCH: readonly RegExp[] = [
   /^Indique d'abord les jours du festival\.$/,
   /^Ce jour ne fait pas partie du festival\.$/,
@@ -11,7 +13,7 @@ const MESSAGES: ReadonlyArray<readonly [RegExp, string]> = [
   [/^Entry recorded before the last reset/, "Saisie d'avant la réinitialisation, ignorée."],
   [/^Entry not found/, "Cette saisie n'existe plus."],
   [/^An entry counts at least one person/, 'Ajoute au moins une personne.'],
-  [/^Registrations changed/i, "Les inscriptions ont changé entre-temps : rien n'a été supprimé."],
+  [/^Registrations changed/i, "Les inscriptions ont changé entre-temps."],
   [/max below registered count/i, 'Le maximum ne peut pas être inférieur au nombre d\'inscrit·es.'],
   [/ not found(: |$)|^not found/i, 'Cet élément n\'existe plus.'],
   [/^offline$/, 'Hors ligne : réessaie une fois reconnecté·e.'],
@@ -50,5 +52,5 @@ function namedRefusal(personName: string | null, outcome: string, err: unknown):
   const reason = festRefusalMessage(err)
   const name = personName?.trim() ?? ''
   if (reason === null || name === '') return reason
-  return `${name} non ${outcome} : ${reason.charAt(0).toLowerCase()}${reason.slice(1)}`
+  return withReason(`${name} non ${outcome}`, reason)
 }

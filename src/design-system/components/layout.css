@@ -1,0 +1,35 @@
+/* Layout bricks: the space between blocks comes from the container's gap, never from a screen's margins.
+   32px between sections, 24px between subsections, 8px between a title and its content, 16px between bricks. */
+.ds-sections { display: flex; flex-direction: column; gap: var(--space-6); }
+.ds-sections--nested { gap: var(--space-5); }
+.ds-section { display: flex; flex-direction: column; gap: var(--space-2); }
+/* Empty status in a section or a tight stack: out of the flow so it takes no gap, but still rendered (live region). */
+.ds-section > [role="status"]:empty { position: absolute; }
+.ds-section__header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.ds-section__meta { font-size: var(--font-size-sm); color: var(--color-text-muted); }
+/* Count inside a title. On a phone it is always on its own line, even when it would fit beside the title:
+   the height must not change with its length, or what is below moves under the finger. */
+.ds-section__count { font-size: var(--font-size-sm); font-weight: var(--font-weight-regular); color: var(--color-text-muted); }
+@media (max-width: 40rem) {
+  .ds-section__count { display: block; }
+}
+.ds-section__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-inline-start: auto; }
+/* Title and summary in one block that wraps inside itself: the actions stay on the first line of the title.
+   They go below it when what is left is narrower than its longest word, or than the rem basis (enlarged text). */
+.ds-section__heading { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-2); flex: 1 1 5rem; max-inline-size: 100%; }
+.ds-section__heading > :is(h2, h3) { overflow-wrap: break-word; max-inline-size: 100%; }
+.ds-section__heading, .ds-section__heading + .ds-section__actions { align-self: baseline; }
+.ds-stack { display: flex; flex-direction: column; gap: var(--space-4); }
+.ds-stack--tight { gap: var(--space-2); }
+.ds-stack--tight > [role="status"]:empty { position: absolute; }
+/* Inline bricks keep their natural width in a stack (a column stretches its children). */
+.ds-stack > :is(.ds-button:not(.ds-button--block), ds-segmented, ds-status, ds-stepper) { align-self: flex-start; }
+/* An empty container must not add a gap. Live regions stay rendered, or they would not announce. */
+.ds-stack > :is(div, ul):empty:not([aria-live], [role="status"], [role="alert"]) { display: none; }
+.ds-sections > :empty:not([aria-live], [role="status"], [role="alert"]) { display: none; }
+/* Search, sort and filter chips above a list. */
+.ds-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
+.ds-toolbar > .ds-field { flex: 1 1 12rem; min-inline-size: 0; }
+.ds-toolbar > .ds-field > .ds-field__input { min-inline-size: 0; }
+.ds-toolbar > .ds-chips { flex-basis: 100%; }
+.ds-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }

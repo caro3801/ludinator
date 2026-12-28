@@ -124,6 +124,7 @@ export class EntryCounter extends HTMLElement {
   connectedCallback(): void {
     if (!this.built) {
       this.built = true
+      this.classList.add('ds-stack')
       this.replaceChildren(this.figures, this.form, el('h2', undefined, 'Dernières saisies'), this.latest)
     }
     // Leaving the page must not silently cancel a deletion still waiting for its toast.
@@ -174,7 +175,7 @@ export class EntryCounter extends HTMLElement {
     if (entry.queued) item.append(el('span', 'ds-list__meta', 'à envoyer'))
     return el('li', undefined, item, el('div', 'ds-list__actions',
       plainButton('Modifier', 'ghost', () => this.openEdit(entry), `edit:${entry.id}`, `Modifier la saisie de ${name}`),
-      plainButton('Supprimer', 'ghost', () => this.deletions.request({ kind: 'entry', id: entry.id }, 'Saisie supprimée'),
+      plainButton('Supprimer', 'ghost', () => this.deletions.request({ kind: 'entry', id: entry.id }, 'Saisie supprimée', `Saisie de ${name} non supprimée`),
         `delete:${entry.id}`, `Supprimer la saisie de ${name}`)))
   }
 

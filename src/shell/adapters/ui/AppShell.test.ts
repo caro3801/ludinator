@@ -427,6 +427,14 @@ describe('app-shell', () => {
       expect(shell.querySelector('a[href="/admin.html"]')).toBeNull()
     })
 
+    it('marks the rows that open something', () => {
+      const shell = mount()
+      shell.user = ADMIN
+      expect(link(shell, 'ds-drawer .ds-list', 'Administration').classList.contains('ds-list__item--open')).toBe(true)
+      shell.user = STAFF
+      expect(meBody(shell).querySelector('.ds-list__item--open')).toBeNull()
+    })
+
     it('no longer links to the Crew planning editor', () => {
       const shell = mount()
       expect(shell.querySelector('a[href="/update.html"]')).toBeNull()
@@ -827,12 +835,16 @@ describe('app-shell', () => {
       .toBe('Action refusée : tu n\'as pas les droits nécessaires.')
   })
 
-  it('announces a refused action at once, even over an open « Annuler » toast', () => {
+  it('a refused action waits behind an open « Annuler »: replacing it would send the deletion', () => {
     const shell = mount()
-    shell.toast({ message: 'A affecté·e', actionLabel: 'Annuler', onAction: vi.fn() })
+    const onClose = vi.fn()
+    shell.toast({ message: 'Poste supprimé', actionLabel: 'Annuler', onAction: vi.fn(), onClose })
     shell.notifyRejected()
-    const messages = [...shell.querySelectorAll('ds-toaster .ds-toast__message')].map(m => m.textContent)
-    expect(messages).toEqual(['Action refusée : tu n\'as pas les droits nécessaires.'])
+    const messages = () => [...shell.querySelectorAll('ds-toaster .ds-toast__message')].map(m => m.textContent)
+    expect([messages(), onClose.mock.calls]).toEqual([['Poste supprimé'], []])
+    shell.querySelector<HTMLButtonElement>('ds-toaster .ds-toast__action')!.click()
+    expect(messages()).toEqual(['Action refusée : tu n\'as pas les droits nécessaires.'])
+    expect(onClose.mock.calls).toEqual([['action']])
   })
 
   it('raises a screen message on its single toaster', () => {

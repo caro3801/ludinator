@@ -53,6 +53,18 @@ describe('wireCrew', () => {
     expect(screen.mySlots.online).toBe(false)
   })
 
+  it('says the planning is offline only once the connection is reported lost, not while it is being made', () => {
+    const ws = new FakeWs()
+    ws.connected = false
+    const screen = mount('admin', ws)
+    expect(screen.textContent).toContain('Chargement…')
+    expect(screen.textContent).not.toContain('Hors ligne')
+    ws.emit(false)
+    expect(screen.textContent).toContain("Hors ligne. Les données s'afficheront au retour de la connexion.")
+    ws.emit(true)
+    expect(screen.textContent).toContain('Chargement…')
+  })
+
   it('projects crew states to the screen', () => {
     const ws = new FakeWs()
     const screen = mount('staff', ws)
@@ -73,6 +85,16 @@ describe('wireCrew', () => {
     }))
     expect(screen.mySlots.querySelector('h2')!.textContent).toBe('Bonjour Léa')
     expect(screen.mySlots.textContent).toContain("Tu n'as pas encore de créneau.")
+  })
+
+  it('remembers the sort of the lists on the device', () => {
+    localStorage.setItem('ludinator:crew:sort', JSON.stringify({ posts: 'todo', volunteers: 'conflicts' }))
+    const screen = mount('admin', new FakeWs())
+    const select = screen.querySelector<HTMLSelectElement>('planning-filters-bar select')!
+    expect(select.value).toBe('todo')
+    select.value = 'name'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    expect(JSON.parse(localStorage.getItem('ludinator:crew:sort')!)).toEqual({ posts: 'name', volunteers: 'conflicts' })
   })
 
   it('shows the staff « Mes créneaux » as soon as the user is set, before any state', () => {

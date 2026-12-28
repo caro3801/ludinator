@@ -47,6 +47,32 @@ const titles = (root: ParentNode) => [...root.querySelectorAll('.ds-list__title'
 afterEach(() => document.body.replaceChildren())
 
 describe('AssignDrawer', () => {
+  it('is a column of named sections', () => {
+    const { drawer } = mount()
+    expect(drawer.classList.contains('ds-sections')).toBe(true)
+    const [there, available, unavailable] = [...drawer.children]
+    expect(drawer.children).toHaveLength(3)
+    expect(there!.classList.contains('ds-stack')).toBe(true)
+    expect(there!.textContent).toContain('déjà là : Léa')
+    expect(there!.contains(button(drawer, 'Retirer Léa'))).toBe(true)
+    expect([...drawer.querySelectorAll('section.ds-section')]).toEqual([available])
+    const title = available!.querySelector(`#${available!.getAttribute('aria-labelledby')}`)!
+    expect([title.tagName, title.textContent]).toEqual(['H3', 'Disponibles (3)'])
+    // The search sits between the title and the list it filters.
+    expect(title.nextElementSibling!.querySelector('input[type="search"]')).not.toBeNull()
+    expect(title.nextElementSibling!.nextElementSibling).toBe(drawer.querySelector('[data-group="available"]'))
+    expect(unavailable!.matches('details.ds-disclosure')).toBe(true)
+    expect(unavailable!.querySelector('summary')!.textContent).toContain('Indisponibles (')
+  })
+
+  it('puts the two answers of a forced assignment side by side under the question', () => {
+    const { drawer } = mount()
+    button(drawer, 'Affecter Paul quand même').click()
+    const actions = button(drawer, 'Annuler').parentElement!
+    expect(actions.classList.contains('ds-actions')).toBe(true)
+    expect(actions.parentElement!.classList.contains('ds-stack')).toBe(true)
+  })
+
   it('announces its heading and summarises who is there and what is missing', () => {
     const heading = vi.fn()
     const { drawer } = mount()
@@ -61,6 +87,12 @@ describe('AssignDrawer', () => {
     expect(drawer.textContent).toContain('Samedi · il manque 3')
     drawer.view = withAssignments(['tom', SLOT], ['ines', SLOT])
     expect(drawer.textContent).toContain('Samedi · déjà là : Léa, Tom, Inès · complet')
+  })
+
+  it('marks no row as opening something: touching a name assigns the person', () => {
+    const { drawer } = mount()
+    expect(drawer.querySelector('button.ds-list__item')).not.toBeNull()
+    expect(drawer.querySelector('.ds-list__item--open')).toBeNull()
   })
 
   it('lists the available people by hours with their hours as meta', () => {
@@ -196,6 +228,70 @@ describe('AssignDrawer', () => {
     expect(document.activeElement).toBe(input)
   })
 
+  describe('nobody under « Disponibles »', () => {
+    const NOBODY = 'Personne de disponible.'
+    const NO_MATCH = 'Personne ne correspond à la recherche.'
+    const section = (drawer: AssignDrawer) => drawer.querySelector('section.ds-section')!
+    const field = (drawer: AssignDrawer) => drawer.querySelector<HTMLInputElement>('input[type="search"]')!
+    const search = (drawer: AssignDrawer, text: string) => {
+      field(drawer).value = text
+      field(drawer).dispatchEvent(new Event('input', { bubbles: true }))
+    }
+
+    it('says the search matches nobody, and clears it: the focus goes back to the search', () => {
+      const { drawer } = mount()
+      search(drawer, 'zzz')
+      expect(section(drawer).textContent).toContain(NO_MATCH)
+      expect(section(drawer).textContent).not.toContain(NOBODY)
+      expect(drawer.querySelector<HTMLElement>('[data-group="available"]')!.hidden).toBe(true)
+      const clear = button(drawer, 'Effacer la recherche')
+      clear.focus()
+      clear.click()
+      expect(field(drawer).value).toBe('')
+      expect(document.activeElement).toBe(field(drawer))
+      expect(section(drawer).textContent).not.toContain(NO_MATCH)
+      expect(drawer.querySelector<HTMLElement>('[data-group="available"]')!.hidden).toBe(false)
+      expect(titles(drawer.querySelector('[data-group="available"]')!)).toEqual(['Tom', 'Inès', 'Karim'])
+    })
+
+    it.each([
+      ['unavailable', 'paul', fixtureA],
+      ['already on the slot', 'tom', withAssignments(['tom', SLOT])],
+    ])('does not say that nobody matches when the search finds someone %s', (_, text, view) => {
+      const { drawer } = mount(view)
+      search(drawer, text)
+      expect(section(drawer).textContent).toContain('Personne de disponible ne correspond à la recherche.')
+      expect(section(drawer).textContent).not.toContain(NO_MATCH)
+      button(drawer, 'Effacer la recherche').click()
+      expect(field(drawer).value).toBe('')
+    })
+
+    it('keeps « Personne de disponible. » when nobody is, whatever the search', () => {
+      const { drawer } = mount(withAssignments(['tom', SLOT], ['ines', SLOT], ['karim', SLOT]))
+      for (const text of ['', 'zzz']) {
+        search(drawer, text)
+        expect(section(drawer).textContent).toContain(NOBODY)
+        expect(section(drawer).textContent).not.toContain(NO_MATCH)
+        expect(section(drawer).querySelector('button')).toBeNull()
+      }
+    })
+
+    it('keeps the focus on the clear button when a new state arrives', () => {
+      const { drawer } = mount()
+      search(drawer, 'zzz')
+      button(drawer, 'Effacer la recherche').focus()
+      drawer.view = { ...fixtureA }
+      expect(document.activeElement).toBe(button(drawer, 'Effacer la recherche'))
+    })
+
+    it('has no axe violation', async () => {
+      const { drawer } = mount()
+      search(drawer, 'zzz')
+      const res = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })
+      expect(res.violations).toEqual([])
+    })
+  })
+
   describe('focus after an assignment never falls back to the search input', () => {
     it('goes to the first row of the same group', () => {
       const { drawer } = mount()
@@ -252,7 +348,7 @@ describe('AssignDrawer', () => {
     const { drawer, toast } = mount(fixtureA, send)
     button(drawer, 'Affecter Tom').click()
     await flush()
-    expect(toast).toHaveBeenCalledWith({ message: 'Tom est déjà pris sur un créneau qui chevauche.' })
+    expect(toast).toHaveBeenCalledWith({ message: 'Tom est déjà pris sur un créneau qui chevauche.', waitForAction: true })
   })
 
   it('toasts other refusals but never forbidden', async () => {
@@ -260,7 +356,7 @@ describe('AssignDrawer', () => {
     const { drawer, toast } = mount(fixtureA, send)
     button(drawer, 'Affecter Tom').click()
     await flush()
-    expect(toast).toHaveBeenCalledWith({ message: 'Déjà affecté·e à ce créneau.' })
+    expect(toast).toHaveBeenCalledWith({ message: 'Déjà affecté·e à ce créneau.', waitForAction: true })
     toast.mockClear()
     button(drawer, 'Affecter Tom').click()
     await flush()
