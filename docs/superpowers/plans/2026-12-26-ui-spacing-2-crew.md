@@ -140,7 +140,7 @@ expect(postsView(fixtureA, NO_FILTERS, 'todo').map(r => r.post.name)).toEqual(['
   - `'conflicts'` : les personnes en conflit d'abord, puis par nom, dans chaque groupe. `'todo'` : à égalité de `todo`, plus grand `missing` d'abord, puis nom ; un poste sans créneau en fin.
   - `parsePlanningSort` : `null`, `'x'`, `{ posts: 'zzz' }`, `{ volunteers: 'hours-asc' }` → jamais d'exception, valeurs valides gardées.
   - Adaptateur : relit ce qu'il a écrit ; JSON cassé, `getItem` ou `setItem` qui lève → `DEFAULT_SORT`, sans exception.
-  - Écran : `it('sorts the shown view, remembers it, and keeps the focus on the menu')` — options « Nom (A → Z) », « À compléter d'abord » pour Postes ; « Nom (A → Z) », « Heures : moins chargé·es d'abord », « Heures : plus chargé·es d'abord », « Conflits d'abord » pour Bénévoles ; `save` reçoit les deux tris ; après `change` puis un nouvel état, `document.activeElement` est toujours le même `select`. En lecture seule le menu est là ; en Déroulé il est absent.
+  - Écran : `it('sorts the shown view, remembers it, and keeps the focus on the menu')` — options « Nom (A → Z) », « À compléter d'abord » pour Postes ; « Nom (A → Z) », « Moins d'heures d'abord », « Plus d'heures d'abord », « Conflits d'abord » pour Bénévoles ; `save` reçoit les deux tris ; après `change` puis un nouvel état, `document.activeElement` est toujours le même `select`. En lecture seule le menu est là ; en Déroulé il est absent.
 - [ ] **Step 2: Run** `npm test -- src/crew` → FAIL.
 - [ ] **Step 3: Implement.** Champ « Trier par » après la recherche, dans la barre. `wireCrew` crée l'adaptateur et le donne à l'écran.
 - [ ] **Step 4: Run** `npm test -- src/crew` → PASS.

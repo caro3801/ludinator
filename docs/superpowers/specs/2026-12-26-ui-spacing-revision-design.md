@@ -21,7 +21,7 @@ Cause relevée dans le code : l'espacement **à l'intérieur** des briques suit 
 3. **Postes : piste B (choisie)**. Le nom du poste sort de la liste et devient l'en-tête d'une section (titre + résumé, ex. « min 2 · 1 à compléter ») ; la liste ne contient que ses créneaux.
 4. **La gestion sort du corps des listes (option 2, choisie)**. Créer, coller une liste : un bouton dans l'en-tête de la section (« + Ajouter des bénévoles », « + Nouveau poste », « + Nouvelle activité ») ouvre un panneau latéral (`ds-drawer`) découpé en sections. Les listes ne montrent que les données (consulter, affecter, ouvrir une fiche). La gestion reste faisable sur téléphone ; le futur back-office pourra la reprendre sur ordinateur.
 5. **Tri** sur les listes Crew, en plus de la recherche, dans un menu « Trier par » (liste déroulante du design system) :
-   - Bénévoles : Nom (A → Z) par défaut ; Heures, moins chargé·es d'abord ; Heures, plus chargé·es d'abord ; Conflits d'abord.
+   - Bénévoles : Nom (A → Z) par défaut ; Moins d'heures d'abord ; Plus d'heures d'abord ; Conflits d'abord.
    - Postes : Nom (A → Z) par défaut ; À compléter d'abord (postes où il manque le plus de monde en premier).
 6. **Recherche, tri et filtres collés à la liste** : ordre vertical = en-tête de section (titre + action) → barre d'outils (recherche + tri sur une ligne ; puces de filtre pour Postes) → liste. Le sélecteur de vue (Postes | Bénévoles | Déroulé) reste en haut, à part.
 7. **Fest** : la liste « Modifier » des activités au-dessus du programme disparaît ; « + Nouvelle activité » passe dans un en-tête de section ; on modifie une activité en ouvrant sa fiche depuis le programme. **Une activité sans créneau reste retrouvable par un·e admin** (décision de l'utilisatrice) : elle apparaît dans le programme avec « Aucun créneau ».
@@ -40,7 +40,7 @@ Ce qui change dans la conception, relevé dans le code :
 | Principe | Constat aujourd'hui | Décision | Étape |
 |---|---|---|---|
 | Affordance | Une ligne qui s'ouvre au toucher (bénévole, activité) ressemble à une ligne statique. | Une ligne qui **ouvre** une fiche, un panneau ou une page porte un chevron à droite (`ds-list__item--open`), décoratif pour les lecteurs d'écran. Ni les lignes statiques, ni celles qui agissent tout de suite (affecter une personne) n'en ont. | 1 |
-| Affordance, cohérence | Un titre de poste qui serait un bouton aurait l'air d'un simple titre. | Le nom du poste est un vrai titre `h3`, non cliquable. « Modifier » (bouton ghost, nom accessible « Modifier Bar ») est à droite dans l'en-tête ; absent en lecture seule. | 2 |
+| Affordance, cohérence | Un titre de poste qui serait un bouton aurait l'air d'un simple titre. | Le nom du poste est un vrai titre `h3`, non cliquable. « Modifier » (bouton secondaire, nom accessible « Modifier Bar ») est à droite dans l'en-tête ; absent en lecture seule. | 2 |
 | Hiérarchie | Aucune taille de titre dans le design system : le navigateur décide. | `h1` `--font-size-2xl`, `h2` `--font-size-xl`, `h3` `--font-size-lg`. Les écarts suivent : 32 px entre sections, 24 px entre sous-sections. | 1 |
 | Hiérarchie, simplicité | Créer et affecter ont le même poids visuel. | Les boutons d'en-tête sont secondaires. Un bouton principal n'apparaît que là où il termine une saisie (panneau, formulaire). | 2, 3 |
 | Clarté | « + Ajouter » ne dit pas quoi. | « + Ajouter des bénévoles », même texte que le titre du panneau ouvert. Champ « Jour du festival » avec le bouton « Ajouter le jour ». | 1, 2 |
