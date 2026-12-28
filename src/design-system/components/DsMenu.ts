@@ -96,6 +96,8 @@ export class DsMenu extends HTMLElement {
     this.panel.className = 'ds-menu__panel'
     this.panel.hidden = true
     this.panel.append(this.heading, this.list)
+    // A press on the title or the padding would take the focus out of the menu, and the keys with it.
+    this.panel.addEventListener('mousedown', e => e.preventDefault())
     this.addEventListener('keydown', e => this.onKeydown(e))
     this.addEventListener('focusout', e => {
       // No related target: the window lost the focus, not the menu.
@@ -122,7 +124,9 @@ export class DsMenu extends HTMLElement {
 
   private show(): void {
     if (this.items.length === 0) return
+    this.removeAttribute('data-align')
     this.panel.hidden = false
+    if (this.panel.getBoundingClientRect().left < 0) this.setAttribute('data-align', 'start')
     this.button.setAttribute('aria-expanded', 'true')
     document.addEventListener('pointerdown', this.onPressOutside, true)
     this.items.find(i => i.value === this.value)!.focus()

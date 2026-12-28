@@ -20,7 +20,10 @@
   cursor: pointer;
   transition: background-color var(--duration), color var(--duration), border-color var(--duration);
 }
-.ds-chip:hover { background-color: var(--color-accent-subtle); }
+/* Not on touch: the finger leaves its hover behind, a chip just turned off would still look on. */
+@media (hover: hover) {
+  .ds-chip:hover { background-color: var(--color-accent-subtle); }
+}
 .ds-chip[aria-pressed="true"] {
   font-weight: var(--font-weight-bold);
   color: var(--color-accent-subtle-text);
@@ -52,6 +55,8 @@
 .ds-chip[aria-pressed="true"] > .ds-chip__count { color: var(--color-warning-bg); background: var(--color-warning-text); }
 /* Joined chips (the days), several can be on: the frame and separators of ds-segmented, so they wrap cleanly too. */
 .ds-chips--joined {
+  inline-size: fit-content;
+  max-inline-size: 100%;
   gap: var(--border-width);
   overflow: clip;
   border: var(--border-width) solid var(--color-border-strong);

@@ -121,6 +121,27 @@ describe('ds-menu', () => {
     trigger(menu).click()
     expect(key('Tab').defaultPrevented).toBe(false)
     expect(menu.open).toBe(false)
+    expect(document.activeElement).toBe(trigger(menu))
+  })
+
+  it('a press on its title keeps the focus on the choice: the keys still work', () => {
+    const { menu } = make()
+    trigger(menu).click()
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    menu.querySelector('.ds-menu__title')!.dispatchEvent(press)
+    expect(press.defaultPrevented).toBe(true)
+  })
+
+  it('opens from the start edge of the button when the other side would leave the screen', () => {
+    const { menu } = make()
+    const panel = menu.querySelector<HTMLElement>('.ds-menu__panel')!
+    const left = vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue({ left: -40 } as DOMRect)
+    trigger(menu).click()
+    expect(menu.getAttribute('data-align')).toBe('start')
+    trigger(menu).click()
+    left.mockReturnValue({ left: 16 } as DOMRect)
+    trigger(menu).click()
+    expect(menu.hasAttribute('data-align')).toBe(false)
   })
 
   it('a press or a focus elsewhere closes, without taking the focus back', () => {

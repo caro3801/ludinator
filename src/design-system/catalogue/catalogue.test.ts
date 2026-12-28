@@ -273,6 +273,7 @@ describe('catalogue', () => {
     expect(css).toMatch(ruleSetting('ds-menu[data-active] > .ds-menu__button', 'linear-gradient'))
     expect(css).toMatch(ruleSetting('.ds-menu__panel', 'z-index:\\s*var\\(--z-overlay\\)'))
     expect(css).toMatch(ruleSetting('.ds-menu__panel', 'inset-inline-end:\\s*0'))
+    expect(css).toMatch(ruleSetting('ds-menu[data-align="start"] > .ds-menu__panel', 'inset-inline:\\s*0 auto'))
     expect(css).toMatch(ruleSetting('.ds-menu__panel', 'max-inline-size:\\s*calc\\(100vw - 2 \\* var\\(--space-4\\)\\)'))
     expect(css).toMatch(ruleSetting('.ds-menu__item', 'min-block-size:\\s*var\\(--target-min\\)'))
     expect(css).toMatch(ruleSetting('.ds-menu__item[aria-checked="true"]', 'font-weight:\\s*var\\(--font-weight-bold\\)'))
@@ -314,6 +315,12 @@ describe('catalogue', () => {
     expect(css).toMatch(ruleSetting(pressed, 'color:\\s*var\\(--color-accent-subtle-text\\)'))
     expect(css).toMatch(ruleSetting(pressed, 'background-color:\\s*var\\(--color-accent-subtle\\)'))
     expect(css).toMatch(ruleSetting(pressed, 'background-image:\\s*linear-gradient'))
+    // A finger leaves its hover behind: a chip just turned off would still look on.
+    expect(cssBlock(css, '@media (hover: hover)')).toContain('.ds-chip:hover')
+    expect(css.match(/\.ds-chip:hover/g)).toHaveLength(1)
+    // The block hugs its days, also alone in a stack.
+    expect(css).toMatch(ruleSetting('.ds-chips--joined', 'inline-size:\\s*fit-content'))
+    expect(css).toMatch(ruleSetting('.ds-chips--joined', 'max-inline-size:\\s*100%'))
     const todo = '.ds-chip--warning[aria-pressed="true"]'
     expect(css).toMatch(ruleSetting(todo, 'background-color:\\s*var\\(--color-warning-bg\\)'))
     expect(css).toMatch(ruleSetting(todo, 'color:\\s*var\\(--color-warning-text\\)'))

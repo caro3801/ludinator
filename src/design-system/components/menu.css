@@ -15,7 +15,6 @@ ds-menu { position: relative; display: inline-flex; flex: none; }
   cursor: pointer;
   transition: background-color var(--duration), color var(--duration);
 }
-.ds-menu__button:hover,
 .ds-menu__button[aria-expanded="true"] { background-color: var(--color-accent-subtle); }
 ds-menu[data-active] > .ds-menu__button {
   color: var(--color-accent-subtle-text);
@@ -38,6 +37,8 @@ ds-menu[data-active] > .ds-menu__button {
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius-md);
 }
+/* Set on opening when the end alignment would leave the screen (button near the start edge). */
+ds-menu[data-align="start"] > .ds-menu__panel { inset-inline: 0 auto; }
 .ds-menu__title {
   padding: var(--space-1) var(--space-2);
   font-size: var(--font-size-sm);
@@ -60,7 +61,10 @@ ds-menu[data-active] > .ds-menu__button {
   border-radius: var(--radius-md);
   cursor: pointer;
 }
-.ds-menu__item:hover { background: var(--color-accent-subtle); }
+@media (hover: hover) {
+  .ds-menu__button:hover,
+  .ds-menu__item:hover { background-color: var(--color-accent-subtle); }
+}
 .ds-menu__item[aria-checked="true"] { font-weight: var(--font-weight-bold); color: var(--color-accent-subtle-text); }
 /* Same room with or without the check: the texts stay aligned. */
 .ds-menu__mark { display: inline-flex; flex: none; inline-size: var(--space-5); }
