@@ -1,3 +1,4 @@
+import type { DsMenu } from '../components/DsMenu'
 import './catalogue.css'
 import { tokens } from '../tokens/tokens'
 import { THEME_PREFERENCES, parseThemePreference } from '../theme/ThemePreference'
@@ -203,27 +204,55 @@ function selectSection(): HTMLElement {
   return section('ds-selects', 'Liste déroulante', wrapper)
 }
 
-function chip(label: string, opts: { pressed?: boolean; warning?: boolean } = {}): HTMLButtonElement {
-  const b = el('button', { type: 'button' })
-  b.className = opts.warning ? 'ds-chip ds-chip--warning' : 'ds-chip'
+function chip(label: string, opts: { pressed?: boolean; count?: number } = {}): HTMLButtonElement {
+  const b = el('button', { type: 'button' }, label)
+  b.className = opts.count === undefined ? 'ds-chip' : 'ds-chip ds-chip--warning'
   b.setAttribute('aria-pressed', String(opts.pressed === true))
-  if (opts.pressed) b.append(icon('check'))
-  else if (opts.warning) b.append(icon('warning'))
-  b.append(label)
+  if (opts.count !== undefined) {
+    const count = el('span', { textContent: String(opts.count) })
+    count.className = 'ds-chip__count'
+    b.append(' ', count)
+  }
   return b
 }
 
-function chipSection(): HTMLElement {
-  const group = el('div', {},
-    chip('Samedi', { pressed: true }),
-    chip('Dimanche'),
-    chip('À compléter (3)', { warning: true }),
-    chip('À compléter (3)', { warning: true, pressed: true }),
-  )
-  group.className = 'ds-chips'
+function chipGroup(label: string, className: string, ...chips: HTMLButtonElement[]): HTMLElement {
+  const group = el('div', {}, ...chips)
+  group.className = className
   group.setAttribute('role', 'group')
-  group.setAttribute('aria-label', 'Jours')
-  return section('ds-chips', 'Puce de filtre', group)
+  group.setAttribute('aria-label', label)
+  return group
+}
+
+function chipSection(): HTMLElement {
+  return section('ds-chips', 'Puce de filtre',
+    chipGroup('Jours', 'ds-chips ds-chips--joined', chip('Ven'), chip('Sam', { pressed: true }), chip('Dim')),
+    chipGroup('Filtres', 'ds-chips', chip('À compléter', { count: 3 }), chip('À compléter', { count: 3, pressed: true })),
+  )
+}
+
+function searchBox(name: string): HTMLElement {
+  const input = el('input', { type: 'search', placeholder: name })
+  input.className = 'ds-field__input'
+  input.setAttribute('aria-label', name)
+  const box = el('div', {}, icon('search'), input)
+  box.className = 'ds-search'
+  return box
+}
+
+function sortMenu(value: string): DsMenu {
+  const menu = el('ds-menu', {})
+  menu.setAttribute('label', 'Trier par')
+  menu.setAttribute('icon', 'sort')
+  menu.options = [{ value: 'name', label: 'Nom' }, { value: 'slots', label: 'Nombre de créneaux' }]
+  menu.value = value
+  return menu
+}
+
+function menuSection(): HTMLElement {
+  const row = el('div', {}, sortMenu('name'), sortMenu('slots'))
+  row.className = 'ds-cat-row'
+  return section('ds-menus', 'Menu', row)
 }
 
 function disclosureSection(): HTMLElement {
@@ -599,18 +628,9 @@ function layoutSection(): HTMLElement {
   const header = el('div', {}, heading, headerActions)
   header.className = 'ds-section__header'
 
-  const search = field('ds-layout-search', 'Rechercher')
-  search.querySelector<HTMLInputElement>('.ds-field__input')!.type = 'search'
-  const sort = field('ds-layout-sort', 'Trier par')
-  const input = sort.querySelector('.ds-field__input')!
-  const select = el('select', { id: input.id },
-    el('option', { value: 'name', textContent: 'Nom' }),
-    el('option', { value: 'slots', textContent: 'Nombre de créneaux' }),
-  )
-  select.className = 'ds-field__input'
-  select.setAttribute('aria-describedby', input.getAttribute('aria-describedby') ?? '')
-  input.replaceWith(select)
-  const toolbar = el('div', {}, search, sort)
+  const searchRow = el('div', {}, searchBox('Rechercher'), sortMenu('name'))
+  searchRow.className = 'ds-toolbar__search'
+  const toolbar = el('div', {}, chipGroup('Jours', 'ds-chips ds-chips--joined', chip('Sam'), chip('Dim')), searchRow)
   toolbar.className = 'ds-toolbar'
 
   const list = el('ul', {}, ...['Camille', 'Inès', 'Tom'].map(name => {
@@ -640,7 +660,7 @@ function layoutSection(): HTMLElement {
 type SectionRenderer = () => HTMLElement
 
 // Add a new brick's section: write one function above and add one line here.
-const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, selectSection, textareaSection, chipSection, disclosureSection, statusSection, noticeSection, pageSection, stepperSection, segmentedSection, listSection, cardSection, figuresSection, tableSection, barChartSection, drawerSection, toastSection, navigationSection, layoutSection]
+const SECTIONS: readonly SectionRenderer[] = [colourSection, typographySection, iconSection, buttonSection, fieldSection, selectSection, textareaSection, chipSection, menuSection, disclosureSection, statusSection, noticeSection, pageSection, stepperSection, segmentedSection, listSection, cardSection, figuresSection, tableSection, barChartSection, drawerSection, toastSection, navigationSection, layoutSection]
 
 export function renderCatalogue(root: HTMLElement, store: ThemeStore = new LocalStorageThemeStore()): void {
   root.classList.add('ds-sections')

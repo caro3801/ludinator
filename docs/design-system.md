@@ -95,7 +95,7 @@ L'espace entre les blocs vient du `gap` du conteneur, jamais d'une marge posée 
 | `ds-stack` | briques empilées | colonne, `--space-4` |
 | `ds-parts` | infos courtes côte à côte (heures, lieu, noms), sans signe entre elles : l'écart suffit ; passe à la ligne. Dans une phrase, un titre ou un bouton : virgule ou deux-points | `--space-3` |
 | `ds-stack--tight` | éléments liés : boutons empilés, champ et son statut (avec `ds-stack`) | `--space-2` |
-| `ds-toolbar` | recherche, tri, puces | rangée qui se replie, alignée en bas, `--space-2` ; les puces prennent leur propre ligne |
+| `ds-toolbar` | recherche, tri, puces | rangée qui se replie, `--space-2` : les filtres, puis `ds-toolbar__search` (`ds-search` et `ds-menu` de tri, jamais séparés) à côté, ou dessous si la place manque |
 | `ds-actions` | boutons côte à côte | rangée qui se replie, `--space-2` |
 
 `ds-section` met 8 px entre **tous** ses enfants directs (titre, barre d'outils, liste). Plusieurs briques à 16 px vont dans une `ds-stack` à l'intérieur.
@@ -107,7 +107,7 @@ L'espace entre les blocs vient du `gap` du conteneur, jamais d'une marge posée 
       <div class="ds-section__heading"><h2 id="volunteers-title">Bénévoles <span class="ds-section__count">(3)</span></h2></div>
       <div class="ds-section__actions"><button type="button" class="ds-button ds-button--secondary">Ajouter</button></div>
     </div>
-    <div class="ds-toolbar">…champs de recherche et de tri…</div>
+    <div class="ds-toolbar">…filtres… <div class="ds-toolbar__search">…recherche et tri…</div></div>
     <ul class="ds-list">…</ul>
   </section>
 </main>
@@ -196,9 +196,23 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 
 ### Puce de filtre — classes `.ds-chip`
 - Quand : filtrer une liste (jour, bénévole…) ; chaque puce est un bouton à bascule.
-- Markup : `<div class="ds-chips" role="group" aria-label="Jours"><button type="button" class="ds-chip" aria-pressed="false">Dimanche</button><button type="button" class="ds-chip" aria-pressed="true"><ds-icon name="check"></ds-icon>Samedi</button></div>`. Variante `.ds-chip--warning` (« À compléter (3) ») avec une icône `warning` tant qu'elle n'est pas pressée. Pressée, toute puce (variante comprise) est **pleine** (fond `--color-accent`, texte `--color-on-accent`, gras) et commence par l'icône `check` : l'état activé ne se confond jamais avec la variante.
-- **Icône posée par le markup** : l'écran qui bascule `aria-pressed` ajoute ou retire l'icône `check` ; la puce active est aussi en gras (soulignée en fort contraste), la couleur n'est jamais le seul signal.
+- Markup, plusieurs choix d'une même famille : un bloc joint, `<div class="ds-chips ds-chips--joined" role="group" aria-label="Jours"><button type="button" class="ds-chip" aria-pressed="true" aria-label="Samedi">Sam</button>…</div>` (même cadre et mêmes séparateurs que `ds-segmented`, mais plusieurs peuvent être pressés).
+- Markup, filtre qui compte : `<button type="button" class="ds-chip ds-chip--warning" aria-pressed="false">À compléter <span class="ds-chip__count">3</span></button>`.
+- Pressée : fond clair de l'accent (jaune d'alerte pour `--warning`), gras et barre plate en bas ; soulignée en fort contraste, vraie bordure en couleurs forcées. Aucune icône : la largeur bouge à peine.
 - a11y : `<button type="button">` avec `aria-pressed` ; groupe nommé (`role="group"` + `aria-label`) ; cible ≥ 44 px ; retour à la ligne si trop de puces.
+
+### Recherche — classes `.ds-search`
+- Quand : chercher dans une liste, dans une `ds-toolbar`. Un formulaire garde `.ds-field` et son libellé visible.
+- Markup : `<div class="ds-search"><ds-icon name="search"></ds-icon><input type="search" class="ds-field__input" aria-label="Rechercher une personne ou une activité" placeholder="Personne ou activité"></div>`.
+- a11y : `aria-label` obligatoire, car le texte du champ disparaît à la saisie ; ce texte est en `--color-text-muted`. La loupe est décorative et laisse passer les clics.
+
+### Menu — `<ds-menu>`
+- Quand : choisir une valeur parmi quelques-unes derrière une icône (tri). Pour deux ou trois vues toujours visibles : `ds-segmented` ; dans un formulaire : la liste déroulante.
+- API : attributs `label`, `icon` ; propriétés `options` (`{ value, label }[]`), `value`, `open` (lecture) ; émet `change` (`detail.value`, remonte).
+- La **première option est le choix par défaut** : toute autre pose `data-active` (fond clair et barre en bas du bouton).
+- a11y : bouton nommé « Trier par : Nom (A → Z) », aussi en infobulle ; `role="menu"` et `menuitemradio`, coche sur le choix actuel ; flèches, Début, Fin, Entrée, Espace ; Échap ferme le menu seul (pas le panneau qui l'entoure) et rend le focus ; Tab, un appui ou un focus ailleurs le ferment.
+- Les mêmes options ou une nouvelle valeur ne ferment pas un menu ouvert ; d'autres options, `hidden` ou le retrait de la page le ferment.
+- Liste en `--z-overlay`, alignée sur la fin du bouton (sur son début si elle sortait de l'écran), jamais plus large que l'écran. Placer le bouton près d'un bord.
 
 ### Section repliable — classes `.ds-disclosure`
 - Quand : masquer une liste secondaire (« Indisponibles (3) »).
@@ -327,11 +341,11 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 | `tokensOnly.test.ts` — marges | Aucune marge verticale externe non nulle dans `base.css`, les briques, le catalogue et `login.css` : seul un élément de brique (`.ds-x__y`) peut s'espacer ; seule exception, `.ds-visually-hidden` (`-1px`). |
 | `tokens/tokens.test.ts` — rem | Espacements, tailles de texte, cibles et hauteurs de barres en `rem` : ils suivent la taille de texte du navigateur. |
 | `catalogue/catalogue.test.ts` | Catalogue sans violation axe, sans attribut `style`, une pastille (et une règle CSS) par token de couleur, chaque icône et chaque variante présentes ; chaque `.ds-field` a un seul `.ds-field__error`, région live permanente reliée par `aria-describedby` ; navigation : liens nommés, un seul `aria-current="page"` par `nav`, `nav.css` contient l'état actif, le point d'arrêt 40rem, `var(--z-overlay)`, la réserve `padding-block-end`, la marge de défilement `scroll-padding-block-end` sur `html`, la hauteur minimale (jamais fixe) de la barre du bas, les toasts remontés et les actions de la barre cachées sous 40rem, et seul l'actif souligné en fort contraste ; `app-bar.css` : barre collante, opaque, `--z-overlay`, `--app-bar-height`, `scroll-padding-block-start` sur `html`, `.ds-app-bar-host` en `display: contents` ; `page.css` : `.ds-page` centrée, `--page-max-width`, marge intérieure en token, section « Page » (démo en `div`) ; section « Mise en page » (section avec en-tête, barre d'outils et liste, champ avec son bouton) ; variante de confirmation en ligne présente ; `list.css` : pointeur et survol réservés à `button`/`a.ds-list__item` (ligne statique). |
-| `catalogue/catalogue.test.ts` — puce, section repliable, zone de texte | Sections « Puce de filtre » (active avec icône `check`, inactive sans, `--warning` avec `warning`, groupe nommé), « Section repliable » (`details > summary` + chevron), « Zone de texte » ; `chip.css` : cible `--target-min`, gras si pressée ; `disclosure.css` : marqueur natif masqué, chevron tourné ouvert ; `field.css` : `textarea` de 6 lignes minimum. |
+| `catalogue/catalogue.test.ts` — puce, section repliable, zone de texte | Sections « Puce de filtre » (jours joints, `--warning` avec son nombre, sans icône, groupes nommés), « Menu » (choix par défaut, autre choix), « Section repliable » (`details > summary` + chevron), « Zone de texte » ; `chip.css` : cible `--target-min`, gras si pressée ; `disclosure.css` : marqueur natif masqué, chevron tourné ouvert ; `field.css` : `textarea` de 6 lignes minimum. |
 | `catalogue/catalogue.test.ts` — chiffres clés | Section « Chiffres clés » (`dl.ds-figures`, `dt`/`dd` par élément) ; `figures.css` : surface et bordure en jetons, libellé `--color-text-muted`, nombre `--font-size-2xl` en `tabular-nums`, marge du `dd` remise à zéro. |
 | `catalogue/catalogue.test.ts` — tableau, histogramme | Section « Tableau » (`caption`, `th scope="col"` / `scope="row"`, total en `tfoot`, cellules `.ds-table__num`, enveloppe `.ds-table-scroll` focalisable et nommée par la légende) ; `table.css` : `border-collapse`, `tabular-nums`, surface en jeton, nombres alignés en fin, total en gras ; section « Histogramme » (deux séries, légende texte, résumé « pic de … ») ; `bar-chart.css` : séries en `--color-series-1|2`, texte d'axe en 12 unités SVG (grandit avec le graphique) / `--color-text-muted`, enveloppe qui défile, aucune animation ; `DsBarChart` enregistré par `index.ts`. |
 | `components/reflow.test.ts` | Tailles des titres en jetons, repli avec le texte agrandi (titres, segmented, listes, chiffres clés, stepper, toast, grilles du catalogue, message), séparateurs du segmented, marges des lignes avec action, champ et statut dans une ligne, chevron de `.ds-list__item--open`, rangée `.ds-list__statuses`, `ds-status` resserré, compteurs côte à côte dans une carte. |
-| `components/layout.test.ts` | Écarts des briques de mise en page, conteneurs vides (régions live épargnées), largeur naturelle dans une pile, erreur de champ vide sans place, `ds-field__row`, champs de barre d'outils rétrécissables, `.ds-notice-slot` porteur de la gouttière (aucune dans une `.ds-page`), import par `index.css`. |
+| `components/layout.test.ts` | Écarts des briques de mise en page, conteneurs vides (régions live épargnées), largeur naturelle dans une pile, erreur de champ vide sans place, `ds-field__row`, `.ds-notice-slot` porteur de la gouttière (aucune dans une `.ds-page`), import par `index.css`. |
 | `tokens/tokens.test.ts` — séries | Chaque série ≥ 3:1 contre `--color-surface` et `--color-bg`, et les deux séries ≥ 1,5:1 entre elles, dans les deux thèmes. |
 | `components/DsBarChart.test.ts` | Barres empilées proportionnelles, résumé exact (singulier, égalité, aucune entrée), légende, aucun attribut `style`/`fill`/`stroke`/`font-size`, enveloppe focalisable, axe sans violation. |
 | `src/shared/separators.test.ts` | Aucun tiret cadratin ni « · » entre deux infos dans un texte affiché (pages, composants, catalogue, connexion) : virgule, deux-points ou `ds-parts`. Le point de « inscrit·e » reste. Les entités, les échappements et les `.css` sont contrôlés aussi. |

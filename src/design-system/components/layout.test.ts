@@ -65,10 +65,6 @@ it('a field row keeps the button next to the input, whatever the error says', ()
   expect(body(field(), '.ds-field__row')).toMatch(/flex-wrap:\s*wrap/)
   expect(body(field(), '.ds-field__row > .ds-field__input')).toMatch(/flex:\s*1 1 8rem/)
 })
-it('toolbar fields can shrink below the width of their longest option', () => {
-  expect(body(layout(), '.ds-toolbar > .ds-field')).toMatch(/min-inline-size:\s*0/)
-  expect(body(layout(), '.ds-toolbar > .ds-field > .ds-field__input')).toMatch(/min-inline-size:\s*0/)
-})
 it('the notice slot carries the gutter, none inside a page', () => {
   expect(body(notice(), '.ds-notice-slot:not(:empty)')).toMatch(/padding:\s*var\(--space-4\)/)
   expect(body(notice(), '.ds-page .ds-notice-slot:not(:empty)')).toMatch(/padding:\s*0/)

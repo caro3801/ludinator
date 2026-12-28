@@ -56,7 +56,7 @@ describe('ds-icon', () => {
 
   it('provides an svg using currentColor for every icon name', () => {
     const names = Object.keys(ICONS) as IconName[]
-    expect(names).toHaveLength(18)
+    expect(names).toHaveLength(20)
     for (const name of names) {
       expect(ICONS[name]).toContain('<svg')
       expect(ICONS[name]).toContain('currentColor')

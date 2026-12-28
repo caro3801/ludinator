@@ -1,4 +1,4 @@
-/* Filter chip: a toggle button. Pressed = filled accent + bold text + a check icon (placed by the markup), never colour alone. */
+/* Filter chip: a toggle button. Pressed = tint, bold text and a flat bar at the bottom, never colour alone. */
 .ds-chips {
   display: flex;
   flex-wrap: wrap;
@@ -11,27 +11,78 @@
   gap: var(--space-1);
   min-block-size: var(--target-min);
   min-inline-size: var(--target-min);
-  padding: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-3);
   font: inherit;
   color: var(--color-text);
-  background: var(--color-surface);
+  background-color: var(--color-surface);
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius-md);
   cursor: pointer;
   transition: background-color var(--duration), color var(--duration), border-color var(--duration);
 }
-.ds-chip--warning {
-  color: var(--color-warning-text);
-  background: var(--color-warning-bg);
-  border-color: var(--color-warning-text);
+/* Not on touch: the finger leaves its hover behind, a chip just turned off would still look on. */
+@media (hover: hover) {
+  .ds-chip:hover { background-color: var(--color-accent-subtle); }
 }
-/* Pressed: a filled accent chip, like the selected segmented option, whatever the variant
-   (declared after the variant so it always wins). */
 .ds-chip[aria-pressed="true"] {
   font-weight: var(--font-weight-bold);
-  color: var(--color-on-accent);
-  background: var(--color-accent);
+  color: var(--color-accent-subtle-text);
+  background-color: var(--color-accent-subtle);
+  background-image: linear-gradient(var(--color-accent), var(--color-accent));
+  background-position: center bottom;
+  background-size: 100% var(--space-1);
+  background-repeat: no-repeat;
   border-color: var(--color-accent);
+}
+/* « À compléter »: something is missing, so its pressed state takes the warning colours. */
+.ds-chip--warning[aria-pressed="true"] {
+  color: var(--color-warning-text);
+  background-color: var(--color-warning-bg);
+  background-image: linear-gradient(var(--color-warning-text), var(--color-warning-text));
+  border-color: var(--color-warning-text);
+}
+/* How many the filter would show. */
+.ds-chip__count {
+  min-inline-size: var(--space-5);
+  padding-inline: var(--space-2);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  text-align: center;
+  color: var(--color-warning-text);
+  background: var(--color-warning-bg);
+  border-radius: var(--radius-lg);
+}
+.ds-chip[aria-pressed="true"] > .ds-chip__count { color: var(--color-warning-bg); background: var(--color-warning-text); }
+/* Joined chips (the days), several can be on: the frame and separators of ds-segmented, so they wrap cleanly too. */
+.ds-chips--joined {
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  gap: var(--border-width);
+  overflow: clip;
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-border-strong);
+}
+.ds-chips--joined > .ds-chip { flex: 1 1 auto; border: 0; border-radius: 0; }
+/* Never cut the focus ring; the focused chip draws over its neighbours. */
+.ds-chips--joined:has(> .ds-chip:focus-visible) { overflow: visible; }
+.ds-chips--joined > .ds-chip:focus-visible { position: relative; z-index: var(--z-raised); }
+.ds-chips--joined:has(> .ds-chip:focus-visible) > .ds-chip:first-child {
+  border-start-start-radius: calc(var(--radius-md) - var(--border-width));
+  border-end-start-radius: calc(var(--radius-md) - var(--border-width));
+}
+.ds-chips--joined:has(> .ds-chip:focus-visible) > .ds-chip:last-child {
+  border-start-end-radius: calc(var(--radius-md) - var(--border-width));
+  border-end-end-radius: calc(var(--radius-md) - var(--border-width));
+}
+/* The narrowest phones: tighter, so the days and « À compléter » still share a line. */
+@media (max-width: 24rem) {
+  .ds-chip { padding-inline: var(--space-2); }
+}
+/* Forced colours replace backgrounds: the bar becomes a real border, the separators stay. */
+@media (forced-colors: active) {
+  .ds-chips--joined { background: CanvasText; }
+  .ds-chip[aria-pressed="true"] { border-block-end: var(--space-1) solid CanvasText; }
 }
 :root[data-theme="contrast"] .ds-chip[aria-pressed="true"] { text-decoration: underline; }
 @media (prefers-contrast: more) {

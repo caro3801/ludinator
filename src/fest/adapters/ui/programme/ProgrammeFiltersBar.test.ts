@@ -35,8 +35,10 @@ describe('ProgrammeFiltersBar', () => {
     expect(group.hidden).toBe(false)
   })
 
-  it('shows one chip per day in a group « Jours », and no « À compléter » chip', () => {
+  it('shows one chip per day in a group « Jours », no « À compléter » chip and no sort', () => {
     const { bar } = mount()
+    expect(bar.querySelector('.ds-chips')!.classList.contains('ds-chips--joined')).toBe(true)
+    expect(bar.querySelector('ds-menu')).toBeNull()
     expect(bar.querySelector('.ds-chips')!.getAttribute('aria-label')).toBe('Jours')
     expect(chips(bar).map(c => [c.textContent, c.getAttribute('aria-label'), c.getAttribute('aria-pressed')])).toEqual([
       ['Sam', 'Samedi', 'false'], ['Dim', 'Dimanche', 'false'],
@@ -50,7 +52,6 @@ describe('ProgrammeFiltersBar', () => {
     expect([...changes[0].days]).toEqual(['dimanche'])
     bar.setState({ days: ['samedi', 'dimanche'], filters: changes[0] })
     expect(chips(bar)[1].getAttribute('aria-pressed')).toBe('true')
-    expect(chips(bar)[1].querySelector('ds-icon')!.getAttribute('name')).toBe('check')
     chips(bar)[1].click()
     expect([...changes[1].days]).toEqual([])
   })
@@ -68,7 +69,8 @@ describe('ProgrammeFiltersBar', () => {
     const { bar, changes } = mount()
     const input = bar.querySelector('input')!
     expect(input.type).toBe('search')
-    expect(bar.querySelector(`label[for="${input.id}"]`)!.textContent).toBe('Rechercher une personne ou une activité')
+    expect(input.getAttribute('aria-label')).toBe('Rechercher une personne ou une activité')
+    expect(input.placeholder).toBe('Personne ou activité')
     input.value = 'ines'
     input.dispatchEvent(new Event('input'))
     expect(changes[0].search).toBe('ines')
