@@ -1,5 +1,5 @@
 import type { OpenSlot } from '../../../application/mySlots/openSlots'
-import { el } from '../../../../shared/ui/dom'
+import { el, parts } from '../../../../shared/ui/dom'
 import { guardedButton, replaceKeepingFocus } from '../../../../shared/ui/guardedButton'
 
 /**
@@ -40,7 +40,7 @@ export class ChangeSlotDrawer extends HTMLElement {
       button.dataset.key = `move:${row.slotId}`
       return el('li', undefined,
         el('div', 'ds-list__item',
-          el('span', 'ds-list__title', `${row.day} · ${row.postName} ${row.startTime}–${row.endTime}`),
+          parts('ds-list__title', row.day, `${row.postName} ${row.startTime}–${row.endTime}`),
           el('span', 'ds-list__meta', `il manque ${row.missing}`)),
         el('div', 'ds-list__actions', button))
     }))])

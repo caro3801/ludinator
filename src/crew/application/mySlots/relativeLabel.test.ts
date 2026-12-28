@@ -6,8 +6,8 @@ const at = (s: string) => new Date(s)
 describe('relativeLabel', () => {
   const start = at('2026-07-04T18:00')
   const end = at('2026-07-04T20:00')
-  it('in progress', () => expect(relativeLabel(start, end, at('2026-07-04T18:30'))).toBe("En cours · jusqu'à 20:00"))
-  it('in progress at the exact start', () => expect(relativeLabel(start, end, start)).toBe("En cours · jusqu'à 20:00"))
+  it('in progress', () => expect(relativeLabel(start, end, at('2026-07-04T18:30'))).toBe("En cours, jusqu'à 20:00"))
+  it('in progress at the exact start', () => expect(relativeLabel(start, end, start)).toBe("En cours, jusqu'à 20:00"))
   it('minutes, rounded up', () => {
     expect(relativeLabel(start, end, at('2026-07-04T17:40'))).toBe('Dans 20 min')
     expect(relativeLabel(start, end, at('2026-07-04T17:40:30'))).toBe('Dans 20 min')

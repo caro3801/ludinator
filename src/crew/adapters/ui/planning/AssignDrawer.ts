@@ -3,7 +3,7 @@ import type { CrewView } from '../../../application/planning/CrewView'
 import { findSlot, slotStatus, textMatches } from '../../../application/planning/filters'
 import { capitalize, formatHours } from '../../../application/planning/format'
 import { pickerGroups } from '../../../application/planning/picker'
-import { el, field, icon, section, shellToast, type Field } from '../../../../shared/ui/dom'
+import { el, field, icon, parts, section, shellToast, type Field } from '../../../../shared/ui/dom'
 import { refuseAssignment, unassignWithUndo, type AssignmentDeps } from './assignmentCommands'
 import { CLEAR_FILTERS, noResult } from './noResult'
 import { HEADING_CHANGE } from './PostDrawer'
@@ -111,7 +111,7 @@ export class AssignDrawer extends HTMLElement {
     const { post, slot } = found
     const { window } = slot
     this.dispatchEvent(new CustomEvent(HEADING_CHANGE, {
-      detail: { heading: `Affecter · ${post.name} ${window.startTime}–${window.endTime}` }, bubbles: true,
+      detail: { heading: `Affecter : ${post.name} ${window.startTime}–${window.endTime}` }, bubbles: true,
     }))
     const status = slotStatus(view, slotId)
     this.renderSummary(view, slotId, status.min - status.assigned, status.complete)
@@ -139,10 +139,10 @@ export class AssignDrawer extends HTMLElement {
     const names = new Map(view.volunteers.map(v => [v.id, v.name]))
     const assignments = (view.schedule?.assignments ?? []).filter(a => a.slotId === slotId)
     const present = assignments.map(a => names.get(a.volunteerId)).filter((n): n is string => n !== undefined)
-    const parts = [capitalize(found.slot.window.day)]
-    if (present.length > 0) parts.push(`déjà là : ${present.join(', ')}`)
-    parts.push(complete ? 'complet' : `il manque ${missing}`)
-    this.summary!.textContent = parts.join(' · ')
+    const facts = [capitalize(found.slot.window.day)]
+    if (present.length > 0) facts.push(`déjà là : ${present.join(', ')}`)
+    facts.push(complete ? 'complet' : `il manque ${missing}`)
+    this.summary!.replaceChildren(parts('', ...facts))
     this.there!.replaceChildren(...assignments.flatMap(a => {
       const name = names.get(a.volunteerId)
       if (name === undefined) return []

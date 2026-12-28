@@ -10,9 +10,9 @@ function dayNumber(date: Date): number {
   return Math.round(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000)
 }
 
-/** « En cours · jusqu'à 20:00 », « Dans 20 min », « Dans 2 h 15 », « Demain 12:00 », « Dimanche 12:00 ». */
+/** « En cours, jusqu'à 20:00 », « Dans 20 min », « Dans 2 h 15 », « Demain 12:00 », « Dimanche 12:00 ». */
 export function relativeLabel(start: Date, end: Date, now: Date): string {
-  if (start <= now && now < end) return `En cours · jusqu'à ${clock(end)}`
+  if (start <= now && now < end) return `En cours, jusqu'à ${clock(end)}`
   const minutes = Math.ceil((start.getTime() - now.getTime()) / MINUTE)
   if (minutes < 60) return `Dans ${minutes} min`
   const dayGap = dayNumber(start) - dayNumber(now)

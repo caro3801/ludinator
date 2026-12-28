@@ -78,15 +78,15 @@ describe('AssignDrawer', () => {
     const { drawer } = mount()
     drawer.addEventListener(HEADING_CHANGE, e => heading((e as CustomEvent).detail.heading))
     drawer.view = fixtureA
-    expect(heading).toHaveBeenCalledWith('Affecter · Bar 18:00–20:00')
-    expect(drawer.textContent).toContain('Samedi · déjà là : Léa · il manque 2')
+    expect(heading).toHaveBeenCalledWith('Affecter : Bar 18:00–20:00')
+    expect(drawer.textContent).toContain('Samedi déjà là : Léa il manque 2')
   })
 
   it('says il manque 3 when nobody is there, and complet at the minimum', () => {
     const { drawer } = mount({ ...fixtureA, schedule: { ...fixtureA.schedule!, assignments: [] } })
-    expect(drawer.textContent).toContain('Samedi · il manque 3')
+    expect(drawer.textContent).toContain('Samedi il manque 3')
     drawer.view = withAssignments(['tom', SLOT], ['ines', SLOT])
-    expect(drawer.textContent).toContain('Samedi · déjà là : Léa, Tom, Inès · complet')
+    expect(drawer.textContent).toContain('Samedi déjà là : Léa, Tom, Inès complet')
   })
 
   it('marks no row as opening something: touching a name assigns the person', () => {

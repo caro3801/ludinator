@@ -93,6 +93,7 @@ L'espace entre les blocs vient du `gap` du conteneur, jamais d'une marge posée 
 | `ds-section__meta` | résumé discret | `--font-size-sm`, `--color-text-muted` |
 | `ds-section__actions` | actions de la section, à droite | rangée, `--space-2` |
 | `ds-stack` | briques empilées | colonne, `--space-4` |
+| `ds-parts` | infos courtes côte à côte (heures, lieu, noms), sans signe entre elles : l'écart suffit ; passe à la ligne. Dans une phrase, un titre ou un bouton : virgule ou deux-points | `--space-3` |
 | `ds-stack--tight` | éléments liés : boutons empilés, champ et son statut (avec `ds-stack`) | `--space-2` |
 | `ds-toolbar` | recherche, tri, puces | rangée qui se replie, alignée en bas, `--space-2` ; les puces prennent leur propre ligne |
 | `ds-actions` | boutons côte à côte | rangée qui se replie, `--space-2` |
@@ -219,7 +220,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 
 ### Carte — classes `.ds-card`
 - Quand : regrouper un contenu mis en avant (ex. « prochain créneau »).
-- Markup : `<div class="ds-card"><h3 class="ds-card__title">Dans 20 min</h3><p class="ds-card__text">Bar · 18:00–20:00</p><p class="ds-card__meta">Avec Inès, Tom</p><div class="ds-card__actions">…boutons…</div></div>`.
+- Markup : `<div class="ds-card"><h3 class="ds-card__title">Dans 20 min</h3><p class="ds-card__text">Bar 18:00–20:00</p><p class="ds-card__meta">Avec Inès, Tom</p><div class="ds-card__actions">…boutons…</div></div>`.
 - Surface, bordure, rayon (`--radius-lg`) et espacements en jetons ; contraste `--color-text` et `--color-text-muted` sur `--color-surface` déjà contrôlé. Catalogue : section « Carte ».
 
 ### Chiffres clés — classes `.ds-figures`
@@ -285,7 +286,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
   <header class="ds-app-bar">
     <a class="ds-app-bar__brand" href="/">Ludinator</a>
     <nav class="ds-app-bar__nav ds-nav" aria-label="Modules">…onglets (voir Onglets)…</nav>
-    <div class="ds-app-bar__meta"><span>Édition 2026</span><div role="status"><ds-status tone="warning">Hors ligne — 2 actions en attente</ds-status></div></div>
+    <div class="ds-app-bar__meta"><span>Édition 2026</span><div role="status"><ds-status tone="warning">Hors ligne : 2 actions en attente</ds-status></div></div>
     <div class="ds-app-bar__actions"><button type="button" class="ds-button ds-button--ghost ds-button--icon"><ds-icon name="user-circle" label="Moi"></ds-icon></button></div>
   </header>
   ```
@@ -332,6 +333,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 | `components/layout.test.ts` | Écarts des briques de mise en page, conteneurs vides (régions live épargnées), largeur naturelle dans une pile, erreur de champ vide sans place, `ds-field__row`, champs de barre d'outils rétrécissables, `.ds-notice-slot` porteur de la gouttière (aucune dans une `.ds-page`), import par `index.css`. |
 | `tokens/tokens.test.ts` — séries | Chaque série ≥ 3:1 contre `--color-surface` et `--color-bg`, et les deux séries ≥ 1,5:1 entre elles, dans les deux thèmes. |
 | `components/DsBarChart.test.ts` | Barres empilées proportionnelles, résumé exact (singulier, égalité, aucune entrée), légende, aucun attribut `style`/`fill`/`stroke`/`font-size`, enveloppe focalisable, axe sans violation. |
+| `src/shared/emDash.test.ts` | Aucun tiret cadratin dans un texte affiché (pages, composants, catalogue, connexion) : écrire « Hors ligne : 2 actions en attente ». |
 | Tests des briques (`components/*.test.ts`) | Rôles, noms accessibles, clavier, retour du focus, minuteries. |
 
 ## Ajouter un token

@@ -4,7 +4,7 @@ import { formatHours } from '../../../application/planning/format'
 import { hoursByVolunteer } from '../../../application/planning/volunteersView'
 import { festivalDays } from '../../../../shared/edition/editionDays'
 import { compareDays } from '../../../../shared/edition/dayOrder'
-import { el, field, neighbourRow, section, shellToast, type Field } from '../../../../shared/ui/dom'
+import { el, field, neighbourRow, parts, section, shellToast, type Field } from '../../../../shared/ui/dom'
 import { MAX_PERSON_NAME_LENGTH } from '../../../../shared/text/personName'
 import { refusalMessage } from './refusals'
 import { unassignWithUndo, type AssignmentDeps } from './assignmentCommands'
@@ -126,7 +126,7 @@ export class VolunteerDrawer extends HTMLElement {
       const hit = found.get(a.slotId)
       if (!hit) return []
       const { day, startTime, endTime } = hit.slot.window
-      return [{ assignmentId: a.id, slotId: a.slotId, day, start: startTime, label: `${day} · ${hit.post.name} ${startTime}–${endTime}` }]
+      return [{ assignmentId: a.id, slotId: a.slotId, day, start: startTime, label: `${hit.post.name} ${startTime}–${endTime}` }]
     }).sort((a, b) => compareDays(a.day, b.day) || a.start.localeCompare(b.start))
   }
 
@@ -164,11 +164,11 @@ export class VolunteerDrawer extends HTMLElement {
         const remove = el('button', 'ds-button ds-button--ghost', 'Retirer')
         remove.type = 'button'
         remove.dataset.key = `remove:${entry.assignmentId}`
-        remove.setAttribute('aria-label', `Retirer ${entry.label}`)
+        remove.setAttribute('aria-label', `Retirer ${entry.day} ${entry.label}`)
         remove.addEventListener('click', () => unassignWithUndo(this.deps, {
           assignmentId: entry.assignmentId, volunteerId: volunteer.id, slotId: entry.slotId, name: volunteer.name,
         }))
-        return el('li', undefined, el('div', 'ds-list__item', el('span', 'ds-list__title', entry.label)), remove)
+        return el('li', undefined, el('div', 'ds-list__item', parts('ds-list__title', entry.day, entry.label)), remove)
       })
     this.slots.replaceChildren(el('ul', 'ds-list', ...items))
     this.total.textContent = `Total : ${formatHours(hoursByVolunteer(view).get(volunteer.id) ?? 0)}`
