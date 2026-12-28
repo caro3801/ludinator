@@ -36,9 +36,22 @@ const chart = (v: AttendanceView) => v.querySelector('ds-bar-chart') as (HTMLEle
 afterEach(() => document.body.replaceChildren())
 
 describe('<attendance-view>', () => {
-  it('stacks its content with the design-system gap', () => {
+  it('is a section named by its heading: chips, chart, table and download stacked under it', () => {
     const { view } = mount()
-    for (const e of [view, chart(view)!.parentElement!]) expect(e.classList.contains('ds-stack')).toBe(true)
+    expect(view.classList.contains('ds-section')).toBe(true)
+    expect(view.classList.contains('ds-stack')).toBe(false)
+    const [heading, stack] = [...view.children]
+    expect(view.children).toHaveLength(2)
+    expect(heading.tagName).toBe('H2')
+    expect(heading.id).not.toBe('')
+    expect(view.getAttribute('role')).toBe('region')
+    expect(view.getAttribute('aria-labelledby')).toBe(heading.id)
+    expect(stack.className).toBe('ds-stack')
+    const content = chart(view)!.parentElement!
+    expect(content.classList.contains('ds-stack')).toBe(true)
+    const actions = csvButton(view).parentElement!
+    expect(actions.className).toBe('ds-actions')
+    expect([...stack.children]).toEqual([chips(view)[0].parentElement, content, actions])
   })
 
   it('has the heading « Fréquentation par heure » and one chip per day, festival days first', () => {
