@@ -110,13 +110,13 @@ describe('VolunteerDrawer', () => {
     const items = [...drawer.querySelectorAll('[data-list="slots"] li')].map(li => [
       li.querySelector('.ds-list__title')!.textContent, li.querySelector('button')!.textContent,
     ])
-    expect(items).toEqual([['vendredi · Cuisine 08:00–10:00', 'Retirer'], ['samedi · Cuisine 09:30–14:00', 'Retirer']])
+    expect(items).toEqual([['vendredi Cuisine 08:00–10:00', 'Retirer'], ['samedi Cuisine 09:30–14:00', 'Retirer']])
     expect(drawer.textContent).toContain('6 h 30')
   })
 
   it('Retirer sends UnassignVolunteer and offers Annuler, which assigns again', async () => {
     const { drawer, send, toast } = mount('karim')
-    drawer.querySelector<HTMLButtonElement>('[aria-label="Retirer samedi · Cuisine 09:30–14:00"]')!.click()
+    drawer.querySelector<HTMLButtonElement>('[aria-label="Retirer samedi Cuisine 09:30–14:00"]')!.click()
     expect(send).toHaveBeenCalledWith('UnassignVolunteer', { assignmentId: 'a6' })
     await flush()
     const options = toast.mock.calls.at(-1)![0]

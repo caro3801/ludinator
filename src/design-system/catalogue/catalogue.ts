@@ -249,7 +249,7 @@ function statusSection(): HTMLElement {
     ['neutral', '0 / 3'],
     ['warning', '1 / 3'],
     ['success', '3 / 3'],
-    ['danger', '2 / 2 · complet'],
+    ['danger', '2 / 2, complet'],
   ]
   const row = el('div', {})
   row.className = 'ds-cat-row'
@@ -382,19 +382,23 @@ function listSection(): HTMLElement {
   plus.setAttribute('name', 'plus')
   add.append(plus, el('span', { textContent: 'Nouveau poste' }))
   list.append(el('li', {}, add))
-  const past = el('div', {}, el('span', { textContent: 'Accueil · 14:00–16:00' }), el('span', { textContent: 'Terminé' }))
+  const past = el('div', {}, el('span', { textContent: 'Accueil 14:00–16:00' }), el('span', { textContent: 'Terminé' }))
   past.className = 'ds-list__item ds-list__item--past'
   past.children[0]!.className = 'ds-list__title'
   past.children[1]!.className = 'ds-list__meta'
-  past.setAttribute('aria-label', 'Accueil · 14:00–16:00 (passé)')
+  past.setAttribute('aria-label', 'Accueil 14:00–16:00 (passé)')
   list.append(el('li', {}, past))
   const missing = el('ds-status', {}, el('span', { textContent: 'il manque 1' }))
   missing.setAttribute('tone', 'warning')
   const statuses = el('span', {}, el('ds-status', {}, el('span', { textContent: '1 / 3' })), missing)
   statuses.className = 'ds-list__statuses'
-  const filled = el('div', {}, el('span', { textContent: '15:00–17:00 · Tournoi' }), statuses)
+  const facts = (className: string, ...texts: string[]): HTMLElement => {
+    const row = el('span', {}, ...texts.map(textContent => el('span', { textContent })))
+    row.className = `${className} ds-parts`
+    return row
+  }
+  const filled = el('div', {}, facts('ds-list__title', '15:00–17:00', 'Tournoi'), facts('ds-list__meta', 'Grande tente', 'Terminé'), statuses)
   filled.className = 'ds-list__item'
-  filled.children[0]!.className = 'ds-list__title'
   const register = el('button', { type: 'button', textContent: 'Inscrire' })
   register.className = 'ds-button ds-button--secondary'
   list.append(el('li', {}, filled, register))
@@ -404,7 +408,7 @@ function listSection(): HTMLElement {
 function cardSection(): HTMLElement {
   const card = el('div', {},
     el('h3', { textContent: 'Dans 20 min' }),
-    el('p', { textContent: 'Bar · 18:00–20:00' }),
+    el('p', { textContent: 'Bar 18:00–20:00' }),
     el('p', { textContent: 'Avec Inès, Tom' }),
     el('div', {}, button('secondary', 'Changer'), button('ghost', 'Me retirer')),
   )

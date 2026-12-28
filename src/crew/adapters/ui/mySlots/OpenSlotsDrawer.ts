@@ -1,6 +1,6 @@
 import type { OpenSlot } from '../../../application/mySlots/openSlots'
 import { capitalize } from '../../../application/planning/format'
-import { el, section } from '../../../../shared/ui/dom'
+import { el, parts, section } from '../../../../shared/ui/dom'
 import { guardedButton, replaceKeepingFocus } from '../../../../shared/ui/guardedButton'
 
 /**
@@ -47,9 +47,8 @@ export class OpenSlotsDrawer extends HTMLElement {
     const button = guardedButton('Je prends', 'secondary', this.isOnline && !this.busy, () => this.take(row.slotId))
     button.dataset.key = `take:${row.slotId}`
     button.setAttribute('aria-label', `Je prends ${row.postName} ${row.day} ${row.startTime}–${row.endTime}`)
-    const meta = [row.location, `il manque ${row.missing}`].filter(Boolean).join(' · ')
     return el('li', undefined,
-      el('div', 'ds-list__item', el('span', 'ds-list__title', title), el('span', 'ds-list__meta', meta)),
+      el('div', 'ds-list__item', el('span', 'ds-list__title', title), parts('ds-list__meta', row.location, `il manque ${row.missing}`)),
       el('div', 'ds-list__actions', button))
   }
 

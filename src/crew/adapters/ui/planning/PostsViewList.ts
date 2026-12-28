@@ -3,7 +3,7 @@ import { onlyFilledSlotsHidden, type PlanningFilters } from '../../../applicatio
 import { shortDayLabel } from '../../../application/planning/format'
 import { postSummary, postsView, type PostRows, type SlotRow } from '../../../application/planning/postsView'
 import type { PostSort } from '../../../application/planning/sorting'
-import { el } from '../../../../shared/ui/dom'
+import { el, parts } from '../../../../shared/ui/dom'
 import { allFilled, noResult } from './noResult'
 
 const NO_FILTERS: PlanningFilters = { days: new Set(), todoOnly: false, search: '' }
@@ -100,9 +100,8 @@ export class PostsViewList extends HTMLElement {
 
   private slotRow(postName: string, slot: SlotRow): HTMLElement {
     const hours = `${slot.startTime}–${slot.endTime}`
-    const meta = [shortDayLabel(slot.day), slot.names.join(', ')].filter(Boolean).join(' · ')
     const info = el('div', 'ds-list__item',
-      el('span', 'ds-list__title', hours), el('span', 'ds-list__meta', meta))
+      el('span', 'ds-list__title', hours), parts('ds-list__meta', shortDayLabel(slot.day), slot.names.join(', ')))
     const status = document.createElement('ds-status')
     const { assigned, min, conflict, complete } = slot.status
     status.setAttribute('tone', conflict ? 'danger' : complete ? 'success' : 'warning')

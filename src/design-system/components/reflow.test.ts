@@ -23,6 +23,9 @@ it.each([
   // Statuses under a title, in the same item: they wrap, and never widen the row.
   ['components/list.css', '.ds-list__statuses', 'flex-wrap: wrap'],
   ['components/list.css', '.ds-list__statuses', 'gap: var(--space-1)'],
+  // Facts side by side without a separator: the gap tells them apart.
+  ['components/layout.css', '.ds-parts', 'flex-wrap: wrap'],
+  ['components/layout.css', '.ds-parts', 'column-gap: var(--space-3)'],
   ['components/list.css', '.ds-list__item--open::after', 'content: ""'],
   ['components/list.css', '.ds-list__item--open::after', 'border-color: var(--color-text-muted)'],
   ['components/layout.css', '.ds-section__heading', 'flex: 1 1 5rem'],

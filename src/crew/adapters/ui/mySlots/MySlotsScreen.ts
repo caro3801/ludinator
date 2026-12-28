@@ -20,10 +20,6 @@ import { guardedButton } from '../../../../shared/ui/guardedButton'
 const REFRESH_MS = 60_000
 let nextScreenId = 0
 
-function slotText(row: MySlotRow): string {
-  return `${row.postName} · ${row.startTime}–${row.endTime}`
-}
-
 function windowText(row: { postName: string; startTime: string; endTime: string }): string {
   return `${row.postName} ${row.startTime}–${row.endTime}`
 }
@@ -199,7 +195,7 @@ export class MySlotsScreen extends HTMLElement {
     this.changeFrom = slotId
     this.lastChangeFrom = slotId
     this.changeDrawer.content.onPick = toSlotId => this.move(slotId, toSlotId)
-    this.changeDrawer.host.setAttribute('heading', `Changer · ${row.postName} ${row.startTime}–${row.endTime}`)
+    this.changeDrawer.host.setAttribute('heading', `Changer : ${row.postName} ${row.startTime}–${row.endTime}`)
     this.refreshDrawers(volunteerId)
     this.changeDrawer.host.open(opener)
   }
@@ -342,7 +338,7 @@ export class MySlotsScreen extends HTMLElement {
     }
     const { row, label } = next
     if (label) card.append(el('h3', 'ds-card__title', label))
-    card.append(el('p', 'ds-card__text', slotText(row)))
+    card.append(el('p', 'ds-card__text', windowText(row)))
     if (row.location) card.append(el('p', 'ds-card__meta', row.location))
     card.append(el('p', 'ds-card__meta', row.colleagues.length > 0 ? `Avec ${row.colleagues.join(', ')}` : 'Seul·e sur ce créneau'))
     const change: HTMLButtonElement = actionButton('Changer', 'change', 'secondary', this.isOnline, () => this.openChange(row.slotId, change))
@@ -360,7 +356,7 @@ export class MySlotsScreen extends HTMLElement {
   }
 
   private row(row: MySlotRow): HTMLElement {
-    const text = slotText(row)
+    const text = windowText(row)
     const item = el('div', row.past ? 'ds-list__item ds-list__item--past' : 'ds-list__item', el('span', 'ds-list__title', text))
     if (row.location) item.append(el('span', 'ds-list__meta', row.location))
     if (row.past) item.append(el('span', 'ds-list__meta', 'Terminé')) // the past state is never told by colour alone

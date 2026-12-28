@@ -25,7 +25,7 @@ describe('ChangeSlotDrawer', () => {
     let release: () => void = () => {}
     d.onPick = id => { picks.push(id); return new Promise<void>(r => { release = r }) }
     d.candidates = [slot]
-    expect(d.querySelector('.ds-list__title')!.textContent).toBe('samedi · Accueil 19:00–21:00')
+    expect(d.querySelector('.ds-list__title')!.textContent).toBe('samedi Accueil 19:00–21:00')
     expect(d.querySelector('.ds-list__meta')!.textContent).toBe('il manque 2')
     d.querySelector('button')!.click()
     d.querySelector('button')!.click()

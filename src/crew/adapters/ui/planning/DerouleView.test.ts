@@ -49,20 +49,20 @@ describe('DerouleView', () => {
     expect([...list.querySelectorAll('h3')].map(h => h.textContent)).toEqual(['Vendredi', 'Samedi', 'Dimanche'])
   })
 
-  it('writes rows as « start–end · post · location · names », by start time', () => {
+  it('writes rows as « start–end post », location and names below, by start time', () => {
     const list = mount()
-    const rows = [...list.querySelectorAll('.ds-list')[1].querySelectorAll('li')].map(li => li.textContent?.replace(/\s+/g, ' ').trim())
+    const rows = [...list.querySelectorAll('.ds-list')[1].querySelectorAll('.ds-list__item')].map(item => [...item.children].map(c => c.textContent))
     expect(rows).toEqual([
-      '09:30–14:00 · Cuisine · Karim',
-      '16:00–18:00 · Bar · Grande salle',
-      '18:00–20:00 · Bar · Grande salle · Léa',
-      '18:00–22:00 · Accueil · Entrée · Max',
+      ['09:30–14:00 Cuisine', 'Karim'],
+      ['16:00–18:00 Bar', 'Grande salle'],
+      ['18:00–20:00 Bar', 'Grande salle Léa'],
+      ['18:00–22:00 Accueil', 'Entrée Max'],
     ])
   })
 
   it('omits the location part when the post has none', () => {
     const list = mount()
-    expect(list.byKey('deroule:cuisine-ven')!.textContent?.replace(/\s+/g, ' ').trim()).toBe('08:00–10:00 · Cuisine · Karim')
+    expect(list.byKey('deroule:cuisine-ven')!.querySelector('.ds-list__meta')!.textContent).toBe('Karim')
   })
 
   it('admin: rows are buttons emitting assign with the slot id', () => {
@@ -72,6 +72,7 @@ describe('DerouleView', () => {
     const row = list.byKey('deroule:bar-sam-18')!
     expect(row.tagName).toBe('BUTTON')
     expect(row.classList.contains('ds-list__item')).toBe(true)
+    expect(row.getAttribute('aria-label')).toBe('Affecter sur 18:00–20:00, Bar, Grande salle, Léa')
     row.click()
     expect(heard).toHaveBeenCalledWith({ slotId: 'bar-sam-18' })
   })

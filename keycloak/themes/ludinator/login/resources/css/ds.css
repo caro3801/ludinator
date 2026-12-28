@@ -367,6 +367,9 @@ select.ds-field__input {
 /* An empty container must not add a gap. Live regions stay rendered, or they would not announce. */
 .ds-stack > :is(div, ul):empty:not([aria-live], [role="status"], [role="alert"]) { display: none; }
 .ds-sections > :empty:not([aria-live], [role="status"], [role="alert"]) { display: none; }
+/* Short facts on one line (hours, place, names), told apart by the gap: no sign between them. They wrap. */
+.ds-parts { display: flex; flex-wrap: wrap; column-gap: var(--space-3); min-inline-size: 0; }
+.ds-parts > * { min-inline-size: 0; overflow-wrap: anywhere; }
 /* Search, sort and filter chips above a list. */
 .ds-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
 .ds-toolbar > .ds-field { flex: 1 1 12rem; min-inline-size: 0; }

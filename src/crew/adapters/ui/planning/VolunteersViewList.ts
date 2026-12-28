@@ -3,7 +3,7 @@ import type { PlanningFilters } from '../../../application/planning/filters'
 import { formatHours } from '../../../application/planning/format'
 import type { VolunteerSort } from '../../../application/planning/sorting'
 import { volunteersView, type VolunteerRow } from '../../../application/planning/volunteersView'
-import { el } from '../../../../shared/ui/dom'
+import { el, parts } from '../../../../shared/ui/dom'
 import { noResult } from './noResult'
 
 const NO_FILTERS: PlanningFilters = { days: new Set(), todoOnly: false, search: '' }
@@ -68,7 +68,7 @@ export class VolunteersViewList extends HTMLElement {
 
   private row(row: VolunteerRow): HTMLElement {
     const title = el('span', 'ds-list__title', row.name)
-    const meta = el('span', 'ds-list__meta', `${formatHours(row.hours)} · ${row.presenceSummary}`)
+    const meta = parts('ds-list__meta', formatHours(row.hours), row.presenceSummary)
     const children: Node[] = []
     if (this.isReadonly) {
       children.push(el('div', 'ds-list__item', title, meta))

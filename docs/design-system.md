@@ -93,6 +93,7 @@ L'espace entre les blocs vient du `gap` du conteneur, jamais d'une marge posée 
 | `ds-section__meta` | résumé discret | `--font-size-sm`, `--color-text-muted` |
 | `ds-section__actions` | actions de la section, à droite | rangée, `--space-2` |
 | `ds-stack` | briques empilées | colonne, `--space-4` |
+| `ds-parts` | infos courtes côte à côte (heures, lieu, noms), sans signe entre elles : l'écart suffit ; passe à la ligne. Dans une phrase, un titre ou un bouton : virgule ou deux-points | `--space-3` |
 | `ds-stack--tight` | éléments liés : boutons empilés, champ et son statut (avec `ds-stack`) | `--space-2` |
 | `ds-toolbar` | recherche, tri, puces | rangée qui se replie, alignée en bas, `--space-2` ; les puces prennent leur propre ligne |
 | `ds-actions` | boutons côte à côte | rangée qui se replie, `--space-2` |
@@ -219,7 +220,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 
 ### Carte — classes `.ds-card`
 - Quand : regrouper un contenu mis en avant (ex. « prochain créneau »).
-- Markup : `<div class="ds-card"><h3 class="ds-card__title">Dans 20 min</h3><p class="ds-card__text">Bar · 18:00–20:00</p><p class="ds-card__meta">Avec Inès, Tom</p><div class="ds-card__actions">…boutons…</div></div>`.
+- Markup : `<div class="ds-card"><h3 class="ds-card__title">Dans 20 min</h3><p class="ds-card__text">Bar 18:00–20:00</p><p class="ds-card__meta">Avec Inès, Tom</p><div class="ds-card__actions">…boutons…</div></div>`.
 - Surface, bordure, rayon (`--radius-lg`) et espacements en jetons ; contraste `--color-text` et `--color-text-muted` sur `--color-surface` déjà contrôlé. Catalogue : section « Carte ».
 
 ### Chiffres clés — classes `.ds-figures`

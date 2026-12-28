@@ -26,7 +26,7 @@ export interface PostRows {
 export function postSummary({ post, todo, hasSlots }: PostRows): string {
   const min = `min ${post.min}`
   if (!hasSlots) return min
-  return `${min} · ${todo === 0 ? 'complet' : `${todo} à compléter`}`
+  return `${min}, ${todo === 0 ? 'complet' : `${todo} à compléter`}`
 }
 
 const byName = (a: PostRows, b: PostRows): number => a.post.name.localeCompare(b.post.name, 'fr')

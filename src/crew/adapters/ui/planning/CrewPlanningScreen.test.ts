@@ -250,7 +250,7 @@ describe('CrewPlanningScreen', () => {
     expect(shownButtons(screen)).not.toContain('+ Nouveau poste')
     expect([...screen.querySelectorAll('posts-view-list h3')].map(h => h.textContent))
       .toEqual(['Accueil', 'Bar', 'Cuisine', 'Montage', 'Parking'])
-    expect(screen.querySelector('posts-view-list .ds-section__meta')!.textContent).toBe('min 1 · complet')
+    expect(screen.querySelector('posts-view-list .ds-section__meta')!.textContent).toBe('min 1, complet')
   })
 
   it('shows a conflict status', () => {
@@ -302,8 +302,8 @@ describe('CrewPlanningScreen', () => {
     expect(document.getElementById(bar.getAttribute('aria-labelledby')!)!.textContent).toBe('Bar')
     expect(bar.querySelector('h3 button, h3 a')).toBeNull()
     const heading = bar.querySelector('.ds-section__header > .ds-section__heading')!
-    expect([...heading.children].map(e => e.textContent)).toEqual(['Bar', 'min 3 · 3 à compléter'])
-    expect(heading.querySelector('.ds-section__meta')!.textContent).toBe('min 3 · 3 à compléter')
+    expect([...heading.children].map(e => e.textContent)).toEqual(['Bar', 'min 3, 3 à compléter'])
+    expect(heading.querySelector('.ds-section__meta')!.textContent).toBe('min 3, 3 à compléter')
     const edit = bar.querySelector<HTMLButtonElement>('.ds-section__heading + .ds-section__actions button')!
     expect([edit.textContent, edit.getAttribute('aria-label'), edit.dataset.key]).toEqual(['Modifier', 'Modifier Bar', 'post:bar'])
     expect(bar.querySelectorAll('.ds-list > li')).toHaveLength(3)
@@ -672,11 +672,11 @@ describe('CrewPlanningScreen', () => {
       expect(send).toHaveBeenLastCalledWith('UnassignVolunteer', { assignmentId: 'n0' })
     })
 
-    it('opens a drawer headed Affecter · Bar 18:00–20:00 with the assign drawer inside', () => {
+    it('opens a drawer headed Affecter : Bar 18:00–20:00 with the assign drawer inside', () => {
       const { screen } = mount()
       assignBtn(screen, 'bar-sam-18')!.click()
       const drawer = drawerOf(screen)
-      expect(drawer.getAttribute('heading')).toBe('Affecter · Bar 18:00–20:00')
+      expect(drawer.getAttribute('heading')).toBe('Affecter : Bar 18:00–20:00')
       expect(drawer.querySelector('.ds-drawer__body assign-drawer')).not.toBeNull()
       expect(drawer.querySelector('dialog')!.hasAttribute('open')).toBe(true)
     })
@@ -1131,7 +1131,7 @@ describe('CrewPlanningScreen', () => {
       const { screen, send } = mount()
       showDeroule(screen)
       derouleRow(screen, 'bar-sam-18')!.click()
-      expect(drawerOf(screen).getAttribute('heading')).toBe('Affecter · Bar 18:00–20:00')
+      expect(drawerOf(screen).getAttribute('heading')).toBe('Affecter : Bar 18:00–20:00')
       drawerOf(screen).querySelector<HTMLButtonElement>('[aria-label="Affecter Tom"]')!.click()
       expect(send).toHaveBeenCalledWith('AssignVolunteer', { volunteerId: 'tom', slotId: 'bar-sam-18' })
       screen.view = { ...fixtureA }

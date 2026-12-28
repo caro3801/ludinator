@@ -28,10 +28,10 @@ describe('mySlots', () => {
     expect(next?.label).toBe('Dans 20 min')
   })
   it('next = the slot in progress', () => {
-    expect(mySlots(fixtureMySlots, 'lea', at('2026-07-04T18:30')).next?.label).toBe("En cours · jusqu'à 20:00")
+    expect(mySlots(fixtureMySlots, 'lea', at('2026-07-04T18:30')).next?.label).toBe("En cours, jusqu'à 20:00")
     const early = mySlots(fixtureMySlots, 'lea', at('2026-07-04T15:45')).next
     expect(early?.row.slotId).toBe('accueil-sam')
-    expect(early?.label).toBe("En cours · jusqu'à 16:00")
+    expect(early?.label).toBe("En cours, jusqu'à 16:00")
   })
   it('next across days, then nothing', () => {
     const n = mySlots(fixtureMySlots, 'lea', at('2026-07-04T21:00')).next
