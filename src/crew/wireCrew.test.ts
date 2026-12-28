@@ -90,10 +90,10 @@ describe('wireCrew', () => {
   it('remembers the sort of the lists on the device', () => {
     localStorage.setItem('ludinator:crew:sort', JSON.stringify({ posts: 'todo', volunteers: 'conflicts' }))
     const screen = mount('admin', new FakeWs())
-    const select = screen.querySelector<HTMLSelectElement>('planning-filters-bar select')!
-    expect(select.value).toBe('todo')
-    select.value = 'name'
-    select.dispatchEvent(new Event('change', { bubbles: true }))
+    const sort = screen.querySelector<HTMLElementTagNameMap['ds-menu']>('planning-filters-bar ds-menu')!
+    expect(sort.value).toBe('todo')
+    sort.querySelector('button')!.click()
+    sort.querySelector<HTMLButtonElement>('[value="name"]')!.click()
     expect(JSON.parse(localStorage.getItem('ludinator:crew:sort')!)).toEqual({ posts: 'name', volunteers: 'conflicts' })
   })
 

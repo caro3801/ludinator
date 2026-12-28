@@ -5,6 +5,7 @@ import type { CrewPlanningScreen } from './CrewPlanningScreen'
 import { fixtureA } from '../../../application/planning/fixtureA'
 import type { CrewView } from '../../../application/planning/CrewView'
 import { fixtureMySlots } from '../../../application/mySlots/fixtureMySlots'
+import type { DsMenu } from '../../../../design-system/components/DsMenu'
 import type { ToastOptions } from '../../../../design-system/components/DsToaster'
 import '../../../../design-system/components/DsToaster'
 
@@ -33,6 +34,14 @@ function chip(root: ParentNode, label: string): HTMLButtonElement {
     .find(b => b.textContent?.trim() === label || b.getAttribute('aria-label') === label)
   if (!found) throw new Error(`no chip « ${label} »`)
   return found
+}
+
+const menu = (root: ParentNode): DsMenu => root.querySelector<DsMenu>('planning-filters-bar ds-menu')!
+const trigger = (root: ParentNode): HTMLButtonElement => menu(root).querySelector('button')!
+/** Opens « Trier par » and chooses, as a person does. */
+function choose(root: ParentNode, value: string): void {
+  trigger(root).click()
+  menu(root).querySelector<HTMLButtonElement>(`[role="menuitemradio"][value="${value}"]`)!.click()
 }
 
 /** Labels of the buttons that are not hidden (the header button is kept, hidden, when it has no use). */
@@ -101,49 +110,47 @@ describe('CrewPlanningScreen', () => {
     const days = [...screen.querySelectorAll<HTMLElement>('.ds-chips[aria-label="Jours"] .ds-chip')]
     expect(days.map(c => c.textContent?.trim())).toEqual(['Ven', 'Sam', 'Dim'])
     expect(days.map(c => c.getAttribute('aria-label'))).toEqual(['Vendredi', 'Samedi', 'Dimanche'])
-    const todo = chip(screen, 'À compléter (5)')
+    const todo = chip(screen, 'À compléter 5')
     expect(todo.classList.contains('ds-chip--warning')).toBe(true)
+    expect(todo.querySelector('.ds-chip__count')!.textContent).toBe('5')
+    expect(screen.querySelector('.ds-chips[aria-label="Jours"]')!.classList.contains('ds-chips--joined')).toBe(true)
   })
 
-  it('shows the check icon on À compléter when pressed, the warning icon when not', () => {
+  it('turns À compléter on and off without any icon: its width hardly moves', () => {
     const { screen } = mount()
-    const todo = chip(screen, 'À compléter (5)')
+    const todo = chip(screen, 'À compléter 5')
     expect(todo.getAttribute('aria-pressed')).toBe('true')
-    expect([...todo.querySelectorAll('ds-icon')].map(i => i.getAttribute('name'))).toEqual(['check'])
     todo.click()
-    const off = chip(screen, 'À compléter (5)')
-    expect(off.getAttribute('aria-pressed')).toBe('false')
-    expect([...off.querySelectorAll('ds-icon')].map(i => i.getAttribute('name'))).toEqual(['warning'])
+    expect(todo.getAttribute('aria-pressed')).toBe('false')
+    expect(screen.querySelector('planning-filters-bar .ds-chip ds-icon')).toBeNull()
   })
 
   it('presses À compléter by default for an admin, not in read-only', () => {
-    expect(chip(mount().screen, 'À compléter (5)').getAttribute('aria-pressed')).toBe('true')
+    expect(chip(mount().screen, 'À compléter 5').getAttribute('aria-pressed')).toBe('true')
     document.body.replaceChildren()
     const ro = mount(fixtureA, true).screen
-    expect(chip(ro, 'À compléter (5)').getAttribute('aria-pressed')).toBe('false')
+    expect(chip(ro, 'À compléter 5').getAttribute('aria-pressed')).toBe('false')
     expect(shownButtons(ro)).not.toContain('+ Nouveau poste')
     expect(ro.querySelectorAll('[aria-label^="Affecter sur"]')).toHaveLength(0)
   })
 
-  it('a day chip toggles aria-pressed with a check icon and filters the rows', () => {
+  it('a day chip toggles aria-pressed and filters the rows', () => {
     const { screen } = mount(fixtureA, true)
     const sam = chip(screen, 'Samedi')
     sam.click()
     expect(sam.getAttribute('aria-pressed')).toBe('true')
-    expect(sam.querySelector('ds-icon[name="check"]')).not.toBeNull()
     const text = rowsText(screen).join('|')
     expect(text).toContain('18:00–20:00')
     expect(text).not.toContain('14:00–18:00')
     expect(text).not.toContain('10:00–12:00')
     sam.click()
     expect(sam.getAttribute('aria-pressed')).toBe('false')
-    expect(sam.querySelector('ds-icon[name="check"]')).toBeNull()
   })
 
   it('updates the À compléter count with the day filter', () => {
     const { screen } = mount()
     chip(screen, 'Samedi').click()
-    expect(chip(screen, 'À compléter (2)')).toBeTruthy()
+    expect(chip(screen, 'À compléter 2')).toBeTruthy()
   })
 
   it('forgets a pressed day whose chip disappeared after the festival days changed', () => {
@@ -158,7 +165,7 @@ describe('CrewPlanningScreen', () => {
   it('renders the active view and the filters bar once per update', () => {
     const { screen } = mount()
     const list = screen.querySelector('posts-view-list')!
-    const todo = chip(screen, 'À compléter (5)')
+    const todo = chip(screen, 'À compléter 5')
     const listRenders = vi.spyOn(list, 'replaceChildren')
     const todoRenders = vi.spyOn(todo, 'replaceChildren')
     screen.view = { ...fixtureA }
@@ -173,7 +180,8 @@ describe('CrewPlanningScreen', () => {
   it('searches by text without losing focus', () => {
     const { screen } = mount(fixtureA, true)
     const input = screen.querySelector<HTMLInputElement>('input[type="search"]')!
-    expect(screen.querySelector(`label[for="${input.id}"]`)!.textContent).toBe('Rechercher')
+    expect(input.getAttribute('aria-label')).toBe('Rechercher')
+    expect(input.placeholder).toBe('Rechercher')
     input.focus()
     input.value = 'cuisine'
     input.dispatchEvent(new Event('input', { bubbles: true }))
@@ -192,7 +200,7 @@ describe('CrewPlanningScreen', () => {
     const { screen } = mount()
     const statuses = [...screen.querySelectorAll('ds-status')]
     expect(statuses.find(s => s.textContent?.includes('1 / 3'))!.getAttribute('tone')).toBe('warning')
-    chip(screen, 'À compléter (5)').click() // show everything
+    chip(screen, 'À compléter 5').click() // show everything
     const done = [...screen.querySelectorAll('ds-status')].find(s => s.textContent?.includes('1 / 1'))!
     expect(done.getAttribute('tone')).toBe('success')
   })
@@ -394,12 +402,7 @@ describe('CrewPlanningScreen', () => {
   })
 
   describe('sort', () => {
-    const menu = (screen: ParentNode) => screen.querySelector<HTMLSelectElement>('planning-filters-bar select')!
-    const options = (screen: ParentNode) => [...menu(screen).options].map(o => o.text)
-    const choose = (screen: ParentNode, value: string) => {
-      menu(screen).value = value
-      menu(screen).dispatchEvent(new Event('change', { bubbles: true }))
-    }
+    const options = (screen: ParentNode) => menu(screen).options.map(o => o.label)
     const postNames = (screen: ParentNode) => [...screen.querySelectorAll('posts-view-list h3')].map(h => h.textContent)
     const volunteerNames = (screen: ParentNode) => [...screen.querySelectorAll('volunteers-view-list .ds-list__title')].map(t => t.textContent)
 
@@ -407,19 +410,18 @@ describe('CrewPlanningScreen', () => {
       const { screen } = mount(fixtureA, true)
       const save = vi.fn()
       screen.sortStore = { load: () => ({ posts: 'name', volunteers: 'hours-desc' }), save }
-      expect(screen.querySelector(`label[for="${menu(screen).id}"]`)!.textContent).toBe('Trier par')
+      expect(trigger(screen).getAttribute('aria-label')).toBe('Trier par : Nom (A → Z)')
       expect(options(screen)).toEqual(['Nom (A → Z)', "À compléter d'abord"])
       expect(postNames(screen)).toEqual(['Accueil', 'Bar', 'Cuisine', 'Montage', 'Parking'])
 
-      const select = menu(screen)
-      select.focus()
+      const sort = menu(screen)
       choose(screen, 'todo')
       expect(postNames(screen)).toEqual(['Bar', 'Montage', 'Accueil', 'Cuisine', 'Parking'])
       expect(save).toHaveBeenLastCalledWith({ posts: 'todo', volunteers: 'hours-desc' })
       screen.view = { ...fixtureA }
-      expect(document.activeElement).toBe(select)
-      expect(menu(screen)).toBe(select)
-      expect(select.value).toBe('todo')
+      expect(document.activeElement).toBe(trigger(screen))
+      expect(menu(screen)).toBe(sort)
+      expect(sort.value).toBe('todo')
 
       showVolunteersView(screen)
       expect(options(screen)).toEqual([
@@ -438,7 +440,8 @@ describe('CrewPlanningScreen', () => {
 
     it('comes right after the search, and is not offered in the Déroulé', () => {
       const { screen } = mount()
-      const field = menu(screen).closest<HTMLElement>('.ds-field')!
+      const field = menu(screen)
+      expect(field.previousElementSibling!.matches('.ds-search')).toBe(true)
       expect(field.previousElementSibling!.querySelector('input[type="search"]')).not.toBeNull()
       expect(field.hidden).toBe(false)
       showVue(screen, 'deroule')
@@ -449,16 +452,23 @@ describe('CrewPlanningScreen', () => {
       expect(field.hidden).toBe(false)
     })
 
-    it('a new state leaves an open menu alone: same options, and the choice under way', () => {
+    it('a new state leaves an open menu alone: same choices, same focus', () => {
       const { screen } = mount()
-      const select = menu(screen)
-      const before = [...select.options]
-      select.focus()
-      select.value = 'todo' // highlighted in the open menu, no `change` yet
+      trigger(screen).click()
+      const items = [...menu(screen).querySelectorAll<HTMLElement>('[role="menuitemradio"]')]
+      items[1].focus()
       screen.view = { ...fixtureA }
-      expect([...select.options].every((o, i) => o === before[i])).toBe(true)
-      expect(select.options).toHaveLength(before.length)
-      expect(select.value).toBe('todo')
+      expect(menu(screen).open).toBe(true)
+      expect([...menu(screen).querySelectorAll('[role="menuitemradio"]')]).toEqual(items)
+      expect(document.activeElement).toBe(items[1])
+    })
+
+    it('only `sort-change` leaves the bar, not the `change` of its menu', () => {
+      const { screen } = mount()
+      const change = vi.fn()
+      screen.addEventListener('change', change)
+      choose(screen, 'todo')
+      expect(change).not.toHaveBeenCalled()
     })
 
     it('shows the remembered sort before the first state', () => {
@@ -690,7 +700,7 @@ describe('CrewPlanningScreen', () => {
 
     it('closes when the minimum is reached and focuses the current « + Affecter »', () => {
       const { screen } = mount()
-      chip(screen, 'À compléter (5)').click() // show everything: the completed slot stays listed
+      chip(screen, 'À compléter 5').click() // show everything: the completed slot stays listed
       assignBtn(screen, 'bar-sam-18')!.click()
       screen.view = filled('bar-sam-18')
       expect(drawerOf(screen).querySelector('dialog')!.hasAttribute('open')).toBe(true)
@@ -724,7 +734,7 @@ describe('CrewPlanningScreen', () => {
 
     it('stays open when opened on an already complete slot', () => {
       const { screen } = mount(filled('bar-sam-18', 'bar-sam-18'))
-      chip(screen, 'À compléter (4)').click()
+      chip(screen, 'À compléter 4').click()
       assignBtn(screen, 'bar-sam-18')!.click()
       screen.view = filled('bar-sam-18', 'bar-sam-18')
       expect(drawerOf(screen).querySelector('dialog')!.hasAttribute('open')).toBe(true)
@@ -1248,9 +1258,7 @@ describe('CrewPlanningScreen: counts, announcement, empty results', () => {
     screen.view = { ...fixtureA, volunteers: [...fixtureA.volunteers, { id: 'lea2', name: 'Léa B.' }] }
     expect(title(screen)).toBe('Bénévoles (2 sur 7)')
     expect(region.textContent).toBe('1 bénévole sur 6')
-    const sort = screen.querySelector<HTMLSelectElement>('planning-filters-bar select')!
-    sort.value = 'conflicts'
-    sort.dispatchEvent(new Event('change', { bubbles: true }))
+    choose(screen, 'conflicts')
     expect(region.textContent).toBe('1 bénévole sur 6')
     // Another view: nothing is said, and the count of the previous one is not left behind.
     showVue(screen, 'posts')
@@ -1322,7 +1330,7 @@ describe('CrewPlanningScreen: counts, announcement, empty results', () => {
     const { screen } = mount()
     showVue(screen, 'volunteers')
     search(screen, 'nouveau')
-    const sort = screen.querySelector<HTMLSelectElement>('planning-filters-bar select')!
+    const sort = trigger(screen)
     sort.focus()
     screen.view = { ...fixtureA, volunteers: [...fixtureA.volunteers, { id: 'new', name: 'Nouveau' }] }
     expect(document.activeElement).toBe(sort)
@@ -1579,7 +1587,7 @@ describe('CrewPlanningScreen: a new post whose panel closes before the answer', 
       const { screen, create, creations, sent } = creating(withPosts(post('old', 'Buvette')))
       creations[0]!.reject(new Error('boom'))
       await close(screen)
-      chip(screen, 'À compléter (5)').click()
+      chip(screen, 'À compléter 5').click()
       screen.querySelector<HTMLElement>('[data-key="post:old"]')!.click()
       button(screen.querySelector('post-drawer')!, 'Supprimer le poste').click()
       const undo = (screen.toast as ReturnType<typeof vi.fn>).mock.calls.at(-1)![0] as ToastOptions
