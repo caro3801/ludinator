@@ -66,19 +66,64 @@ function withThreeRegistered(): FestView {
 afterEach(() => document.body.replaceChildren())
 
 describe('ActivityDrawer', () => {
-  it('stacks its content with the design-system gap', () => {
+  const slotsSection = (drawer: ActivityDrawer) => drawer.querySelector<HTMLElement>('section.ds-section')!
+
+  it('is a column of named sections', () => {
     const { drawer } = mount('tournoi')
-    const content = input(drawer, 'Nom').closest('.ds-field')!.parentElement!
-    expect(content.classList.contains('ds-stack')).toBe(true)
+    const content = drawer.lastElementChild!
+    expect(content.classList.contains('ds-sections')).toBe(true)
+    expect(content.children).toHaveLength(3)
+    const [fields, slots, remove] = [...content.children]
+    expect(fields!.className).toBe('ds-stack')
+    expect([...fields!.querySelectorAll('label')].map(l => l.textContent)).toEqual(['Nom', 'Lieu'])
+    expect(slots).toBe(slotsSection(drawer))
+    const title = slots!.querySelector(`#${slots!.getAttribute('aria-labelledby')}`)!
+    expect([title.tagName, title.textContent]).toEqual(['H3', 'Créneaux'])
+    const stack = title.nextElementSibling!
+    expect(stack.className).toBe('ds-stack')
+    expect(stack.querySelector('.ds-list')).not.toBeNull()
+    expect(stack.querySelector('.ds-notice')).not.toBeNull()
+    expect(stack.contains(button(drawer, '+ Ajouter un créneau'))).toBe(true)
+    expect(remove!.className).toBe('ds-actions')
+    expect(remove!.contains(button(drawer, "Supprimer l'activité"))).toBe(true)
+  })
+
+  it('shows the slots and the deletion once the activity is created, without moving the focus', async () => {
+    const view: FestView = { ...fixtureFest, activities: [] }
+    const { drawer } = mount(null, view)
+    const remove = button(drawer, "Supprimer l'activité").parentElement!
+    expect(slotsSection(drawer).hidden).toBe(true)
+    expect(remove.hidden).toBe(true)
+    type(input(drawer, 'Nom'), 'Tournoi')
+    blur(input(drawer, 'Nom'))
+    await flush()
+    const location = input(drawer, 'Lieu')
+    location.focus()
+    drawer.view = { ...view, activities: [{ id: 'new-1', name: 'Tournoi', location: null, slots: [] }] }
+    expect(slotsSection(drawer).hidden).toBe(false)
+    expect(remove.hidden).toBe(false)
+    expect(document.activeElement).toBe(location)
+  })
+
+  it('keeps the day and hours of a slot on one line, its limit below, its buttons together', () => {
+    const { drawer } = mount('tournoi')
+    const [unlimited, limited] = [...slotsSection(drawer).querySelectorAll('li')]
+    expect([...limited!.children].map(c => c.className)).toEqual(['ds-list__item ds-list__item--line', 'ds-list__actions'])
+    expect(limited!.querySelector('.ds-list__title')!.textContent).toBe('Sam 15:00–17:00')
+    expect(limited!.querySelector('.ds-list__meta')!.textContent).toBe('max 2')
+    expect(unlimited!.querySelector('.ds-list__title')!.textContent).toBe('Dim 15:00–17:00')
+    expect(unlimited!.querySelector('.ds-list__meta')).toBeNull()
+    const buttons = [...limited!.lastElementChild!.children]
+    expect(buttons.map(b => b.textContent)).toEqual(['Modifier', 'Supprimer'])
+    expect(buttons.map(b => b.getAttribute('aria-label')))
+      .toEqual(['Modifier le créneau samedi 15:00–17:00', 'Supprimer le créneau samedi 15:00–17:00'])
   })
 
   it('prefills an existing activity and lists its slots', () => {
     const { drawer } = mount('tournoi')
     expect(input(drawer, 'Nom').value).toBe('Tournoi')
     expect(input(drawer, 'Lieu').value).toBe('Grande tente')
-    const items = [...drawer.querySelectorAll('li')].map(li => li.textContent)
-    expect(items.some(t => t?.includes('samedi · 15:00–17:00 · max 2'))).toBe(true)
-    expect(items.some(t => t?.includes('dimanche · 15:00–17:00') && !t.includes('max'))).toBe(true)
+    expect([...drawer.querySelectorAll('li .ds-list__title')].map(t => t.textContent)).toEqual(['Dim 15:00–17:00', 'Sam 15:00–17:00'])
   })
 
   it('creates « Tournoi » on leaving the name, then adopts its id', async () => {
@@ -93,7 +138,7 @@ describe('ActivityDrawer', () => {
     drawer.view = { ...view, activities: [{ id: 'new-1', name: 'Tournoi', location: null, slots: [] }] }
     expect(drawer.activityId).toBe('new-1')
     expect(headings.at(-1)).toBe('Tournoi')
-    expect(button(drawer, 'Ajouter un créneau').hidden).toBe(false)
+    expect(button(drawer, '+ Ajouter un créneau').hidden).toBe(false)
     expect(drawer.textContent).toContain('Aucun créneau')
     type(input(drawer, 'Lieu'), 'Scène')
     blur(input(drawer, 'Lieu'))
@@ -156,7 +201,7 @@ describe('ActivityDrawer', () => {
   describe('slots', () => {
     it('adds a slot with null limits when they are empty', async () => {
       const { drawer, send } = mount('crepes')
-      button(drawer, 'Ajouter un créneau').click()
+      button(drawer, '+ Ajouter un créneau').click()
       type(input(drawer, 'Jour'), 'dimanche')
       type(input(drawer, 'Début'), '10:00')
       type(input(drawer, 'Fin'), '11:30')
@@ -170,7 +215,7 @@ describe('ActivityDrawer', () => {
       let fail!: (err: Error) => void
       const send = vi.fn(() => new Promise((_, reject) => { fail = reject }))
       const { drawer } = mount('crepes', fixtureFest, fixtureEditionDays, send)
-      button(drawer, 'Ajouter un créneau').click()
+      button(drawer, '+ Ajouter un créneau').click()
       type(input(drawer, 'Début'), '15:00')
       type(input(drawer, 'Fin'), '17:00')
       button(drawer, 'Ajouter').click()
@@ -186,7 +231,7 @@ describe('ActivityDrawer', () => {
 
     it('sends the limits typed', async () => {
       const { drawer, send } = mount('crepes')
-      button(drawer, 'Ajouter un créneau').click()
+      button(drawer, '+ Ajouter un créneau').click()
       type(input(drawer, 'Début'), '10:00')
       type(input(drawer, 'Fin'), '11:30')
       type(input(drawer, 'Maximum (facultatif)'), '20')
@@ -199,7 +244,7 @@ describe('ActivityDrawer', () => {
 
     it('flags a maximum of 0 under the field and sends nothing', () => {
       const { drawer, send } = mount('crepes')
-      button(drawer, 'Ajouter un créneau').click()
+      button(drawer, '+ Ajouter un créneau').click()
       type(input(drawer, 'Début'), '10:00')
       type(input(drawer, 'Fin'), '11:30')
       type(input(drawer, 'Maximum (facultatif)'), '0')
@@ -210,7 +255,7 @@ describe('ActivityDrawer', () => {
 
     it('refuses a minimum of 5 above a maximum of 3', () => {
       const { drawer, send } = mount('crepes')
-      button(drawer, 'Ajouter un créneau').click()
+      button(drawer, '+ Ajouter un créneau').click()
       type(input(drawer, 'Début'), '10:00')
       type(input(drawer, 'Fin'), '11:30')
       type(input(drawer, 'Maximum (facultatif)'), '3')
@@ -254,7 +299,7 @@ describe('ActivityDrawer', () => {
 
     it('has no warning when adding a slot or editing an empty one', () => {
       const { drawer } = mount('crepes')
-      button(drawer, 'Ajouter un créneau').click()
+      button(drawer, '+ Ajouter un créneau').click()
       expect(drawer.querySelector('.ds-notice--warning')).toBeNull()
     })
 
@@ -290,7 +335,7 @@ describe('ActivityDrawer', () => {
 
     it('a slot deletion asks with the registrations of the latest view', () => {
       const { drawer, deletions } = mount('tournoi')
-      button(drawer, 'Ajouter un créneau').click()
+      button(drawer, '+ Ajouter un créneau').click()
       drawer.view = withThreeRegistered()
       ;[...drawer.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Supprimer le créneau dimanche 15:00–17:00')!.click()
       expect(deletions.request).toHaveBeenCalledWith({ kind: 'slot', activityId: 'tournoi', id: 'tournoi-dim-15', registrationIds: ['a', 'b', 'c'] }, 'Créneau supprimé · 3 inscriptions', 'Créneau dimanche 15:00–17:00 (Tournoi) non supprimé')
@@ -340,7 +385,7 @@ describe('ActivityDrawer', () => {
     const { drawer } = mount('crepes', fixtureFest, [])
     expect(drawer.textContent).toContain("Indique d'abord les jours du festival.")
     expect(drawer.querySelector<HTMLAnchorElement>('a[href="/admin.html#edition"]')!.textContent).toBe("Configurer l'édition")
-    expect([...drawer.querySelectorAll('button')].some(b => b.textContent?.trim() === 'Ajouter un créneau' && !b.hidden)).toBe(false)
+    expect([...drawer.querySelectorAll('button')].some(b => b.textContent?.trim() === '+ Ajouter un créneau' && !b.hidden)).toBe(false)
   })
 
   it('has no axe violation, drawer open with a slot form', async () => {
