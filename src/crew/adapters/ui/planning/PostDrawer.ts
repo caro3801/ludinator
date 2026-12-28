@@ -36,6 +36,15 @@ const valueIn = (post: PostView, name: FieldName): string =>
 
 const notSaved = (name: FieldName, post: PostView): string => `${FIELD_LABELS[name]} de « ${post.name} » non enregistré`
 
+/** A value sent and not answered yet. */
+interface Sent {
+  value: string
+  /** The post held another value since the sending: only then does a state holding this one tell anything. */
+  differed: boolean
+  /** A state holds it: the field follows the post again, even if the answer never comes (it went to another tab). */
+  received: boolean
+}
+
 /** A post being created. */
 interface Creation {
   name: string
@@ -77,7 +86,9 @@ export class PostDrawer extends HTMLElement {
    * Per post and field, the last value sent and not answered yet: it stands for the post's, or the old one would
    * come back and be sent again. Kept when the panel closes: offline, the answer may come much later.
    */
-  private readonly sent = new Map<string, { value: string }>()
+  private readonly sent = new Map<string, Sent>()
+  /** Per post, refusals that came too late for their field, said together once every answer is there. */
+  private readonly lateRefusals = new Map<string, string[]>()
   /** Fields whose error comes from a check made here: the value was not sent. */
   private readonly refusedHere = new Map<Field, string>()
   /** Fields typed in since they were last saved. */
@@ -125,7 +136,7 @@ export class PostDrawer extends HTMLElement {
   /** To be set for every state, even while the panel is closed: a new post may be awaited. */
   set view(view: CrewView) {
     this.currentView = view
-    this.dropReceived(view)
+    this.markReceived(view)
     this.adopt(this.awaited.receive(view.posts))
     if (this.isConnected) this.refresh()
   }
@@ -240,9 +251,9 @@ export class PostDrawer extends HTMLElement {
     const key = `${post.id}:${name}`
     // Null when saving what was left in a closed panel: the fields shown are another post's.
     const target = this.currentId === post.id ? this[name] : null
-    const sent = { value }
+    const sent: Sent = { value, differed: valueIn(post, name) !== value, received: false }
     this.sent.set(key, sent)
-    if (target) this.refusedHere.delete(target)
+    if (target) this.accept(target)
     let answer: unknown
     let refusal: { reason: string | null } | null = null
     try {
@@ -254,26 +265,40 @@ export class PostDrawer extends HTMLElement {
     this.sent.delete(key)
     const shown = target !== null && this.isConnected && this[name] === target
     if (shown && !this.refusedHere.has(target)) target.setError(refusal?.reason ?? null)
-    if (refusal && !shown) this.tell(notSaved(name, post), refusal.reason)
+    // « forbidden » has no reason: the shell says it.
+    if (refusal?.reason && !shown) {
+      this.lateRefusals.set(post.id, [...this.lateRefusals.get(post.id) ?? [], withReason(notSaved(name, post), refusal.reason)])
+    }
+    this.tellLateRefusals(post.id)
     // No state follows these answers: the field would keep a value the post does not have.
-    const stale = refusal ? !shown : (answer as { duplicate?: boolean } | null)?.duplicate
+    const stale = refusal ? !shown || refusal.reason === null : (answer as { duplicate?: boolean } | null)?.duplicate
     if (stale && this.isConnected) this.refresh()
   }
 
-  /** A value received is no longer awaited, even if its answer went to another tab. */
-  private dropReceived(view: CrewView): void {
+  private tellLateRefusals(postId: string): void {
+    const messages = this.lateRefusals.get(postId)
+    if (!messages || [...this.sent].some(([key, { received }]) => !received && key.startsWith(`${postId}:`))) return
+    this.lateRefusals.delete(postId)
+    this.tellAll(messages)
+  }
+
+  private markReceived(view: CrewView): void {
     for (const post of view.posts) {
       for (const name of FIELD_NAMES) {
-        const key = `${post.id}:${name}`
-        if (this.sent.get(key)?.value === valueIn(post, name)) this.sent.delete(key)
+        const sent = this.sent.get(`${post.id}:${name}`)
+        if (!sent || sent.received) continue
+        if (valueIn(post, name) !== sent.value) sent.differed = true
+        else if (sent.differed) sent.received = true
       }
+      this.tellLateRefusals(post.id)
     }
   }
 
   /** What a field shows for this post: the value not answered yet, else the received one. */
   private valueOf(target: Field, post: PostView): string {
     const name = target === this.name ? 'name' : target === this.min ? 'min' : 'location'
-    return this.sent.get(`${post.id}:${name}`)?.value ?? valueIn(post, name)
+    const sent = this.sent.get(`${post.id}:${name}`)
+    return sent && !sent.received ? sent.value : valueIn(post, name)
   }
 
   /** Untouched, a field of an existing post is not saved: its old value would undo a change received meanwhile. */
@@ -423,7 +448,7 @@ export class PostDrawer extends HTMLElement {
       const post = this.currentView?.posts.find(p => p.id === id)
       if (!post) continue
       if (creation.left) {
-        this.saveLeft(post, creation.left)
+        this.saveLeft(post, creation, creation.left)
         continue
       }
       this.currentId = post.id
@@ -434,17 +459,20 @@ export class PostDrawer extends HTMLElement {
     return shown
   }
 
-  /** Same checks as the fields; they are gone, so a refusal is said in a toast. */
-  private saveLeft(post: PostView, typed: Typed): void {
+  /**
+   * What was changed since the creation, and that only: the post may already hold a change by someone else.
+   * Same checks as the fields; they are gone, so a refusal is said in a toast.
+   */
+  private saveLeft(post: PostView, created: Creation, typed: Typed): void {
     const invalid: string[] = []
     const name = typed.name.trim()
     const minVolunteers = parseMin(typed.min)
     const location = typed.location.trim()
-    if (name && name !== post.name) void this.save(post, 'name', name, 'UpdatePostName', { name })
+    if (name && name !== created.name && name !== post.name) void this.save(post, 'name', name, 'UpdatePostName', { name })
     if (minVolunteers === null) invalid.push(withReason(notSaved('min', post), MIN_REFUSED))
-    else if (minVolunteers !== post.minVolunteers) void this.save(post, 'min', String(minVolunteers), 'UpdatePostMinVolunteers', { minVolunteers })
+    else if (minVolunteers !== created.minVolunteers && minVolunteers !== post.minVolunteers) void this.save(post, 'min', String(minVolunteers), 'UpdatePostMinVolunteers', { minVolunteers })
     if (location.length > MAX_LOCATION) invalid.push(withReason(notSaved('location', post), LOCATION_REFUSED))
-    else if (location !== post.location) void this.save(post, 'location', location, 'UpdatePostLocation', { location })
+    else if (location && location !== post.location) void this.save(post, 'location', location, 'UpdatePostLocation', { location })
     this.tellAll(invalid)
   }
 

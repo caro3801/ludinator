@@ -18,7 +18,7 @@ it.each([
   ['components/list.css', '.ds-list__item', 'min-inline-size: 0'],
   ['components/list.css', '.ds-list__item', 'overflow-wrap: anywhere'],
   // A short text to read at a glance (hours) keeps its line: on a phone its buttons go below, together.
-  ['components/list.css', '.ds-list__item--line', 'flex-basis: min(100%, 11rem)'],
+  ['components/list.css', '.ds-list__item--line', 'flex-basis: min(100%, 10rem)'],
   ['components/list.css', '.ds-list__actions', 'flex-wrap: wrap'],
   ['components/list.css', '.ds-list__item--open::after', 'content: ""'],
   ['components/list.css', '.ds-list__item--open::after', 'border-color: var(--color-text-muted)'],

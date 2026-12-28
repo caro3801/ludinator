@@ -525,6 +525,75 @@ describe('PostDrawer', () => {
       expect(input(drawer, 'Minimum').value).toBe('7')
     })
 
+    it('corrected, its answer lost, then received: no old error, and leaving the field undoes nothing', async () => {
+      const { drawer, send, answers, leave } = pending('bar')
+      leave('Minimum', '0')
+      leave('Minimum', '5')
+      drawer.view = received({ minVolunteers: 5 })
+      await answers[0]!.ok({ duplicate: true })
+      drawer.view = received({ minVolunteers: 7 })
+      blur(input(drawer, 'Minimum'))
+      expect([input(drawer, 'Minimum').value, errorOf(drawer, 'Minimum')]).toEqual(['7', ''])
+      expect(send).toHaveBeenCalledTimes(1)
+    })
+
+    it('refused then corrected, answered in another tab: the error goes away with the value received', async () => {
+      const { drawer, answers, leave } = pending('bar')
+      leave('Lieu', 'Nord')
+      await answers[0]!.refuse('boom')
+      leave('Lieu', 'Sud')
+      drawer.view = received({ location: 'Sud' })
+      expect(errorOf(drawer, 'Lieu')).toBe('')
+    })
+
+    it('a corrected value loses its error at once, even offline', () => {
+      const { drawer, leave } = pending('bar')
+      leave('Minimum', '0')
+      leave('Minimum', '5')
+      expect(errorOf(drawer, 'Minimum')).toBe('')
+    })
+
+    it('put back to the current value while another one is on its way: its refusal is still said', async () => {
+      const { drawer, answers, leave } = pending('bar')
+      leave('Minimum', '5')
+      leave('Minimum', '3')
+      drawer.view = received({})
+      await answers[0]!.ok()
+      drawer.view = received({ minVolunteers: 5 })
+      expect(input(drawer, 'Minimum').value).toBe('3')
+      await answers[1]!.refuse('boom')
+      expect(errorOf(drawer, 'Minimum')).toBe('Action impossible.')
+    })
+
+    it('several values refused once closed are said together', async () => {
+      const { drawer, answers, leave, messages } = pending('bar')
+      leave('Nom', 'Buvette')
+      leave('Minimum', '5')
+      leave('Lieu', 'Nord')
+      drawer.remove()
+      await answers[0]!.refuse('boom')
+      await answers[1]!.ok()
+      expect(messages()).toEqual([])
+      await answers[2]!.refuse('boom')
+      expect(messages()).toEqual(['Nom de « Bar » non enregistré : action impossible. Lieu de « Bar » non enregistré : action impossible.'])
+    })
+
+    it('forbidden (said by the shell): the field shows the value of the post again', async () => {
+      const { drawer, answers, leave } = pending('bar')
+      leave('Minimum', '5')
+      await answers[0]!.refuse('forbidden')
+      expect([input(drawer, 'Minimum').value, errorOf(drawer, 'Minimum')]).toEqual(['3', ''])
+    })
+
+    it('a new post closed untouched, then changed by someone else before it is found: nothing is sent', async () => {
+      const { drawer, send, answers, leave } = pending(null)
+      leave('Nom', 'Buvette')
+      drawer.remove()
+      drawer.view = { ...fixtureA, posts: [...fixtureA.posts, { ...bar, id: 'new', name: 'Buvette', minVolunteers: 6, location: 'Nord', slots: [] }] }
+      await answers[0]!.ok({ duplicate: true })
+      expect(send).toHaveBeenCalledTimes(1)
+    })
+
     it('already run (duplicate): no state follows, so the field shows the one received', async () => {
       const { drawer, answers, leave } = pending('bar')
       leave('Minimum', '5')
