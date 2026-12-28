@@ -143,3 +143,24 @@ export function programmeView(view: FestView, editionDays: readonly string[], fi
   }
   return groups
 }
+
+/** An activity no day of the programme can show: it has no slot yet, or no longer. */
+export interface SlotlessActivity { activityId: string; name: string; location: string | null }
+
+/** The activities without slot, by name; follows the search on the name, ignores the days. */
+export function slotlessActivities(view: FestView, filters: ProgrammeFilters): SlotlessActivity[] {
+  const query = normalizeName(filters.search)
+  return view.activities
+    .filter(a => a.slots.length === 0 && normalizeName(a.name).includes(query))
+    .map(a => ({ activityId: a.id, name: a.name, location: a.location }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'fr'))
+}
+
+/** What a search found: « 2 créneaux, 1 activité sans créneau », only what there is, or the empty result. */
+export function searchAnnouncement(slots: number, slotless: number): string {
+  const found = [
+    ...(slots > 0 ? [`${slots} ${slots < 2 ? 'créneau' : 'créneaux'}`] : []),
+    ...(slotless > 0 ? [`${slotless} ${slotless < 2 ? 'activité' : 'activités'} sans créneau`] : []),
+  ]
+  return found.length > 0 ? found.join(', ') : 'Aucun créneau ne correspond à ta recherche.'
+}

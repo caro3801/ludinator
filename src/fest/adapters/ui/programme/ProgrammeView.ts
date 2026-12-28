@@ -4,7 +4,10 @@ import { el, icon, section } from '../../../../shared/ui/dom'
 import { guardedButton } from '../../../../shared/ui/guardedButton'
 import { normalizeName } from '../../../../shared/text/normalizeName'
 import type { FestView, SlotView } from '../../../application/programme/FestView'
-import { programmeView, type DayGroup, type PendingChange, type PersonRow, type ProgrammeFilters, type ProgrammeSlot } from '../../../application/programme/programmeView'
+import {
+  programmeView, searchAnnouncement, slotlessActivities,
+  type DayGroup, type PendingChange, type PersonRow, type ProgrammeFilters, type ProgrammeSlot, type SlotlessActivity,
+} from '../../../application/programme/programmeView'
 import type { PendingRegistration } from './pendingRegistrations'
 import { nameForm, type NameForm } from './RegisterInline'
 
@@ -36,7 +39,7 @@ export interface ProgrammeState {
   /** Cancellations and corrections of this device not sent yet: their row is marked, its buttons inactive. */
   changes?: readonly PendingChange[]
   now: Date
-  /** For an admin, each slot opens its activity (event `open-activity`). */
+  /** For an admin, each slot opens its activity (event `open-activity`), and the activities without slot are listed last. */
   admin?: boolean
 }
 
@@ -70,7 +73,8 @@ const dayTitleId = (day: string): string =>
 
 /**
  * The Programme: one subsection per festival day, its slots each with its fill, « Inscrire » (inline « Nom » field
- * opened under the slot) and its people in a disclosure (state, « Corriger », « Désinscrire »).
+ * opened under the slot) and its people in a disclosure (state, « Corriger », « Désinscrire »). For an admin,
+ * a last subsection « Sans créneau » lists the activities that no day shows.
  * Rebuilt on every state; the focus goes back to the element with the same `data-key`, and the open
  * field is the same node, so typing survives a broadcast.
  */
@@ -107,9 +111,10 @@ export class ProgrammeView extends HTMLElement {
 
   private render(): void {
     if (!this.isConnected || !this.state) return
-    const { view, editionDays, filters, now, pending, changes = [] } = this.state
+    const { view, editionDays, filters, now, pending, changes = [], admin } = this.state
     this.slotsById = new Map(view.activities.flatMap(a => a.slots.map(s => [s.id, s] as const)))
     const groups = programmeView(view, editionDays, filters, now, pending, changes)
+    const slotless = admin ? slotlessActivities(view, filters) : []
     this.dropStaleEditing()
 
     const active = document.activeElement
@@ -117,7 +122,7 @@ export class ProgrammeView extends HTMLElement {
     const inForm = hadFocus && this.editing?.form.root.contains(active) ? active : null
     const key = hadFocus ? active.dataset.key : undefined
 
-    this.replaceChildren(...this.content(groups))
+    this.replaceChildren(...this.content(groups, slotless))
 
     if (!hadFocus) return
     if (inForm) { inForm.focus(); return }
@@ -129,16 +134,19 @@ export class ProgrammeView extends HTMLElement {
     fallback?.focus()
   }
 
-  private content(groups: DayGroup[]): Node[] {
+  private content(groups: DayGroup[], slotless: SlotlessActivity[]): Node[] {
     const { view, filters } = this.state!
     if (view.activities.length === 0) return [el('p', undefined, "Aucune activité pour l'instant.")]
-    if (groups.length === 0) {
-      return [el('p', undefined, filters.search.trim() !== '' ? 'Aucun créneau ne correspond à ta recherche.' : 'Aucun créneau pour l\'instant.')]
+    if (groups.length === 0 && slotless.length === 0) {
+      return [el('p', undefined, filters.search.trim() !== '' ? searchAnnouncement(0, 0) : 'Aucun créneau pour l\'instant.')]
     }
-    return groups.map(group => section(dayTitleId(group.day), el('h3', undefined, capitalize(group.label)),
+    const days = groups.map(group => section(dayTitleId(group.day), el('h3', undefined, capitalize(group.label)),
       group.slots.length === 0
         ? el('p', undefined, 'Aucun créneau.')
         : el('ul', 'ds-list', ...group.slots.flatMap(slot => this.slotItems(group.day, slot)))))
+    if (slotless.length === 0) return days
+    return [...days, section('fest-slotless', el('h3', undefined, 'Sans créneau'),
+      el('ul', 'ds-list', ...slotless.map(activity => this.slotlessItem(activity))))]
   }
 
   private dropStaleEditing(): void {
@@ -152,7 +160,7 @@ export class ProgrammeView extends HTMLElement {
     const ref: SlotRef = { activityId: slot.activityId, slotId: slot.slotId }
     const hours = `${slot.startTime}–${slot.endTime}`
     const title = `${hours} · ${slot.activityName}`
-    const item = this.state!.admin ? this.openingItem(slot) : el('div', 'ds-list__item')
+    const item = this.state!.admin ? this.openingItem(slot.activityId, slot.activityName, `activity-slot:${slot.slotId}`) : el('div', 'ds-list__item')
     item.append(el('span', 'ds-list__title', title))
     if (slot.location) item.append(el('span', 'ds-list__meta', slot.location))
     if (slot.past) {
@@ -179,15 +187,22 @@ export class ProgrammeView extends HTMLElement {
   }
 
   /** The row an admin touches to open the activity: its name is « Modifier <activité>, » then all the row shows. */
-  private openingItem(slot: ProgrammeSlot): HTMLButtonElement {
-    const key = `activity-slot:${slot.slotId}`
-    const item = el('button', 'ds-list__item ds-list__item--open', el('span', 'ds-visually-hidden', `Modifier ${slot.activityName}, `))
+  private openingItem(activityId: string, name: string, key: string): HTMLButtonElement {
+    const item = el('button', 'ds-list__item ds-list__item--open', el('span', 'ds-visually-hidden', `Modifier ${name}, `))
     item.type = 'button'
     item.dataset.key = key
-    item.dataset.activityId = slot.activityId
+    item.dataset.activityId = activityId
     item.addEventListener('click', () => this.dispatchEvent(
-      new CustomEvent<OpenActivity>('open-activity', { detail: { activityId: slot.activityId, key }, bubbles: true })))
+      new CustomEvent<OpenActivity>('open-activity', { detail: { activityId, key }, bubbles: true })))
     return item
+  }
+
+  private slotlessItem(activity: SlotlessActivity): HTMLElement {
+    const item = this.openingItem(activity.activityId, activity.name, `activity:${activity.activityId}`)
+    item.append(el('span', 'ds-list__title', activity.name))
+    if (activity.location) item.append(el('span', 'ds-list__meta', activity.location))
+    item.append(el('span', 'ds-list__meta', 'Aucun créneau'))
+    return el('li', undefined, item)
   }
 
   private people(ref: SlotRef, slot: ProgrammeSlot): HTMLElement | null {

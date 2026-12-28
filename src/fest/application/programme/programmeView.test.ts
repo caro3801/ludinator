@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fixtureEditionDays, fixtureFest } from './fixtureFest'
-import { programmeView } from './programmeView'
+import { programmeView, searchAnnouncement, slotlessActivities } from './programmeView'
 import { toFestView } from './FestView'
 import { withoutPendingFest } from './withoutPending'
 import { changeRefusalMessage, festRefusalMessage, registrationRefusalMessage } from './festRefusals'
@@ -133,6 +133,43 @@ describe('programmeView', () => {
     const groups = programmeView(fixtureFest, ['2026-07-04'], none, before)
     expect(groups.map(g => g.day)).toEqual(['samedi', 'dimanche'])
     expect(groups[1].date).toBeNull()
+  })
+})
+
+describe('slotlessActivities', () => {
+  const concert = { id: 'concert', name: 'Concert', location: null, slots: [] }
+  const view = { ...fixtureFest, activities: [...fixtureFest.activities, concert] }
+
+  it('keeps only the activities without slot, whatever the chosen days', () => {
+    expect(slotlessActivities(view, none)).toEqual([{ activityId: 'concert', name: 'Concert', location: null }])
+    expect(slotlessActivities(view, { days: new Set(['samedi']), search: '' }).map(a => a.name)).toEqual(['Concert'])
+    expect(slotlessActivities(fixtureFest, none)).toEqual([])
+  })
+
+  it('follows the search on the name only, without accents or case', () => {
+    expect(slotlessActivities(view, { days: new Set(), search: 'CÔNC' })).toHaveLength(1)
+    expect(slotlessActivities(view, { days: new Set(), search: 'léa' })).toEqual([])
+  })
+
+  it('sorts them by name, in French', () => {
+    const named = (name: string) => ({ ...concert, id: name, name })
+    const activities = ['Zumba', 'Échecs', 'Danse', 'Fanfare'].map(named)
+    expect(slotlessActivities({ entries: [], activities }, none).map(a => a.name)).toEqual(['Danse', 'Échecs', 'Fanfare', 'Zumba'])
+    expect(activities[0].name).toBe('Zumba') // the view is untouched
+  })
+})
+
+describe('searchAnnouncement', () => {
+  it('counts the slots, then the activities without slot', () => {
+    expect(searchAnnouncement(1, 0)).toBe('1 créneau')
+    expect(searchAnnouncement(2, 0)).toBe('2 créneaux')
+    expect(searchAnnouncement(2, 1)).toBe('2 créneaux, 1 activité sans créneau')
+    expect(searchAnnouncement(0, 1)).toBe('1 activité sans créneau')
+    expect(searchAnnouncement(0, 2)).toBe('2 activités sans créneau')
+  })
+
+  it('says when nothing was found', () => {
+    expect(searchAnnouncement(0, 0)).toBe('Aucun créneau ne correspond à ta recherche.')
   })
 })
 

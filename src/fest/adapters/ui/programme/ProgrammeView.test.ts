@@ -393,8 +393,63 @@ describe('ProgrammeView', () => {
       expect(document.activeElement).toBe(openButton(programme, 'tournoi-dim-15'))
     })
 
+    describe('activities without slot', () => {
+      const slotless = { ...fixtureFest, activities: [...fixtureFest.activities, { id: 'concert', name: 'Concert', location: null, slots: [] }] }
+      const titles = (root: ParentNode) => [...root.querySelectorAll('h3')].map(h => h.textContent)
+      const concertRow = (root: ParentNode) => root.querySelector<HTMLButtonElement>('button.ds-list__item--open[data-activity-id="concert"]')!
+
+      it('an admin finds them in a last subsection « Sans créneau », each row opening its activity', () => {
+        const { programme } = mount({ admin: true, view: slotless })
+        const opened = vi.fn()
+        programme.addEventListener('open-activity', e => opened((e as CustomEvent).detail))
+        const last = programme.querySelector(':scope > section.ds-section:last-child')!
+        expect(titles(programme)).toEqual(['Samedi 4 juillet', 'Dimanche 5 juillet', 'Sans créneau'])
+        expect(document.getElementById(last.getAttribute('aria-labelledby')!)!.textContent).toBe('Sans créneau')
+        const row = last.querySelector<HTMLButtonElement>('ul.ds-list > li > button.ds-list__item--open')!
+        expect(row.querySelector('.ds-visually-hidden')!.textContent).toBe('Modifier Concert, ')
+        expect(row.querySelector('.ds-list__title')!.textContent).toBe('Concert')
+        expect([...row.querySelectorAll('.ds-list__meta')].map(m => m.textContent)).toEqual(['Aucun créneau'])
+        row.click()
+        expect(opened).toHaveBeenCalledWith({ activityId: 'concert', key: 'activity:concert' })
+      })
+
+      it('shows the location, as a slot does', () => {
+        const activities = slotless.activities.map(a => a.id === 'concert' ? { ...a, location: 'Scène' } : a)
+        const { programme } = mount({ admin: true, view: { ...slotless, activities } })
+        expect([...concertRow(programme).querySelectorAll('.ds-list__meta')].map(m => m.textContent)).toEqual(['Scène', 'Aucun créneau'])
+      })
+
+      it('no subsection when every activity has a slot, and never for staff', () => {
+        expect(titles(mount({ admin: true }).programme)).not.toContain('Sans créneau')
+        const staff = mount({ view: slotless }).programme
+        expect(titles(staff)).not.toContain('Sans créneau')
+        expect(staff.textContent).not.toContain('Concert')
+      })
+
+      it('a day filter keeps them', () => {
+        const { programme } = mount({ admin: true, view: slotless, filters: { days: new Set(['samedi']), search: '' } })
+        expect(titles(programme)).toEqual(['Samedi 4 juillet', 'Sans créneau'])
+      })
+
+      it('a search that finds only an activity without slot shows it to an admin, and says nothing was found to staff', () => {
+        const filters = { days: new Set<string>(), search: 'conc' }
+        const admin = mount({ admin: true, view: slotless, filters }).programme
+        expect(titles(admin)).toEqual(['Sans créneau'])
+        expect(admin.textContent).not.toContain('Aucun créneau ne correspond')
+        expect(mount({ view: slotless, filters }).programme.textContent).toBe('Aucun créneau ne correspond à ta recherche.')
+      })
+
+      it('keeps the focus on its row across a new state', () => {
+        const { programme } = mount({ admin: true, view: slotless })
+        concertRow(programme).focus()
+        programme.setState(state({ admin: true, view: slotless }))
+        expect(document.activeElement).toBe(concertRow(programme))
+      })
+    })
+
     it('has no axe violation with the rows that open', async () => {
-      const { programme } = mount({ admin: true })
+      const view = { ...fixtureFest, activities: [...fixtureFest.activities, { id: 'concert', name: 'Concert', location: null, slots: [] }] }
+      const { programme } = mount({ admin: true, view })
       expect((await axe.run(programme.parentElement!)).violations).toEqual([])
     }, 20_000) // axe over a whole screen can exceed the 5 s default under load
   })

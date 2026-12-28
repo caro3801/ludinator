@@ -231,6 +231,22 @@ describe('FestScreen › Programme', () => {
     expect(screen.programmePane.querySelector('[role="status"]')).toBe(status)
   })
 
+  it('announces the activities without slot to an admin only', () => {
+    const view: FestView = { ...fixtureFest, activities: [...fixtureFest.activities, { id: 'tournoi-2', name: 'Tournoi libre', location: null, slots: [] }] }
+    const announced = (role: 'admin' | 'staff', search: string) => {
+      const screen = mount(new MemoryStore(), role)
+      screen.view = view
+      const input = screen.querySelector<HTMLInputElement>('programme-filters-bar input')!
+      input.value = search
+      input.dispatchEvent(new Event('input'))
+      return screen.programmePane.querySelector('[role="status"]')!.textContent
+    }
+    expect(announced('admin', 'tournoi')).toBe('2 créneaux, 1 activité sans créneau')
+    expect(announced('staff', 'tournoi')).toBe('2 créneaux')
+    expect(announced('admin', 'libre')).toBe('1 activité sans créneau')
+    expect(announced('staff', 'libre')).toBe('Aucun créneau ne correspond à ta recherche.')
+  })
+
   it('a homonym waits for « Inscrire quand même »', () => {
     const screen = mount()
     byLabel(screen, 'Inscrire sur Tournoi samedi 15:00–17:00').click()
@@ -697,6 +713,24 @@ describe('FestScreen › activity drawer (admin)', () => {
     slotButton(screen, 'Supprimer le créneau dimanche 15:00–17:00').click()
     drawerOf(screen).close()
     expect((document.activeElement as HTMLElement).dataset.key).toBe('activity-slot:tournoi-sam-15')
+  })
+
+  it('an activity losing its last slot gives the focus to its « Sans créneau » row when the drawer closes', () => {
+    const screen = adminScreen()
+    activityRow(screen, 'quiz').click()
+    slotButton(screen, 'Supprimer le créneau dimanche 14:00–15:00').click()
+    drawerOf(screen).close()
+    expect((document.activeElement as HTMLElement).dataset.key).toBe('activity:quiz')
+  })
+
+  it('an activity getting its first slot gives the focus to that slot when the drawer closes', () => {
+    const screen = adminScreen()
+    const quiz = fixtureFest.activities.find(a => a.id === 'quiz')!
+    screen.view = { ...fixtureFest, activities: [{ ...quiz, slots: [] }] }
+    screen.querySelector<HTMLButtonElement>('[data-key="activity:quiz"]')!.click()
+    screen.view = { ...fixtureFest, activities: [quiz] }
+    drawerOf(screen).close()
+    expect((document.activeElement as HTMLElement).dataset.key).toBe('activity-slot:quiz-dim-14')
   })
 
   it('« + Nouvelle activité » gets the focus back', () => {

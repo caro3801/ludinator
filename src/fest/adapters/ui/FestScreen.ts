@@ -8,7 +8,7 @@ import { generateId } from '../../../shared/generateId'
 import type { FestView } from '../../application/programme/FestView'
 import { changeRefusalMessage, festRefusalMessage, registrationRefusalMessage } from '../../application/programme/festRefusals'
 import { withoutPendingFest } from '../../application/programme/withoutPending'
-import { ERASED_NAME, programmeView, type ProgrammeFilters } from '../../application/programme/programmeView'
+import { ERASED_NAME, programmeView, searchAnnouncement, slotlessActivities, type ProgrammeFilters } from '../../application/programme/programmeView'
 import { parseFestSection, type FestSection } from '../../domain/festSection'
 import type { FestViewStore } from '../../ports/FestViewStore'
 import { LocalStorageFestViewStore } from '../storage/LocalStorageFestViewStore'
@@ -71,7 +71,7 @@ export class FestScreen extends HTMLElement {
   private readonly filtersBar = el('programme-filters-bar') as ProgrammeFiltersBar
   private readonly programme = el('fest-programme') as ProgrammeView
   private readonly newActivity = el('button', 'ds-button ds-button--secondary', '+ Nouvelle activité')
-  /** Announces the number of slots found by a search (WCAG 4.1.3). */
+  /** Announces what a search found (WCAG 4.1.3). */
   private readonly searchStatus = el('p', 'ds-visually-hidden')
   /** Announces a correction made offline: « Marius à envoyer » (WCAG 4.1.3); a cancellation has its toast. */
   private readonly actionStatus = el('p', 'ds-visually-hidden')
@@ -112,7 +112,7 @@ export class FestScreen extends HTMLElement {
       cancel: (slot, registrationId) => this.cancel(slot, registrationId),
       correct: (slot, registrationId, personName) => this.correct(slot, registrationId, personName),
     }
-    // From « + Nouvelle activité » (header) and each slot of the programme.
+    // From « + Nouvelle activité » (header) and each row of the programme that opens an activity.
     this.programmePane.addEventListener('open-activity', e => this.openActivity((e as CustomEvent<OpenActivity>).detail))
     this.searchStatus.setAttribute('role', 'status')
     this.actionStatus.setAttribute('role', 'status')
@@ -242,12 +242,12 @@ export class FestScreen extends HTMLElement {
     }
   }
 
-  /** « 2 créneaux », or the empty result; nothing without a search. Changed only when the text does. */
+  /** « 2 créneaux » (for an admin, the activities without slot too), or the empty result; nothing without a search. Changed only when the text does. */
   private announceSearch(view: FestView, now: Date, pending: readonly PendingRegistration[], changes: readonly PendingChange[]): void {
     let text = ''
     if (this.filters.search.trim() !== '') {
       const found = programmeView(view, this.days, this.filters, now, pending, changes).reduce((n, g) => n + g.slots.length, 0)
-      text = found === 0 ? 'Aucun créneau ne correspond à ta recherche.' : `${found} ${found < 2 ? 'créneau' : 'créneaux'}`
+      text = searchAnnouncement(found, this.isAdmin ? slotlessActivities(view, this.filters).length : 0)
     }
     if (this.searchStatus.textContent !== text) this.searchStatus.textContent = text
   }
