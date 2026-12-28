@@ -6,13 +6,14 @@ const old = item('old')
 
 /** The server's agreement comes before the state holding what was created. */
 function setup(...names: string[]) {
-  const awaited = new AwaitedCreations<{ name: string }>()
+  const lost: number[] = []
+  const awaited = new AwaitedCreations<{ name: string }>(creation => lost.push(creations.indexOf(creation)))
   awaited.receive([old])
   const creations = names.map(name => ({ name }))
   for (const creation of creations) awaited.start(creation)
   const receive = (...items: ReturnType<typeof item>[]) =>
     awaited.receive(items).map(({ creation, id }) => [creations.indexOf(creation as { name: string }), id])
-  return { awaited, creations, receive }
+  return { awaited, creations, receive, lost }
 }
 
 describe('AwaitedCreations', () => {
@@ -65,5 +66,39 @@ describe('AwaitedCreations', () => {
     awaited.drop(creations[0]!)
     awaited.agree(creations[1]!, {})
     expect(receive(old, item('a'))).toEqual([[1, 'a']])
+  })
+
+  describe('already run, not found in the state already received: given up, no later state can tell', () => {
+    it('two candidates, then one goes away', () => {
+      const { awaited, creations, receive, lost } = setup('Léa')
+      receive(old, item('mine'), item('other'))
+      expect(awaited.agree(creations[0]!, { duplicate: true })).toEqual([])
+      expect(lost).toEqual([0])
+      expect(receive(old, item('other'))).toEqual([])
+    })
+
+    it('no candidate, then a namesake shows up', () => {
+      const { awaited, creations, receive, lost } = setup('Léa')
+      awaited.agree(creations[0]!, { duplicate: true })
+      expect(lost).toEqual([0])
+      expect(receive(old, item('other'))).toEqual([])
+    })
+
+    it('waits for the answer of a creation of the same name, which may tell them apart', () => {
+      const { awaited, creations, receive, lost } = setup('Léa', 'Léa')
+      receive(old, item('a'), item('b'))
+      expect(awaited.agree(creations[0]!, { duplicate: true })).toEqual([])
+      expect(lost).toEqual([])
+      expect(awaited.agree(creations[1]!, { duplicate: true }).map(f => f.id)).toEqual(['a', 'b'])
+      expect(lost).toEqual([])
+    })
+
+    it('given up when that other creation is refused', () => {
+      const { awaited, creations, receive, lost } = setup('Léa', 'Léa')
+      receive(old, item('a'), item('b'))
+      awaited.agree(creations[0]!, { duplicate: true })
+      awaited.drop(creations[1]!)
+      expect(lost).toEqual([0])
+    })
   })
 })

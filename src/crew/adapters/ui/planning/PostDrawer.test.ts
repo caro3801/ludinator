@@ -401,6 +401,182 @@ describe('PostDrawer', () => {
     })
   })
 
+  describe('nothing typed is lost or undone', () => {
+    const bar = fixtureA.posts.find(p => p.id === 'bar')!
+    const received = (change: Partial<typeof bar>): CrewView =>
+      ({ ...fixtureA, posts: fixtureA.posts.map(p => p.id === 'bar' ? { ...p, ...change } : p) })
+    /** A drawer whose commands are answered by hand, in any order. */
+    function pending(postId: string | null) {
+      const answers: Array<{ ok: (answer?: unknown) => Promise<void>; refuse: (code: string) => Promise<void> }> = []
+      const send = vi.fn(() => new Promise<unknown>((resolve, reject) => {
+        answers.push({
+          ok: async (answer = {}) => { resolve(answer); await flush() },
+          refuse: async code => { reject(new Error(code)); await flush() },
+        })
+      }))
+      const toast = vi.fn()
+      const { drawer } = mount(postId, fixtureA, send as never)
+      drawer.toast = toast
+      const leave = (label: string, value: string) => { type(input(drawer, label), value); blur(input(drawer, label)) }
+      const reopen = (id: string | null = postId) => {
+        const parent = drawer.parentElement ?? document.querySelector('main')!
+        drawer.remove()
+        drawer.postId = id
+        parent.append(drawer)
+      }
+      const messages = () => toast.mock.calls.map(([o]) => (o as { message: string }).message)
+      return { drawer, send, answers, leave, reopen, messages }
+    }
+
+    it.each([
+      ['Lieu', 'Nord', 'x'.repeat(121), { location: 'Nord' }],
+      ['Minimum', '5', '0', { minVolunteers: 5 }],
+      ['Nom', 'Buvette', '', { name: 'Buvette' }],
+    ])('%s: the late success of an older value keeps the newer one, with its error', async (label, older, newer, change) => {
+      const { drawer, answers, leave } = pending('bar')
+      leave(label, older)
+      leave(label, newer)
+      const error = errorOf(drawer, label)
+      expect(error).not.toBe('')
+      await answers[0]!.ok()
+      drawer.view = received(change)
+      expect([input(drawer, label).value, errorOf(drawer, label)]).toEqual([newer, error])
+    })
+
+    it('the late refusal of an older value says nothing about the newer one', async () => {
+      const { drawer, answers, leave, messages } = pending('bar')
+      leave('Lieu', 'Nord')
+      leave('Lieu', 'Sud')
+      await answers[0]!.refuse('boom')
+      expect(errorOf(drawer, 'Lieu')).toBe('')
+      await answers[1]!.ok()
+      expect([errorOf(drawer, 'Lieu'), messages()]).toEqual(['', []])
+    })
+
+    it('reopened before the answer, it shows the value sent, and the old one can be put back', () => {
+      const { drawer, send, leave, reopen } = pending('bar')
+      leave('Minimum', '5')
+      reopen()
+      expect(input(drawer, 'Minimum').value).toBe('5')
+      leave('Minimum', '3')
+      expect(send).toHaveBeenLastCalledWith('UpdatePostMinVolunteers', { postId: 'bar', minVolunteers: 3 })
+    })
+
+    it('an unanswered value stays with its own post', () => {
+      const { drawer, leave, reopen } = pending('bar')
+      leave('Minimum', '5')
+      reopen('montage')
+      expect(input(drawer, 'Minimum').value).toBe('2')
+    })
+
+    it('closed with a value refused here: a toast says so, once', () => {
+      const { leave, reopen, messages } = pending('bar')
+      leave('Lieu', 'x'.repeat(121))
+      leave('Minimum', '0')
+      reopen()
+      reopen()
+      expect(messages()).toEqual([
+        "Minimum de « Bar » non enregistré : le minimum doit être un nombre entier d'au moins 1. "
+        + 'Lieu de « Bar » non enregistré : le lieu ne doit pas dépasser 120 caractères.',
+      ])
+    })
+
+    it('closed after the refused value was corrected: nothing to say', () => {
+      const { leave, reopen, messages } = pending('bar')
+      leave('Minimum', '0')
+      leave('Minimum', '4')
+      reopen()
+      expect(messages()).toEqual([])
+    })
+
+    it('saving what was left for a new post keeps the refused field of the post shown', async () => {
+      const { drawer, answers, leave, reopen, messages } = pending(null)
+      leave('Nom', 'Buvette')
+      leave('Minimum', '4')
+      reopen('bar')
+      leave('Minimum', '0')
+      await answers[0]!.ok()
+      drawer.view = { ...fixtureA, posts: [...fixtureA.posts, { ...bar, id: 'new', name: 'Buvette', minVolunteers: 1, slots: [] }] }
+      reopen('montage')
+      expect(messages()).toEqual(["Minimum de « Bar » non enregistré : le minimum doit être un nombre entier d'au moins 1."])
+    })
+
+    it.each([['closed', false], ['reopened', true]])('refused by the server once the panel is %s: a toast names the post', async (_, reopened) => {
+      const { drawer, answers, leave, reopen, messages } = pending('bar')
+      leave('Minimum', '5')
+      if (reopened) reopen()
+      else drawer.remove()
+      await answers[0]!.refuse('boom')
+      expect(messages()).toEqual(['Minimum de « Bar » non enregistré : action impossible.'])
+      if (reopened) expect(input(drawer, 'Minimum').value).toBe('3')
+    })
+
+    it('sent by another tab, so never answered here: once received, the value follows the post again', () => {
+      const { drawer, leave } = pending('bar')
+      leave('Minimum', '5')
+      drawer.view = received({ minVolunteers: 5 })
+      drawer.view = received({ minVolunteers: 7 })
+      expect(input(drawer, 'Minimum').value).toBe('7')
+    })
+
+    it('already run (duplicate): no state follows, so the field shows the one received', async () => {
+      const { drawer, answers, leave } = pending('bar')
+      leave('Minimum', '5')
+      drawer.view = received({ minVolunteers: 7 })
+      expect(input(drawer, 'Minimum').value).toBe('5')
+      await answers[0]!.ok({ duplicate: true })
+      expect(input(drawer, 'Minimum').value).toBe('7')
+    })
+
+    it('leaving « Nom » after a creation with Enter does not undo a rename by someone else', async () => {
+      const { drawer, send, answers } = pending(null)
+      const name = input(drawer, 'Nom')
+      name.focus()
+      type(name, 'Buvette')
+      name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }))
+      await answers[0]!.ok()
+      const created = { ...bar, id: 'new', name: 'Buvette', minVolunteers: 1, slots: [] }
+      drawer.view = { ...fixtureA, posts: [...fixtureA.posts, created] }
+      drawer.view = { ...fixtureA, posts: [...fixtureA.posts, { ...created, name: 'Buvette nord' }] }
+      blur(name)
+      expect(send).toHaveBeenCalledTimes(1)
+      expect(name.value).toBe('Buvette nord')
+    })
+
+    describe('a new post that cannot be told from a namesake', () => {
+      const twin = (id: string) => ({ ...bar, id, name: 'Buvette', minVolunteers: 1, location: '', slots: [] })
+      const LOST = 'Poste « Buvette » créé, mais ce que tu as changé ensuite (nom, minimum, lieu) n\'est pas enregistré. Vérifie-le dans « Postes ».'
+
+      it.each([['closed', false], ['shown', true]])('panel %s: says what was not saved, and never writes on the other post', async (_, shown) => {
+        const { drawer, send, answers, leave, messages } = pending(null)
+        leave('Nom', 'Buvette')
+        leave('Minimum', '4')
+        leave('Lieu', 'Nord')
+        if (!shown) drawer.remove()
+        drawer.view = { ...fixtureA, posts: [...fixtureA.posts, twin('mine'), twin('other')] }
+        await answers[0]!.ok({ duplicate: true })
+        drawer.view = { ...fixtureA, posts: [...fixtureA.posts, twin('other')] }
+        expect(messages()).toEqual([LOST])
+        expect(send).toHaveBeenCalledTimes(1)
+        if (!shown) return
+        // Ready for another post: leaving « Nom » must not create the same one again.
+        blur(input(drawer, 'Nom'))
+        expect([input(drawer, 'Nom').value, input(drawer, 'Minimum').value, input(drawer, 'Lieu').value]).toEqual(['', '1', ''])
+        expect(input(drawer, 'Lieu').disabled).toBe(true)
+        expect(send).toHaveBeenCalledTimes(1)
+      })
+
+      it('closed with nothing changed since: nothing to say', async () => {
+        const { drawer, answers, leave, messages } = pending(null)
+        leave('Nom', 'Buvette')
+        drawer.remove()
+        drawer.view = { ...fixtureA, posts: [...fixtureA.posts, twin('mine'), twin('other')] }
+        await answers[0]!.ok({ duplicate: true })
+        expect(messages()).toEqual([])
+      })
+    })
+  })
+
   it('Jour is always a select of the festival days', () => {
     const { drawer } = mount('bar')
     button(drawer, '+ Ajouter un créneau').click()

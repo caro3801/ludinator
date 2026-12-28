@@ -26,9 +26,20 @@ type Editing = { kind: 'new' } | { kind: 'slot'; slotId: string }
 /** What the fields hold, as typed. */
 interface Typed { name: string; min: string; location: string }
 
+const FIELD_NAMES = ['name', 'min', 'location'] as const
+type FieldName = typeof FIELD_NAMES[number]
+
+const FIELD_LABELS: Record<FieldName, string> = { name: 'Nom', min: 'Minimum', location: 'Lieu' }
+
+const valueIn = (post: PostView, name: FieldName): string =>
+  name === 'name' ? post.name : name === 'min' ? String(post.minVolunteers) : post.location
+
+const notSaved = (name: FieldName, post: PostView): string => `${FIELD_LABELS[name]} de « ${post.name} » non enregistré`
+
 /** A post being created. */
 interface Creation {
   name: string
+  minVolunteers: number
   /** What was typed when the panel was left; null while it is shown. */
   left: Typed | null
 }
@@ -59,11 +70,16 @@ export class PostDrawer extends HTMLElement {
   /** The creation this panel follows. */
   private creation: Creation | null = null
   /** Every creation whose post has not shown up yet. */
-  private readonly awaited = new AwaitedCreations<Creation>()
+  private readonly awaited = new AwaitedCreations<Creation>(creation => this.loseCreation(creation))
   /** A validated name waits for a valid minimum to be sent. */
   private blockedByMin = false
-  /** Per field, the value sent and not answered yet: it stands for the post's, or the old one would come back and be sent again. */
-  private readonly sent = new Map<Field, { value: string }>()
+  /**
+   * Per post and field, the last value sent and not answered yet: it stands for the post's, or the old one would
+   * come back and be sent again. Kept when the panel closes: offline, the answer may come much later.
+   */
+  private readonly sent = new Map<string, { value: string }>()
+  /** Fields whose error comes from a check made here: the value was not sent. */
+  private readonly refusedHere = new Map<Field, string>()
   /** Fields typed in since they were last saved. */
   private readonly edited = new Set<Field>()
   /** The error under « Nom » is « Indique un nom. », not a refusal. */
@@ -94,10 +110,9 @@ export class PostDrawer extends HTMLElement {
   get postId(): string | null { return this.currentId }
 
   set postId(id: string | null) {
-    this.leaveCreation()
+    this.leavePanel()
     this.creation = null
     this.currentId = id
-    this.sent.clear()
     this.edited.clear()
     this.asksName = false
     this.editing = null
@@ -110,6 +125,7 @@ export class PostDrawer extends HTMLElement {
   /** To be set for every state, even while the panel is closed: a new post may be awaited. */
   set view(view: CrewView) {
     this.currentView = view
+    this.dropReceived(view)
     this.adopt(this.awaited.receive(view.posts))
     if (this.isConnected) this.refresh()
   }
@@ -120,7 +136,7 @@ export class PostDrawer extends HTMLElement {
   }
 
   disconnectedCallback(): void {
-    this.leaveCreation()
+    this.leavePanel()
   }
 
   connectedCallback(): void {
@@ -205,18 +221,59 @@ export class PostDrawer extends HTMLElement {
     }
   }
 
-  /** Saves a value for the post; it stands for the post's until answered. */
-  private save(target: Field, value: string, action: string, payload: object): void {
+  private refuseHere(target: Field, message: string): void {
+    this.refusedHere.set(target, message)
+    target.setError(message)
+  }
+
+  /** The value is right, or already sent. */
+  private accept(target: Field): void {
+    this.refusedHere.delete(target)
+    target.setError(null)
+  }
+
+  /**
+   * Sends a value for the post; it stands for the post's until answered. The answer goes to the field if it still
+   * shows this value; a refusal coming too late for that is said in a toast. Only the last value sent counts.
+   */
+  private async save(post: PostView, name: FieldName, value: string, action: string, payload: object): Promise<void> {
+    const key = `${post.id}:${name}`
+    // Null when saving what was left in a closed panel: the fields shown are another post's.
+    const target = this.currentId === post.id ? this[name] : null
     const sent = { value }
-    this.sent.set(target, sent)
-    void this.run(target, this.send(action, payload))
-      .then(() => { if (this.sent.get(target) === sent) this.sent.delete(target) })
+    this.sent.set(key, sent)
+    if (target) this.refusedHere.delete(target)
+    let answer: unknown
+    let refusal: { reason: string | null } | null = null
+    try {
+      answer = await this.send(action, { postId: post.id, ...payload })
+    } catch (err) {
+      refusal = { reason: refusalMessage(err) }
+    }
+    if (this.sent.get(key) !== sent) return
+    this.sent.delete(key)
+    const shown = target !== null && this.isConnected && this[name] === target
+    if (shown && !this.refusedHere.has(target)) target.setError(refusal?.reason ?? null)
+    if (refusal && !shown) this.tell(notSaved(name, post), refusal.reason)
+    // No state follows these answers: the field would keep a value the post does not have.
+    const stale = refusal ? !shown : (answer as { duplicate?: boolean } | null)?.duplicate
+    if (stale && this.isConnected) this.refresh()
+  }
+
+  /** A value received is no longer awaited, even if its answer went to another tab. */
+  private dropReceived(view: CrewView): void {
+    for (const post of view.posts) {
+      for (const name of FIELD_NAMES) {
+        const key = `${post.id}:${name}`
+        if (this.sent.get(key)?.value === valueIn(post, name)) this.sent.delete(key)
+      }
+    }
   }
 
   /** What a field shows for this post: the value not answered yet, else the received one. */
   private valueOf(target: Field, post: PostView): string {
-    return this.sent.get(target)?.value
-      ?? (target === this.name ? post.name : target === this.min ? String(post.minVolunteers) : post.location)
+    const name = target === this.name ? 'name' : target === this.min ? 'min' : 'location'
+    return this.sent.get(`${post.id}:${name}`)?.value ?? valueIn(post, name)
   }
 
   /** Untouched, a field of an existing post is not saved: its old value would undo a change received meanwhile. */
@@ -245,18 +302,18 @@ export class PostDrawer extends HTMLElement {
       if (!name || this.creation || this.currentId !== null) return
       this.create(name)
     } else if (name === this.valueOf(this.name, post)) {
-      this.name.setError(null)
+      this.accept(this.name)
     } else if (!name) {
-      this.name.setError('Le nom est obligatoire.')
+      this.refuseHere(this.name, 'Le nom est obligatoire.')
     } else {
-      this.save(this.name, name, 'UpdatePostName', { postId: post.id, name })
+      void this.save(post, 'name', name, 'UpdatePostName', { name })
     }
   }
 
   /** The minimum typed, or null (and the field flagged) when it is not an integer ≥ 1. */
   private readMin(): number | null {
     const value = parseMin(this.min.control.value)
-    if (value === null) this.min.setError(MIN_REFUSED)
+    if (value === null) this.refuseHere(this.min, MIN_REFUSED)
     return value
   }
 
@@ -264,8 +321,11 @@ export class PostDrawer extends HTMLElement {
     const minVolunteers = this.readMin()
     this.blockedByMin = minVolunteers === null
     if (minVolunteers === null) return
-    this.min.setError(null)
-    const creation: Creation = { name, left: null }
+    this.accept(this.min)
+    // Sent with the creation: left untouched from now on, they must not undo a change by someone else.
+    this.edited.delete(this.name)
+    this.edited.delete(this.min)
+    const creation: Creation = { name, minVolunteers, left: null }
     this.creation = creation
     this.awaited.start(creation)
     this.location.control.disabled = false
@@ -296,11 +356,52 @@ export class PostDrawer extends HTMLElement {
     else this.name.setError(reason)
   }
 
-  /** The panel is closed, or shows another post: what was typed waits for the created post. */
+  /**
+   * Already created, but it cannot be told from a namesake: nothing typed since can be saved. Shown, the panel
+   * starts another post, or leaving « Nom » would create this one again.
+   */
+  private loseCreation(creation: Creation): void {
+    const shown = this.creation === creation && !creation.left
+    const { name, min, location } = creation.left ?? this.typed()
+    const changed = name.trim() !== creation.name || min.trim() !== String(creation.minVolunteers) || location.trim() !== ''
+    if (changed) {
+      this.toast({
+        message: `Poste « ${creation.name} » créé, mais ce que tu as changé ensuite (nom, minimum, lieu) n'est pas enregistré. Vérifie-le dans « Postes ».`,
+        waitForAction: true,
+      })
+    } else if (shown) {
+      this.toast({ message: `Poste « ${creation.name} » créé. Retrouve-le dans « Postes ».`, waitForAction: true })
+    }
+    if (this.creation === creation) this.creation = null
+    if (!shown) return
+    const focused = this.contains(document.activeElement)
+    this.refusedHere.clear()
+    this.postId = null
+    if (focused) this.name.control.focus()
+  }
+
+  private typed(): Typed {
+    return { name: this.name.control.value, min: this.min.control.value, location: this.location.control.value }
+  }
+
+  /** The panel is closed, or shows another post: its fields will not be seen again. */
+  private leavePanel(): void {
+    const post = this.post
+    const refused = FIELD_NAMES.flatMap(name => {
+      const reason = this.refusedHere.get(this[name])
+      return reason ? [{ name, reason }] : []
+    })
+    this.refusedHere.clear()
+    // Without a post yet, what was typed follows the creation.
+    if (post) this.tellAll(refused.map(({ name, reason }) => withReason(notSaved(name, post), reason)))
+    this.leaveCreation()
+  }
+
+  /** What was typed waits for the created post. */
   private leaveCreation(): void {
     if (this.blockedByMin) this.leaveBlocked()
     if (!this.creation) return
-    this.creation.left ??= { name: this.name.control.value, min: this.min.control.value, location: this.location.control.value }
+    this.creation.left ??= this.typed()
   }
 
   /** A validated name not sent yet: the post is created if its minimum was corrected, else its loss is said. */
@@ -335,21 +436,21 @@ export class PostDrawer extends HTMLElement {
 
   /** Same checks as the fields; they are gone, so a refusal is said in a toast. */
   private saveLeft(post: PostView, typed: Typed): void {
-    const outcome = (label: string) => `${label} de « ${post.name} » non enregistré`
     const invalid: string[] = []
-    const save = (label: string, action: string, payload: object) => {
-      this.send(action, { postId: post.id, ...payload }).catch(err => this.tell(outcome(label), refusalMessage(err)))
-    }
     const name = typed.name.trim()
     const minVolunteers = parseMin(typed.min)
     const location = typed.location.trim()
-    if (name && name !== post.name) save('Nom', 'UpdatePostName', { name })
-    if (minVolunteers === null) invalid.push(withReason(outcome('Minimum'), MIN_REFUSED))
-    else if (minVolunteers !== post.minVolunteers) save('Minimum', 'UpdatePostMinVolunteers', { minVolunteers })
-    if (location.length > MAX_LOCATION) invalid.push(withReason(outcome('Lieu'), LOCATION_REFUSED))
-    else if (location !== post.location) save('Lieu', 'UpdatePostLocation', { location })
-    // In one toast: a second one would replace the first before it can be read.
-    if (invalid.length > 0) this.toast({ message: invalid.join(' '), waitForAction: true })
+    if (name && name !== post.name) void this.save(post, 'name', name, 'UpdatePostName', { name })
+    if (minVolunteers === null) invalid.push(withReason(notSaved('min', post), MIN_REFUSED))
+    else if (minVolunteers !== post.minVolunteers) void this.save(post, 'min', String(minVolunteers), 'UpdatePostMinVolunteers', { minVolunteers })
+    if (location.length > MAX_LOCATION) invalid.push(withReason(notSaved('location', post), LOCATION_REFUSED))
+    else if (location !== post.location) void this.save(post, 'location', location, 'UpdatePostLocation', { location })
+    this.tellAll(invalid)
+  }
+
+  /** In one toast: a second one would replace the first before it can be read. */
+  private tellAll(messages: string[]): void {
+    if (messages.length > 0) this.toast({ message: messages.join(' '), waitForAction: true })
   }
 
   /** `reason` is null for « forbidden », which the shell announces. */
@@ -362,19 +463,19 @@ export class PostDrawer extends HTMLElement {
     const value = this.readMin()
     if (value === null) return
     if (!post || String(value) === this.valueOf(this.min, post)) {
-      this.min.setError(null)
+      this.accept(this.min)
       if (this.blockedByMin) this.saveName()
       return
     }
-    this.save(this.min, String(value), 'UpdatePostMinVolunteers', { postId: post.id, minVolunteers: value })
+    void this.save(post, 'min', String(value), 'UpdatePostMinVolunteers', { minVolunteers: value })
   }
 
   private saveLocation(): void {
     const post = this.post
     const location = this.location.control.value.trim()
-    if (location.length > MAX_LOCATION) return this.location.setError(LOCATION_REFUSED)
-    if (!post || location === this.valueOf(this.location, post)) return this.location.setError(null)
-    this.save(this.location, location, 'UpdatePostLocation', { postId: post.id, location })
+    if (location.length > MAX_LOCATION) return this.refuseHere(this.location, LOCATION_REFUSED)
+    if (!post || location === this.valueOf(this.location, post)) return this.accept(this.location)
+    void this.save(post, 'location', location, 'UpdatePostLocation', { location })
   }
 
   // --- slots --------------------------------------------------------------------------------
