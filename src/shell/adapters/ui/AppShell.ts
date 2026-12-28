@@ -151,9 +151,12 @@ export class AppShell extends HTMLElement {
     this.renderNotice()
   }
 
-  /** The server refused a command (role): say so, never lose it silently. */
+  /**
+   * The server refused a command (role): say so, never lose it silently. It waits behind an open « Annuler »:
+   * replacing it would send the deletion it can still cancel.
+   */
   notifyRejected(): void {
-    this.notify(REJECTED_MESSAGE)
+    this.toast({ message: REJECTED_MESSAGE, waitForAction: true })
   }
 
   /** A passing message from a screen (« Crew réinitialisé »), on the page's single toaster. */
