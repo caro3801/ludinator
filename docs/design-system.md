@@ -333,7 +333,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 | `components/layout.test.ts` | Écarts des briques de mise en page, conteneurs vides (régions live épargnées), largeur naturelle dans une pile, erreur de champ vide sans place, `ds-field__row`, champs de barre d'outils rétrécissables, `.ds-notice-slot` porteur de la gouttière (aucune dans une `.ds-page`), import par `index.css`. |
 | `tokens/tokens.test.ts` — séries | Chaque série ≥ 3:1 contre `--color-surface` et `--color-bg`, et les deux séries ≥ 1,5:1 entre elles, dans les deux thèmes. |
 | `components/DsBarChart.test.ts` | Barres empilées proportionnelles, résumé exact (singulier, égalité, aucune entrée), légende, aucun attribut `style`/`fill`/`stroke`/`font-size`, enveloppe focalisable, axe sans violation. |
-| `src/shared/separators.test.ts` | Aucun tiret cadratin ni « · » entre deux infos dans un texte affiché (pages, composants, catalogue, connexion) : virgule, deux-points ou `ds-parts`. Le point de « inscrit·e » reste. |
+| `src/shared/separators.test.ts` | Aucun tiret cadratin ni « · » entre deux infos dans un texte affiché (pages, composants, catalogue, connexion) : virgule, deux-points ou `ds-parts`. Le point de « inscrit·e » reste. Les entités, les échappements et les `.css` sont contrôlés aussi. |
 | Tests des briques (`components/*.test.ts`) | Rôles, noms accessibles, clavier, retour du focus, minuteries. |
 
 ## Ajouter un token
