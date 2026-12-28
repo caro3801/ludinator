@@ -364,8 +364,8 @@ export class MySlotsScreen extends HTMLElement {
 
   private row(row: MySlotRow): HTMLElement {
     const item = el('div', row.past ? 'ds-list__item ds-list__item--past' : 'ds-list__item', windowFacts('ds-list__title', row))
-    if (row.location) item.append(el('span', 'ds-list__meta', row.location))
-    if (row.past) item.append(el('span', 'ds-list__meta', 'Terminé')) // the past state is never told by colour alone
+    // « Terminé »: the past state is never told by colour alone.
+    if (row.location || row.past) item.append(parts('ds-list__meta', row.location, row.past ? 'Terminé' : null))
     item.dataset.slotId = row.slotId
     if (row.past) {
       item.setAttribute('role', 'group')

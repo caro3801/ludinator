@@ -145,7 +145,7 @@ describe('MySlotsScreen', () => {
   it('says « Terminé » in visible text on a past row, not by colour alone', () => {
     const screen = mount({ ...fixtureMySlots, posts: fixtureMySlots.posts.map(p => p.id === 'accueil' ? { ...p, location: 'Entrée' } : p) })
     const metas = (id: string) => texts(screen.querySelector(`.ds-list__item[data-slot-id="${id}"]`)!.querySelectorAll('.ds-list__meta'))
-    expect(metas('accueil-sam')).toEqual(['Entrée', 'Terminé'])
+    expect(metas('accueil-sam')).toEqual(['Entrée Terminé'])
     expect(metas('bar-sam')).toEqual(['Grande tente'])
   })
 
