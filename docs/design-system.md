@@ -201,6 +201,7 @@ Toutes en light DOM : le CSS global s'applique, aucun Shadow DOM.
 ### Section repliable — classes `.ds-disclosure`
 - Quand : masquer une liste secondaire (« Indisponibles (3) »).
 - Markup : `<details class="ds-disclosure"><summary class="ds-disclosure__summary"><ds-icon name="chevron-down"></ds-icon><span>Indisponibles (3)</span></summary>…contenu…</details>`.
+- **Un seul cadre** : une `.ds-list` dans une section repliable perd le sien (un trait la sépare du résumé) ; une section repliable dans un `.ds-list__item` perd aussi le sien, la liste qui la contient sert de cadre.
 - a11y : `<details>/<summary>` natifs (clavier et état annoncés par le navigateur) ; le chevron (décoratif) tourne à l'ouverture ; cible ≥ 44 px ; focus visible.
 
 ### Liste — classes `.ds-list`

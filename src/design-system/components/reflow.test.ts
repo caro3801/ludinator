@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { body } from './testSupport'
 
 const css = (file: string) => readFileSync(`src/design-system/${file}`, 'utf8')
@@ -92,4 +92,19 @@ it('segmented: no separator border on an option, and visible gaps in forced colo
 it('segmented: on the narrowest phones the options share the whole width', () => {
   expect(css('components/segmented.css')).toMatch(
     /@media \(max-width: 24rem\)\s*\{\s*ds-segmented \{ inline-size: 100%; \}\s*ds-segmented > button \{ padding-inline: var\(--space-1\); \}/)
+})
+
+describe('a list in a disclosure: a single frame, that of what holds them', () => {
+  const rule = (selector: string) => body(css('components/disclosure.css'), selector)
+
+  it('the list has no frame nor padding of its own, a line separates it from the summary', () => {
+    const list = rule('.ds-disclosure > .ds-list')
+    expect(list).toMatch(/padding:\s*0/)
+    expect(list).toMatch(/border-width:\s*var\(--border-width\) 0 0/)
+  })
+
+  it('in a row of another list, the disclosure has no frame either and lines up with the text of the rows', () => {
+    expect(rule('.ds-list__item > .ds-disclosure')).toMatch(/border:\s*0/)
+    expect(rule('.ds-list__item > .ds-disclosure > .ds-disclosure__summary')).toMatch(/padding-inline:\s*0/)
+  })
 })

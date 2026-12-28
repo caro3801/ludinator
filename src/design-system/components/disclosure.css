@@ -20,3 +20,13 @@
 .ds-disclosure__summary ds-icon { transition: transform var(--duration); }
 .ds-disclosure[open] > .ds-disclosure__summary ds-icon { transform: rotate(180deg); }
 .ds-disclosure > :not(summary) { padding: var(--space-2) var(--space-4) var(--space-4); }
+/* A single frame: a list in a disclosure only keeps a line under the summary. */
+.ds-disclosure > .ds-list {
+  padding: 0;
+  border-width: var(--border-width) 0 0;
+  border-radius: 0;
+  background: transparent;
+}
+/* In a row of another list, that list is the frame: the chevron lines up with the text of the rows. */
+.ds-list__item > .ds-disclosure { border: 0; border-radius: 0; background: transparent; }
+.ds-list__item > .ds-disclosure > .ds-disclosure__summary { padding-inline: 0; }
