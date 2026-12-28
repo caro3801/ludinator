@@ -28,5 +28,5 @@ jobs:
       - name: Run npm tests
         run: npm test
 
-      - name: Run bun tests
-        run: bun test
+      - name: Run server tests
+        run: bun run test:server
